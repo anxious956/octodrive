@@ -1,0 +1,14 @@
+node_modules/
+dist/
+
+# Recorded datasets and trained models are large; keep them out of git.
+data/
+*.onnx
+train/out*/
+train/old-88px/
+
+# Copied in by npm install
+public/ort/
+
+__pycache__/
+.claude/settings.local.json

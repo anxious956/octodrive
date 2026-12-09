@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OctoDrive</title>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="hud">
+      <div id="top">
+        <div id="brand"><b>OctoDrive</b><span>simulator · v0.1</span></div>
+        <div id="chips">
+          <div class="chip"><span>Collisions</span><b id="col">0</b></div>
+          <div class="chip"><span>Red lights run</span><b id="red">0</b></div>
+          <div class="chip"><span>Cars detected</span><b id="det">0</b></div>
+        </div>
+        <div id="help">
+          <kbd>W</kbd><kbd>S</kbd> drive · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake ·
+          <kbd>C</kbd> camera · <kbd>R</kbd> reset
+        </div>
+        <div id="controls">
+          <div class="row">
+            <span>Driver</span>
+            <button data-mode="manual" class="on">You</button>
+            <button data-mode="autopilot">Autopilot</button>
+            <button data-mode="ai" disabled>AI model</button>
+          </div>
+          <div class="row">
+            <span>Data</span>
+            <button id="rec">Record</button>
+            <button id="collect">Collect automatically</button>
+            <button id="save" disabled>Save</button>
+            <b id="frames">0 images</b>
+          </div>
+          <div class="row">
+            <span>Model</span>
+            <button id="load">Load model…</button>
+            <button id="test" disabled>Test AI</button>
+            <button id="fix" disabled>Collect AI corrections</button>
+            <input type="file" id="modelFile" accept=".onnx" hidden />
+          </div>
+          <div id="status">No model loaded.</div>
+        </div>
+      </div>
+
+      <div id="dash">
+        <div id="speed"><b id="kmh">0</b><span>km/h</span></div>
+        <div id="sig"><i id="sigDot"></i><span id="sigTxt">No traffic light ahead</span></div>
+      </div>
+
+      <div id="crash">Collision</div>
+
+      <aside id="right">
+        <section class="panel">
+          <header>Front camera</header>
+          <div id="camBox"><canvas id="camOverlay"></canvas></div>
+        </section>
+        <section class="panel">
+          <header>What the car sees</header>
+          <canvas id="see"></canvas>
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
