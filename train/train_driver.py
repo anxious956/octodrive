@@ -36,6 +36,10 @@ OUT_DIR = os.environ.get("OCTODRIVE_OUT", ".")
 EPOCHS = int(os.environ.get("OCTODRIVE_EPOCHS", "30"))
 # Smaller batches use less graphics memory; 4 GB laptop cards need about 96.
 BATCH = int(os.environ.get("OCTODRIVE_BATCH", "256"))
+# "big": the original model (about 2.6 million parameters, almost all in its first dense layer).
+# "small": a 1x1 convolution first squeezes the camera features to 12 channels, so the dense
+# layer is about 14 times smaller (about 0.28 million parameters in all) and memorises less.
+MODEL_SIZE = os.environ.get("OCTODRIVE_MODEL", "big")
 LEARNING_RATE = 2e-3
 SEED = 0
 
@@ -174,7 +178,8 @@ weights = torch.from_numpy(weights / weights.sum())
 
 # %% [markdown]
 # ## 5. The model
-# Five convolution layers read the image. Their result is joined with the speed and
+# Five convolution layers read the image (the "small" model adds a sixth that squeezes the
+# result). Their result is joined with the speed and
 # turned into the two outputs.
 
 # %%
@@ -183,16 +188,18 @@ def conv(inp, out, kernel, stride):
 
 
 class Driver(nn.Module):
-    def __init__(self):
+    def __init__(self, size="big"):
         super().__init__()
-        self.features = nn.Sequential(
-            conv(3, 24, 5, 2), conv(24, 36, 5, 2), conv(36, 48, 3, 2), conv(48, 64, 3, 1), conv(64, 64, 3, 1),
-        )
+        layers = [conv(3, 24, 5, 2), conv(24, 36, 5, 2), conv(36, 48, 3, 2), conv(48, 64, 3, 1), conv(64, 64, 3, 1)]
+        if size == "small":
+            layers.append(conv(64, 12, 1, 1))  # keeps where things are in the image, with fewer numbers
+        self.features = nn.Sequential(*layers)
         with torch.no_grad():
             flat = self.features(torch.zeros(1, 3, H, W)).numel()
+        hidden = 128 if size == "big" else 48
         self.speed = nn.Sequential(nn.Linear(1, 16), nn.ReLU(inplace=True))
         self.head = nn.Sequential(
-            nn.Dropout(0.2), nn.Linear(flat + 16, 128), nn.ReLU(inplace=True), nn.Linear(128, 64), nn.ReLU(inplace=True), nn.Linear(64, 2),
+            nn.Dropout(0.2), nn.Linear(flat + 16, hidden), nn.ReLU(inplace=True), nn.Linear(hidden, 64), nn.ReLU(inplace=True), nn.Linear(64, 2),
         )
 
     def forward(self, image, speed):
@@ -202,8 +209,8 @@ class Driver(nn.Module):
 
 
 torch.manual_seed(SEED)
-model = Driver().to(device)
-print(f"{sum(p.numel() for p in model.parameters()):,} parameters")
+model = Driver(MODEL_SIZE).to(device)
+print(f"{MODEL_SIZE} model: {sum(p.numel() for p in model.parameters()):,} parameters")
 
 # %% [markdown]
 # ## 6. Train
@@ -315,7 +322,7 @@ class ForSimulator(nn.Module):
 # Export a copy: .cpu() moves a model in place, which would break later cells that use `model` on the GPU.
 export = ForSimulator(copy.deepcopy(model)).cpu().eval()
 example = (torch.zeros(1, H, W, 3), torch.zeros(1, 1))
-model_path = os.path.join(OUT_DIR, "driver.onnx")
+model_path = os.path.join(OUT_DIR, "driver.onnx" if MODEL_SIZE == "big" else f"driver-{MODEL_SIZE}.onnx")
 options = dict(
     input_names=["image", "speed"],
     output_names=["control"],
