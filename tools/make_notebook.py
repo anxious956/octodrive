@@ -40,9 +40,10 @@ close()
 notebook = {
     "cells": cells,
     "metadata": {
-        # No GPU type is written here: a fixed type (such as T4) makes Colab start that machine
-        # and can block choosing another. Pick the GPU under Runtime > Change runtime type.
-        "colab": {"provenance": []},
+        # Colab starts the GPU type named here when the notebook opens. Without one it picks its
+        # own default (often T4), so ask for an A100; change it under Runtime > Change runtime type.
+        "accelerator": "GPU",
+        "colab": {"provenance": [], "gpuType": "A100", "machine_shape": "hm"},
         "kernelspec": {"display_name": "Python 3", "name": "python3"},
         "language_info": {"name": "python"},
     },
