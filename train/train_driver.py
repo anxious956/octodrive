@@ -135,8 +135,9 @@ for ax, i in zip(axes.flat, rng.choice(N, 8, replace=False)):
 show(fig, "examples.png")
 
 # %% [markdown]
-# ## 4. Split into training and checking sets
-# Whole runs go to one side or the other, so the model is checked on roads and moments it has not seen.
+# ## 4. Split into training, checking and test sets
+# Whole runs go to one side, so the model is checked on roads and moments it has not seen.
+# The checking set picks the best epoch. The test set is used once, at the end, for a fair score.
 
 # %%
 STEER_SCALE = 0.1  # the network works with values around -1..1
@@ -157,15 +158,27 @@ for run in np.unique(episode[still]):
 print(f"dropped {np.sum(~keep):,} repeated standing-still images")
 
 is_val = episode % 6 == 0
-train_idx = np.flatnonzero(~is_val & keep)
+is_test = episode % 6 == 3
+train_idx = np.flatnonzero(~is_val & ~is_test & keep)
 val_idx = np.flatnonzero(is_val & keep)
-print(f"training images: {len(train_idx):,}   checking images: {len(val_idx):,}")
+test_idx = np.flatnonzero(is_test & keep)
+print(f"training images: {len(train_idx):,}   checking images: {len(val_idx):,}   test images: {len(test_idx):,}")
 
 # Keep everything on the GPU if it fits; the images stay as bytes to save memory.
 store = device if N * H * W * 3 < 0.25 * (torch.cuda.get_device_properties(0).total_memory if device == "cuda" else 0) else "cpu"
 images = torch.from_numpy(images_np).to(store)
 speed = torch.from_numpy(speed_np / SPEED_SCALE).float().to(store)
 target = torch.from_numpy(np.stack([steer_np / STEER_SCALE, accel_np / ACCEL_SCALE], axis=1)).float().to(store)
+
+# Helper answers the model also learns to give, from the image alone (see section 5).
+# Lights further than LIGHT_RANGE are too small to read, so they count as "no light".
+LIGHT_RANGE = 80.0
+LIGHT_NAMES = ["none", "green", "yellow", "red"]
+light_np = state_np[:, COL["light"]]
+dist_np = state_np[:, COL["light_dist"]]
+has_light = (light_np >= 0) & (dist_np < LIGHT_RANGE)
+light_class = torch.from_numpy(np.where(has_light, light_np + 1, 0).astype(np.int64)).to(store)
+light_dist = torch.from_numpy(np.clip(dist_np, 0, LIGHT_RANGE) / LIGHT_RANGE).float().to(store)
 
 # Most of the time the car drives straight at a steady speed. Show the model steering
 # corrections and braking more often, so it does not learn to average them away.
@@ -179,8 +192,12 @@ weights = torch.from_numpy(weights / weights.sum())
 # %% [markdown]
 # ## 5. The model
 # Five convolution layers read the image (the "small" model adds a sixth that squeezes the
-# result). Their result is joined with the speed and
-# turned into the two outputs.
+# result). Their result is joined with the speed and turned into the two outputs.
+#
+# During training a small extra head also has to tell, from the image alone, the colour of the
+# traffic light ahead, how far it is, and how fast the car is going. Driving papers (Codevilla
+# et al. 2019, Cognitive TransFuser 2023) found that such helper tasks make the network look at
+# what matters, instead of guessing the brake from the speed. The simulator never uses this head.
 
 # %%
 def conv(inp, out, kernel, stride):
@@ -201,11 +218,26 @@ class Driver(nn.Module):
         self.head = nn.Sequential(
             nn.Dropout(0.2), nn.Linear(flat + 16, hidden), nn.ReLU(inplace=True), nn.Linear(hidden, 64), nn.ReLU(inplace=True), nn.Linear(64, 2),
         )
+        # Helper head: 4 light classes, light distance, speed.
+        channels = layers[-1][0].out_channels
+        self.helper = nn.Sequential(
+            nn.AdaptiveAvgPool2d((4, 4)), nn.Flatten(), nn.Linear(channels * 16, 64), nn.ReLU(inplace=True), nn.Linear(64, len(LIGHT_NAMES) + 2),
+        )
+
+    def drive(self, f, speed):
+        return self.head(torch.cat([f.flatten(1), self.speed(speed)], dim=1))
 
     def forward(self, image, speed):
-        """image: [N, 3, H, W] in 0..1. speed: [N, 1], already divided by SPEED_SCALE."""
-        x = self.features(image).flatten(1)
-        return self.head(torch.cat([x, self.speed(speed)], dim=1))
+        """image: [N, 3, H, W] in 0..1. speed: [N, 1], already divided by SPEED_SCALE.
+        Only the driving answer, so the saved model has no helper head in it."""
+        return self.drive(self.features(image), speed)
+
+    def forward_all(self, image, speed):
+        """The driving answer and the helper answers (light logits, light distance, speed)."""
+        f = self.features(image)
+        drive = self.drive(f, speed)
+        h = self.helper(f)
+        return drive, h[:, : len(LIGHT_NAMES)], h[:, -2], h[:, -1]
 
 
 torch.manual_seed(SEED)
@@ -227,27 +259,48 @@ def batch_of(idx, augment):
         x = (x - mean) * torch.empty(n, 1, 1, 1, device=device).uniform_(0.8, 1.2) + mean
         x = x * torch.empty(n, 3, 1, 1, device=device).uniform_(0.95, 1.05)
         x = (x + torch.randn_like(x) * 0.02).clamp(0, 1)
-    return x, speed[idx].to(device).unsqueeze(1), target[idx].to(device)
+    return x, speed[idx].to(device).unsqueeze(1), target[idx].to(device), idx
+
+
+# How much the helper answers count, next to the driving answer. 0 turns them off.
+HELPER_WEIGHT = float(os.environ.get("OCTODRIVE_HELPER", "0.2"))
+
+
+def losses(x, s, y, idx):
+    drive, light_logits, dist, spd = model.forward_all(x, s)
+    drive_loss = F.smooth_l1_loss(drive, y, beta=0.2)
+    cls = light_class[idx].to(device)
+    light_loss = F.cross_entropy(light_logits, cls)
+    seen = cls > 0
+    dist_loss = F.smooth_l1_loss(dist[seen], light_dist[idx].to(device)[seen], beta=0.05) if seen.any() else drive_loss * 0
+    speed_loss = F.smooth_l1_loss(spd, s[:, 0], beta=0.1)
+    return drive_loss, light_loss + dist_loss + speed_loss
 
 
 @torch.no_grad()
-def check():
+def check(which):
+    """Answers on a set of images: driving (in real units), light guesses, and the driving loss."""
     model.eval()
-    preds = []
+    preds, lights, total = [], [], 0.0
     # Checking in pieces of one batch keeps graphics memory use flat. Bigger pieces can push a
     # small card past its memory, after which Windows quietly slows everything down.
-    for start in range(0, len(val_idx), BATCH):
-        x, s, _ = batch_of(val_idx[start : start + BATCH], augment=False)
-        preds.append(model(x, s).cpu())
+    for start in range(0, len(which), BATCH):
+        x, s, y, idx = batch_of(which[start : start + BATCH], augment=False)
+        drive, light_logits, _, _ = model.forward_all(x, s)
+        total += F.smooth_l1_loss(drive, y, beta=0.2, reduction="sum").item()
+        preds.append(drive.cpu())
+        lights.append(light_logits.argmax(1).cpu())
     pred = torch.cat(preds).numpy() * [STEER_SCALE, ACCEL_SCALE]
-    truth = np.stack([steer_np[val_idx], accel_np[val_idx]], axis=1)
-    return pred, truth
+    truth = np.stack([steer_np[which], accel_np[which]], axis=1)
+    light_ok = (torch.cat(lights).numpy() == light_class[torch.as_tensor(which, device=light_class.device)].cpu().numpy()).mean()
+    return pred, truth, light_ok, total / (2 * len(which))
 
 
 steps_per_epoch = max(1, len(train_idx) // BATCH)
 optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE, weight_decay=1e-4)
 schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, LEARNING_RATE, total_steps=EPOCHS * steps_per_epoch)
 history = []
+best = (float("inf"), 0, None)  # checking loss, epoch, weights
 started = time.time()
 
 for epoch in range(1, EPOCHS + 1):
@@ -255,28 +308,41 @@ for epoch in range(1, EPOCHS + 1):
     picks = torch.multinomial(weights, steps_per_epoch * BATCH, replacement=True).numpy()
     total = 0.0
     for step in range(steps_per_epoch):
-        x, s, y = batch_of(train_idx[picks[step * BATCH : (step + 1) * BATCH]], augment=True)
-        loss = F.smooth_l1_loss(model(x, s), y, beta=0.2)
+        drive_loss, helper_loss = losses(*batch_of(train_idx[picks[step * BATCH : (step + 1) * BATCH]], augment=True))
+        loss = drive_loss + HELPER_WEIGHT * helper_loss
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         optimizer.step()
         schedule.step()
-        total += loss.item()
-    pred, truth = check()
+        total += drive_loss.item()
+    pred, truth, light_ok, val_loss = check(val_idx)
     steer_err, accel_err = np.abs(pred - truth).mean(axis=0)
     history.append((total / steps_per_epoch, steer_err, accel_err))
+    mark = ""
+    if val_loss < best[0]:
+        best = (val_loss, epoch, copy.deepcopy(model.state_dict()))
+        mark = "  <- best so far"
     print(
         f"epoch {epoch:2d}/{EPOCHS}  training loss {total / steps_per_epoch:.4f}  "
-        f"steering error {steer_err:.4f} rad  acceleration error {accel_err:.3f} m/s2  ({time.time() - started:.0f} s)"
+        f"steering error {steer_err:.4f} rad  acceleration error {accel_err:.3f} m/s2  "
+        f"light {light_ok:.0%}  ({time.time() - started:.0f} s){mark}"
     )
+
+# Keep the epoch that did best on the checking set, not simply the last one: after a while the
+# model starts to memorise the training images and gets worse on new ones.
+model.load_state_dict(best[2])
+print(f"Using the model from epoch {best[1]}.")
 
 # %% [markdown]
 # ## 7. How good is it?
-# The two charts compare the model's answers with the teacher's on images it has not trained on.
-# Points on the diagonal line are perfect answers. The table checks that it brakes for red lights.
+# The two charts compare the model's answers with the teacher's on the test images, which played
+# no part in training or in picking the epoch. Points on the diagonal line are perfect answers.
+# The table checks that it brakes for red lights.
 
 # %%
-pred, truth = check()
+pred, truth, light_ok, _ = check(test_idx)
+steer_err, accel_err = np.abs(pred - truth).mean(axis=0)
+print(f"Test set: steering error {steer_err:.4f} rad   acceleration error {accel_err:.3f} m/s2   light colour right {light_ok:.0%}")
 fig, axes = plt.subplots(1, 3, figsize=(16, 4.2))
 axes[0].plot([h[0] for h in history])
 axes[0].set(title="Training loss", xlabel="epoch")
@@ -287,12 +353,12 @@ for ax, k, name, unit in [(axes[1], 0, "Steering", "rad"), (axes[2], 1, "Acceler
     ax.set(title=f"{name}: model against teacher", xlabel=f"teacher ({unit})", ylabel=f"model ({unit})")
 show(fig, "results.png")
 
-val_state = state_np[val_idx]
-moving = val_state[:, COL["speed"]] > 3
-close = (val_state[:, COL["light_dist"]] > 0) & (val_state[:, COL["light_dist"]] < 25)
+test_state = state_np[test_idx]
+moving = test_state[:, COL["speed"]] > 3
+close = (test_state[:, COL["light_dist"]] > 0) & (test_state[:, COL["light_dist"]] < 25)
 print("Average acceleration when moving and less than 25 m from a traffic light:")
 for code, name in [(2, "red"), (0, "green")]:
-    rows = moving & close & (val_state[:, COL["light"]] == code)
+    rows = moving & close & (test_state[:, COL["light"]] == code)
     if rows.any():
         print(f"  {name:5s} light  teacher {truth[rows, 1].mean():+.2f}  model {pred[rows, 1].mean():+.2f} m/s2  ({rows.sum()} images)")
 
