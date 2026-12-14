@@ -16,6 +16,7 @@
 # The same file also runs on your own computer: `python train/train_driver.py`.
 
 # %%
+import copy
 import glob
 import os
 import subprocess
@@ -311,7 +312,8 @@ class ForSimulator(nn.Module):
         return self.driver(x, speed / SPEED_SCALE) * self.scale
 
 
-export = ForSimulator(model).cpu().eval()
+# Export a copy: .cpu() moves a model in place, which would break later cells that use `model` on the GPU.
+export = ForSimulator(copy.deepcopy(model)).cpu().eval()
 example = (torch.zeros(1, H, W, 3), torch.zeros(1, 1))
 model_path = os.path.join(OUT_DIR, "driver.onnx")
 options = dict(
