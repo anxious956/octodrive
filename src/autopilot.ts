@@ -86,6 +86,24 @@ export function nextStop(r: Route, s: number) {
   return { dist, cross };
 }
 
+const STOP_MARGIN = 1.5; // m: stop this far before the line
+const START_BRAKING = 1.2; // m/s2: begin braking once a steady brake this firm is needed
+const YELLOW_STOP_DECEL = 3; // m/s2: at yellow, stop only if this brake (or less) is enough
+const MAX_BRAKE = 6;
+
+/**
+ * Braking for a stop line: one steady deceleration that ends exactly at the line, instead of a
+ * gentle start and a hard finish. `need` is that deceleration; `accel` is the command.
+ */
+export function stopBrake(v: number, dist: number) {
+  const room = dist - STOP_MARGIN;
+  if (v < 0.3 && room < 1.5) return { need: 0, accel: -2 }; // standing at the line: hold
+  if (room <= 0.05) return { need: v > 1 ? Infinity : 0, accel: v > 1 ? -MAX_BRAKE : -3 };
+  const need = (v * v) / (2 * room);
+  if (need < START_BRAKING) return { need, accel: Infinity };
+  return { need, accel: -Math.min(need, MAX_BRAKE) };
+}
+
 /**
  * The rule-based driver. It reads exact positions from the simulator, keeps the lane,
  * follows the car ahead and stops at red lights. The AI learns by copying it.
@@ -115,12 +133,13 @@ export function expert(p: Pose, r: Route, npcs: Npc[], t: number): DirectCommand
     accel = Math.min(accel, follow(v, CRUISE_SPEED, gap - 2 * CAR_HALF_L, v - theirSpeed));
   }
   const stop = nextStop(r, s);
-  if (stop.cross >= 0 && stop.dist < 70) {
+  if (stop.cross >= 0 && stop.dist < 90) {
     const state = r.axis === 'ns' ? lightState(r.road, stop.cross, 'ns', t) : lightState(stop.cross, r.road, 'ew', t);
-    const canStop = stop.dist > (v * v) / 7;
-    if (state === 'r' || (state === 'y' && canStop)) {
-      accel = Math.min(accel, follow(v, CRUISE_SPEED, stop.dist + 1.5, v));
-    }
+    const brake = stopBrake(v, stop.dist);
+    // Red: always stop. Yellow: stop only if a firm but normal brake is enough, otherwise drive on.
+    // The choice depends only on speed and distance, which the camera can see, so the AI can
+    // learn one clear answer instead of averaging "stop hard" and "keep going" into a weak brake.
+    if (state === 'r' || (state === 'y' && brake.need <= YELLOW_STOP_DECEL)) accel = Math.min(accel, brake.accel);
   }
 
   return { steerAngle: clamp(steerAngle, -0.5, 0.5), accel: clamp(accel, -6, 2.5) };
