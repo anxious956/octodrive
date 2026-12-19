@@ -342,10 +342,11 @@ namespace OctoDrive
             // One built car per paint, copied after that: copies share its meshes and materials. Building
             // every parked car afresh ran the graphics card out of memory.
             int paint = Mathf.FloorToInt(parked.Next() * ParkedPaints.Length) % ParkedPaints.Length;
-            // Three silhouettes from the one body, picked by place so the parking stream is untouched:
-            // the saloon, a short hatchback, and a tall SUV. A row of identical saloons looked like a toy set.
+            // Two silhouettes from the one body, picked by place so the parking stream is untouched: the saloon
+            // and a short hatchback. A row of identical saloons looked like a toy set. (The crossover made from
+            // the saloon still read as a raised saloon with a domed roof, so it waits for a real model.)
             int kind = Mathf.Abs(Mathf.FloorToInt(x * 7.31f + z * 3.17f)) % 5;
-            int shape = kind < 2 ? 0 : kind < 4 ? 1 : 2;
+            int shape = kind < 3 ? 0 : 1;
             int key = paint * 3 + shape;
             GameObject car;
             if (parkedTemplates.TryGetValue(key, out var template)) car = Object.Instantiate(template, models);

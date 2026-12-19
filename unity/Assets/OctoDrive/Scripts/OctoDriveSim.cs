@@ -73,9 +73,8 @@ namespace OctoDrive
             {
                 var car = Look.Car("Car", Look.Paints[n.paint], false, out var brakes);
                 car.transform.SetParent(world.transform, false);
-                // The parked cars' three silhouettes (saloon, hatchback, SUV), so the traffic is not a row of clones.
-                int kind = npcCars.Count % 5;
-                CarModel.Shape(car, kind < 2 ? 0 : kind < 4 ? 1 : 2);
+                // The parked cars' two silhouettes (saloon, hatchback), so the traffic is not a row of clones.
+                CarModel.Shape(car, npcCars.Count % 5 < 3 ? 0 : 1);
                 npcCars.Add(car);
                 npcBrakes.Add(brakes);
             }

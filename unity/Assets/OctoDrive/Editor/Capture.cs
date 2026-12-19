@@ -81,14 +81,18 @@ namespace OctoDrive.EditorTools
                     break;
                 }
             }
-            // The nearest SUV in the traffic, close from the side: its wheels must be round.
+            // The nearest hatchback in the traffic, close from the side, preferably in the sun: its wheels must be round.
             {
                 sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
                 var car = sim.egoCar.transform.position;
                 GameObject suv = null; float best = float.MaxValue;
-                for (int i = 4; i < sim.npcCars.Count; i += 5)
+                var sunDir = -(RenderSettings.sun != null ? RenderSettings.sun.transform.forward : Vector3.down);
+                for (int i = 0; i < sim.npcCars.Count; i++)
                 {
-                    float d = (sim.npcCars[i].transform.position - car).sqrMagnitude;
+                    if (i % 5 < 3) continue; // saloons
+                    var at0 = sim.npcCars[i].transform.position + Vector3.up;
+                    bool lit = !Physics.Raycast(at0, sunDir, 200f);
+                    float d = (at0 - car).sqrMagnitude * (lit ? 1f : 4f);
                     if (d < best) { best = d; suv = sim.npcCars[i]; }
                 }
                 if (suv != null)
@@ -104,7 +108,7 @@ namespace OctoDrive.EditorTools
                         }
                     aimed:
                     cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.8f - cam.position);
-                    RenderTo(sim, "13-suv");
+                    RenderTo(sim, "13-hatch");
                 }
             }
             sim.mood = Mood.Day;
@@ -394,7 +398,11 @@ namespace OctoDrive.EditorTools
             sim.Sync(true);
             for (int k = 0; k < 60 * 3; k++)
             {
-                s.manualCommand = new Command { steer = 0f, accel = s.crashes > crashesBefore ? -0.4f : 0.5f };
+                // After the contact the car is held where it stopped (a braking command on a stopped car would
+                // drive it backwards, and the queue test after this needs it standing nose-in at the kerb).
+                bool hitAlready = s.crashes > crashesBefore;
+                if (hitAlready) s.ego.v = 0f;
+                s.manualCommand = new Command { steer = 0f, accel = hitAlready ? 0f : 0.5f };
                 int c0 = s.crashes;
                 s.Step(1f / 60f);
                 if (s.crashes > c0) { if (s.lastCrashWhat == "a person") personHits++; else others.Add(s.lastCrashWhat); }
@@ -441,7 +449,8 @@ namespace OctoDrive.EditorTools
             float wx = who.x, wz = who.z;
             for (int k = 0; k < 60; k++)
             {
-                s.manualCommand = new Command { steer = 0f, accel = -0.4f };
+                s.ego.v = 0f;
+                s.manualCommand = new Command { steer = 0f, accel = 0f };
                 int c0 = s.crashes;
                 s.Step(1f / 60f);
                 if (s.crashes > c0) { if (s.lastCrashWhat == "a person") personHits++; else others.Add(s.lastCrashWhat); }

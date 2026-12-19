@@ -445,7 +445,8 @@ namespace OctoDrive
             return body;
         }
 
-        /// <summary>The three silhouettes made from the one body: saloon, short hatchback, and a crossover.
+        /// <summary>The silhouettes made from the one body: saloon, short hatchback, and a crossover (not used:
+        /// it still read as a raised saloon).
         /// Stretching the saloon 1.24 times upwards made a balloon, not an SUV; the crossover is only a little
         /// taller, sits higher off the ground on bigger wheels.</summary>
         public static readonly Vector3[] Silhouettes = { Vector3.one, new Vector3(0.98f, 1.05f, 0.84f), new Vector3(1.04f, 1.10f, 1.05f) };
