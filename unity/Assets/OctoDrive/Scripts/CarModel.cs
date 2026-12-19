@@ -445,6 +445,24 @@ namespace OctoDrive
             return body;
         }
 
+        /// <summary>The three silhouettes made from the one body: saloon, short hatchback, tall SUV.</summary>
+        public static readonly Vector3[] Silhouettes = { Vector3.one, new Vector3(0.98f, 1.05f, 0.84f), new Vector3(1.06f, 1.24f, 1.02f) };
+
+        /// <summary>Stretches a built car's body but keeps its wheels round: an uneven scale made them ovals.
+        /// Each wheel gets the smaller of the height and length scales (a touch more), and sits on the ground.</summary>
+        public static void Shape(GameObject car, Vector3 scale)
+        {
+            car.transform.localScale = scale;
+            if (scale == Vector3.one) return;
+            float c = Mathf.Min(scale.y, scale.z) * 1.03f;
+            foreach (Transform t in car.transform)
+            {
+                if (t.name != "Wheel") continue;
+                t.localScale = new Vector3(c / scale.x, c / scale.y, c / scale.z);
+                var p = t.localPosition; p.y = WHEEL_R * c / scale.y; t.localPosition = p;
+            }
+        }
+
         public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights)
         {
             brakeLights = new List<Renderer>();

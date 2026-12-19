@@ -288,10 +288,18 @@ namespace OctoDrive
                 float dx = ego.X - n.x, dz = ego.Z - n.z;
                 float ahead = dx * sin + dz * cos;
                 float side = -dx * cos + dz * sin;
-                if (ahead > 0f && ahead < 45f && Mathf.Abs(side) < 2.1f)
+                // The ego car as a box at any angle: how far it reaches along and across this car's lane. A car
+                // standing across the lane (nose on the pavement, tail in the road) blocks it too, though its
+                // centre is outside it; before, traffic only saw a car whose centre was in the lane, and ran
+                // into one parked nose-in at the kerb.
+                float rel = ego.Heading - n.heading;
+                const float EGO_L = World.CAR_HALF_L + 0.25f, EGO_W = World.CAR_HALF_W;
+                float reachAlong = EGO_L * Mathf.Abs(Mathf.Cos(rel)) + EGO_W * Mathf.Abs(Mathf.Sin(rel));
+                float reachAcross = EGO_L * Mathf.Abs(Mathf.Sin(rel)) + EGO_W * Mathf.Abs(Mathf.Cos(rel));
+                if (ahead + reachAlong > 0f && ahead < 45f && Mathf.Abs(side) < World.CAR_HALF_W + reachAcross + 0.3f)
                 {
-                    float egoSpeed = Mathf.Max(0f, ego.V * Mathf.Cos(ego.Heading - n.heading));
-                    acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, ahead - 2f * World.CAR_HALF_L, n.v - egoSpeed));
+                    float egoSpeed = Mathf.Max(0f, ego.V * Mathf.Cos(rel));
+                    acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, ahead - reachAlong - World.CAR_HALF_L, n.v - egoSpeed));
                 }
                 float dist = float.PositiveInfinity; int cross = -1;
                 for (int k = 0; k < World.N_ROADS; k++)

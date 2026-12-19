@@ -32,7 +32,7 @@ namespace OctoDrive
         public Pedestrians people;
         GameObject world;
         public GameObject egoCar;
-        readonly List<GameObject> npcCars = new List<GameObject>();
+        public readonly List<GameObject> npcCars = new List<GameObject>();
         readonly List<List<Renderer>> npcBrakes = new List<List<Renderer>>();
         List<Renderer> egoBrakes;
         float accumulator;
@@ -75,7 +75,7 @@ namespace OctoDrive
                 car.transform.SetParent(world.transform, false);
                 // The parked cars' three silhouettes (saloon, hatchback, SUV), so the traffic is not a row of clones.
                 int kind = npcCars.Count % 5;
-                car.transform.localScale = kind < 2 ? Vector3.one : kind < 4 ? new Vector3(0.98f, 1.05f, 0.84f) : new Vector3(1.06f, 1.24f, 1.02f);
+                CarModel.Shape(car, CarModel.Silhouettes[kind < 2 ? 0 : kind < 4 ? 1 : 2]);
                 npcCars.Add(car);
                 npcBrakes.Add(brakes);
             }

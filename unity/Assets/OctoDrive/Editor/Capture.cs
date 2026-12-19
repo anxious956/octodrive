@@ -81,6 +81,32 @@ namespace OctoDrive.EditorTools
                     break;
                 }
             }
+            // The nearest SUV in the traffic, close from the side: its wheels must be round.
+            {
+                sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                var car = sim.egoCar.transform.position;
+                GameObject suv = null; float best = float.MaxValue;
+                for (int i = 4; i < sim.npcCars.Count; i += 5)
+                {
+                    float d = (sim.npcCars[i].transform.position - car).sqrMagnitude;
+                    if (d < best) { best = d; suv = sim.npcCars[i]; }
+                }
+                if (suv != null)
+                {
+                    var at = suv.transform.position;
+                    var cam = sim.mainCamera.transform;
+                    // Whichever side and corner gives a view clear of posts and trunks.
+                    foreach (var side in new[] { 1f, -1f })
+                        foreach (var along in new[] { 2.5f, -2.5f, 0f })
+                        {
+                            cam.position = at + suv.transform.right * 6.5f * side + suv.transform.forward * along + Vector3.up * 1.3f;
+                            if (InView(sim.sim, cam.position, at + Vector3.up * 0.8f)) goto aimed;
+                        }
+                    aimed:
+                    cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.8f - cam.position);
+                    RenderTo(sim, "13-suv");
+                }
+            }
             sim.mood = Mood.Day;
             sim.Sync(true);
             File.Delete(Path.Combine("Captures", "0-warmup.png"));

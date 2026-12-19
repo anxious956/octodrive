@@ -342,19 +342,22 @@ namespace OctoDrive
             // One built car per paint, copied after that: copies share its meshes and materials. Building
             // every parked car afresh ran the graphics card out of memory.
             int paint = Mathf.FloorToInt(parked.Next() * ParkedPaints.Length) % ParkedPaints.Length;
-            GameObject car;
-            if (parkedTemplates.TryGetValue(paint, out var template)) car = Object.Instantiate(template, models);
-            else
-            {
-                car = Flatten(Look.Car("Parked car", ParkedPaints[paint], false, out _));
-                car.transform.SetParent(models, false);
-                parkedTemplates[paint] = car;
-            }
-            car.transform.SetPositionAndRotation(ToUnity(x, 0.17f, z), Quaternion.Euler(0f, -heading * Mathf.Rad2Deg, 0f));
             // Three silhouettes from the one body, picked by place so the parking stream is untouched:
             // the saloon, a short hatchback, and a tall SUV. A row of identical saloons looked like a toy set.
             int kind = Mathf.Abs(Mathf.FloorToInt(x * 7.31f + z * 3.17f)) % 5;
-            car.transform.localScale = kind < 2 ? Vector3.one : kind < 4 ? new Vector3(0.98f, 1.05f, 0.84f) : new Vector3(1.06f, 1.24f, 1.02f);
+            int shape = kind < 2 ? 0 : kind < 4 ? 1 : 2;
+            int key = paint * 3 + shape;
+            GameObject car;
+            if (parkedTemplates.TryGetValue(key, out var template)) car = Object.Instantiate(template, models);
+            else
+            {
+                var built = Look.Car("Parked car", ParkedPaints[paint], false, out _);
+                CarModel.Shape(built, CarModel.Silhouettes[shape]); // shaped before merging, so the wheels stay round
+                car = Flatten(built);
+                car.transform.SetParent(models, false);
+                parkedTemplates[key] = car;
+            }
+            car.transform.SetPositionAndRotation(ToUnity(x, 0.17f, z), Quaternion.Euler(0f, -heading * Mathf.Rad2Deg, 0f));
             parkedCars.Add(car);
             bool alongZ = Mathf.Abs(Mathf.Cos(heading)) > 0.7f;
             Solid(x, z, alongZ ? 1.9f : 4.5f, alongZ ? 4.5f : 1.9f);
@@ -365,7 +368,8 @@ namespace OctoDrive
         static GameObject Flatten(GameObject car)
         {
             var byMat = new Dictionary<Material, List<CombineInstance>>();
-            var toLocal = car.transform.worldToLocalMatrix;
+            // Into the car's frame without its scale, so a shaped car keeps its shape in the merged mesh.
+            var toLocal = Matrix4x4.TRS(car.transform.position, car.transform.rotation, Vector3.one).inverse;
             var caliper = Look.Get("Caliper"); var plain = Look.Get("Gloss black");
             foreach (var mf in car.GetComponentsInChildren<MeshFilter>())
             {
