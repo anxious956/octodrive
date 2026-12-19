@@ -24,7 +24,7 @@ namespace OctoDrive
             {
                 case Mood.Sunset: return new Preset
                 {
-                    sunAngles = new Vector3(6f, -177f, 0f), sun = new Color(1f, 0.58f, 0.30f), sunPower = 2.6f, // low, nearly down the streets: long light and shadows
+                    sunAngles = new Vector3(6f, -177f, 0f), sun = new Color(1f, 0.52f, 0.24f), sunPower = 2.6f, // low, nearly down the streets: long light and shadows
                     skyTint = new Color(0.50f, 0.50f, 0.64f), skyExposure = 1.45f, atmosphere = 1.25f,
                     fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.2f, exposure = -0.1f,
                     windows = 0.35f, lamps = 3f, wet = 0f, lights = true,
@@ -41,7 +41,7 @@ namespace OctoDrive
                     // Moonlit: a soft blue key light and enough sky light to read the street.
                     sunAngles = new Vector3(40f, -38f, 0f), sun = new Color(0.55f, 0.66f, 1f), sunPower = 0.38f,
                     skyTint = new Color(0.30f, 0.36f, 0.52f), skyExposure = 0.22f, atmosphere = 1f,
-                    fog = new Color(0.07f, 0.09f, 0.15f), fogDensity = 0.0032f, ambient = 1.0f, exposure = -0.3f,
+                    fog = new Color(0.07f, 0.09f, 0.15f), fogDensity = 0.0032f, ambient = 0.6f, exposure = -0.3f, // dark between the lamps
                     windows = 0.9f, lamps = 8f, wet = 0.35f, lights = true,
                 };
                 default: return new Preset
@@ -106,8 +106,9 @@ namespace OctoDrive
                 go.transform.SetParent(parent, false);
                 var light = go.AddComponent<UnityEngine.Light>();
                 light.type = LightType.Spot;
-                light.spotAngle = 120f; light.innerSpotAngle = 60f;
-                light.range = 22f; light.color = new Color(1f, 0.80f, 0.55f);
+                // A pool under each lamp and dark between them: a narrower cone, and a short reach.
+                light.spotAngle = 105f; light.innerSpotAngle = 35f;
+                light.range = 13f; light.color = new Color(1f, 0.80f, 0.55f);
                 light.shadows = LightShadows.None;
                 go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
                 streetLights.Add(light);
@@ -369,7 +370,18 @@ namespace OctoDrive
                 RenderSettings.ambientEquatorColor = new Color(0.55f, 0.56f, 0.58f) * 1.3f; // light off the sunlit fronts across the street
                 RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.9f;
             }
+            else if (mood == Mood.Sunset)
+            {
+                // The shade at sunset is lit by the blue sky overhead, not by the low orange sun: blue-violet
+                // shade against orange sunlit fronts.
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = new Color(0.45f, 0.50f, 0.70f) * 1.25f;
+                RenderSettings.ambientEquatorColor = new Color(0.50f, 0.47f, 0.52f) * 1.05f;
+                RenderSettings.ambientGroundColor = new Color(0.34f, 0.28f, 0.24f) * 0.8f;
+            }
             else RenderSettings.ambientMode = AmbientMode.Skybox;
+            // At night the glass mirrored a grey cube of the street as if lit: much less of it.
+            RenderSettings.reflectionIntensity = mood == Mood.Night ? 0.4f : 1f;
             if (Grade != null) Grade.postExposure.Override(p.exposure);
             if (CarModel.PlateMaterial != null)
                 CarModel.PlateMaterial.SetColor("_EmissionColor", p.lights ? new Color(0.26f, 0.26f, 0.25f) : Color.black); // plate lamp
@@ -377,7 +389,7 @@ namespace OctoDrive
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = cube;
 
-            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name.StartsWith("Shop") ? Mathf.Max(0.26f, p.windows * 0.9f) : p.windows)); // shops are lit by day too
+            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name.StartsWith("Shop") ? Mathf.Max(0.55f, p.windows * 0.9f) : p.windows)); // open shops are lit inside by day too
             foreach (var pair in modelGlow)
             {
                 pair.Key.EnableKeyword("_EMISSION");

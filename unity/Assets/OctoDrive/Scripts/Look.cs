@@ -377,8 +377,14 @@ namespace OctoDrive
                         metal = 0.75f; smooth = 0.9f + 0.07f * Hash(panel, floor, 11);
                         // Some panes have a blind half down: pale beige behind the glass.
                         if (Hash(panel, floor, 9) > 0.88f && fy > FLOOR - 1 - (int)(Hash(panel, floor, 10) * 50f)) { c = new Color(0.58f, 0.56f, 0.52f) * 0.45f; metal = 0.2f; }
-                        bool lit = Hash(panel, floor, 5) > 0.5f;
-                        e[y * N + x] = lit ? new Color(0.85f, 0.92f, 1f) * (0.5f + Hash(panel, floor, 6) * 0.5f) : Color.black;
+                        // At night a quarter of the offices are lit, most warm (2700-3500 K), a few cold fluorescent;
+                        // brightest under the ceiling, as a lit room is seen from the street. Half of them lit, all
+                        // a cool white, read as glowing white plates.
+                        bool lit = Hash(panel, floor, 5) > 0.75f;
+                        float up = (fy - 22f) / (FLOOR - 22f);
+                        var lamp = Hash(panel, floor, 7) > 0.8f ? new Color(0.80f, 0.92f, 1f) * 0.8f
+                                 : Color.Lerp(new Color(1f, 0.72f, 0.42f), new Color(1f, 0.84f, 0.62f), Hash(panel, floor, 12));
+                        e[y * N + x] = lit ? lamp * (0.5f + Hash(panel, floor, 6) * 0.5f) * Mathf.Lerp(0.4f, 1f, up * up) : Color.black;
                     }
                     c.a = 1f;
                     a[y * N + x] = c; g[y * N + x] = new Color(metal, PaneShade(panel, floor, fy / (float)FLOOR, !mullion && !spandrel), 0f, smooth);
