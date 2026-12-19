@@ -128,6 +128,7 @@ namespace OctoDrive.EditorTools
                         }
                     aimed:
                     cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.8f - cam.position);
+                    sim.weather.ReflectFrom(at); // the reflections otherwise show the test car's street
                     RenderTo(sim, "13-hatch");
                 }
             }

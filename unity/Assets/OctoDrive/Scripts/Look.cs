@@ -16,8 +16,8 @@ namespace OctoDrive
         {
             // As on a real street: mostly white, black, silver and grey, a little navy and maroon.
             new Color(0.78f, 0.78f, 0.76f), new Color(0.03f, 0.035f, 0.04f), new Color(0.55f, 0.56f, 0.58f),
-            new Color(0.24f, 0.25f, 0.27f), new Color(0.08f, 0.14f, 0.30f), new Color(0.74f, 0.75f, 0.75f),
-            new Color(0.42f, 0.05f, 0.06f), new Color(0.16f, 0.19f, 0.23f),
+            new Color(0.17f, 0.18f, 0.20f), new Color(0.08f, 0.14f, 0.30f), new Color(0.74f, 0.75f, 0.75f),
+            new Color(0.42f, 0.05f, 0.06f), new Color(0.09f, 0.11f, 0.14f), // greys a shade darker: mid grey read as primer
         };
 
         public static Material Get(string name)

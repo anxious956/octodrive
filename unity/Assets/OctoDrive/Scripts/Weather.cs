@@ -188,7 +188,7 @@ namespace OctoDrive
             pr.shadowCastingMode = ShadowCastingMode.Off;
 
             // Reflections: a cube map taken from just above the car.
-            cube = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGBHalf) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "Car reflections" };
+            cube = new RenderTexture(512, 512, 16, RenderTextureFormat.ARGBHalf) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "Car reflections" };
             var camGo = new GameObject("Reflection camera");
             camGo.transform.SetParent(parent, false);
             probeCamera = camGo.AddComponent<Camera>();
@@ -339,6 +339,13 @@ namespace OctoDrive
         }
 
         /// <summary>Moves the street lights to the lamps nearest the camera, the rain over it, and refreshes reflections.</summary>
+        /// <summary>Takes all six faces of the reflections now, from above the given point.</summary>
+        public void ReflectFrom(Vector3 at)
+        {
+            probeCamera.transform.position = at + Vector3.up * 3.5f;
+            probeCamera.RenderToCubemap(cube);
+        }
+
         public void Follow(Vector3 camera, Vector3 car, float dt, bool now)
         {
             if (streetLights[0].enabled)

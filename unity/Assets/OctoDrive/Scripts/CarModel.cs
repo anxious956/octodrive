@@ -439,7 +439,7 @@ namespace OctoDrive
                     {
                         // Distance outside a rounded rectangle, faded over the outer part.
                         float u = Mathf.Abs((i + 0.5f) / W * 2f - 1f), v = Mathf.Abs((j + 0.5f) / L * 2f - 1f);
-                        float du = Mathf.Max(0f, u - 0.45f) / 0.55f, dv = Mathf.Max(0f, v - 0.72f) / 0.28f;
+                        float du = Mathf.Max(0f, u - 0.55f) / 0.45f, dv = Mathf.Max(0f, v - 0.78f) / 0.22f;
                         float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Sqrt(du * du + dv * dv));
                         px[j * W + i] = new Color32(0, 0, 0, (byte)(a * 255f));
                     }
@@ -451,14 +451,14 @@ namespace OctoDrive
                 contactMat.SetFloat("_ZWrite", 0f);
                 contactMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 contactMat.SetTexture("_BaseMap", tex);
-                contactMat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 0.6f));
+                contactMat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 0.8f));
                 contactMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 100;
             }
             var go = new GameObject("Contact shadow", typeof(MeshFilter), typeof(MeshRenderer));
             go.transform.SetParent(car.transform, false);
-            go.transform.localPosition = new Vector3(0f, 0.012f, 0f);
+            go.transform.localPosition = new Vector3(0f, 0.02f, 0f);
             go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            go.transform.localScale = new Vector3(2.3f, 5.1f, 1f);
+            go.transform.localScale = new Vector3(2.0f, 4.6f, 1f); // inside the wheels, where the car sits
             go.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
             var mr = go.GetComponent<MeshRenderer>();
             mr.sharedMaterial = contactMat;
@@ -488,7 +488,7 @@ namespace OctoDrive
                 body.shader = complex;
                 body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", smooth); body.SetFloat("_Metallic", metal);
                 body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
-                body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", 0.95f);
+                body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", dark ? 0.97f : 0.95f);
             }
             return body;
         }
