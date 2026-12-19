@@ -144,7 +144,7 @@ namespace OctoDrive.EditorTools
             color.contrast.Override(14f);
             color.saturation.Override(8f);
             var white = profile.Add<WhiteBalance>(true);
-            white.temperature.Override(6f);
+            white.temperature.Override(0f); // +6 gave a beige, dirty-filter cast to the day
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.Override(0.22f);
             vignette.smoothness.Override(0.45f);
@@ -168,6 +168,7 @@ namespace OctoDrive.EditorTools
             smh.shadows.Override(new Vector4(0.92f, 0.98f, 1.14f, 0.15f)); // shade lifted and blue-ish, as a camera sees it
             smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.2f)); // sunlit patches no longer burn out
             if (profile.TryGet(out ColorAdjustments color)) { color.contrast.Override(16f); color.saturation.Override(8f); }
+            if (profile.TryGet(out WhiteBalance wb)) wb.temperature.Override(0f); // +6 gave a beige, dirty-filter cast to the day
             if (!profile.TryGet(out LiftGammaGain lgg))
             {
                 lgg = profile.Add<LiftGammaGain>(true);

@@ -253,6 +253,13 @@ namespace OctoDrive
             {
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32, name = pair.Key.name };
                 mesh.CombineMeshes(pair.Value.ToArray(), true, true);
+                if (pair.Key == white || pair.Key == yellow)
+                {
+                    // Road paint: UVs flat in world space, 4 m to a tile, for its wear texture.
+                    var vs = mesh.vertices; var uv = new Vector2[vs.Length];
+                    for (int i = 0; i < vs.Length; i++) uv[i] = new Vector2(vs[i].x, vs[i].z) / 4f;
+                    mesh.uv = uv;
+                }
                 mesh.RecalculateBounds();
                 var go = new GameObject("Static " + pair.Key.name);
                 go.transform.SetParent(root.transform, false);

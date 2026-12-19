@@ -270,7 +270,8 @@ namespace OctoDrive
             if (photo)
             {
                 sky.SetFloat("_Exposure", mood == Mood.Rain ? 0.35f : 1.0f);
-                sky.SetColor("_Tint", mood == Mood.Rain ? new Color(0.42f, 0.44f, 0.47f) : new Color(0.5f, 0.5f, 0.5f));
+                // The day photo is hazy and a little beige: tinted towards blue, so the sky overhead reads blue.
+                sky.SetColor("_Tint", mood == Mood.Rain ? new Color(0.42f, 0.44f, 0.47f) : new Color(0.45f, 0.50f, 0.58f));
                 // The day photo's sun glow turned to where the sun light comes from (68 degrees for the day sun).
                 sky.SetFloat("_Rotation", mood == Mood.Rain ? 40f : 68f);
             }

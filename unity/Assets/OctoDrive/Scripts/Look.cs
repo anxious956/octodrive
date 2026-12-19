@@ -63,8 +63,8 @@ namespace OctoDrive
                 case "Curb": return Solid(name, new Color(0.62f, 0.62f, 0.60f), 0.15f);
                 case "Grass": return Surface(name, NoiseTex(new Color(0.24f, 0.36f, 0.15f), new Color(0.36f, 0.48f, 0.20f), 3), null, 0.05f, 0f, new Vector2(0.2f, 0.2f));
                 case "Ground": return Surface(name, NoiseTex(new Color(0.30f, 0.37f, 0.20f), new Color(0.42f, 0.44f, 0.28f), 5), null, 0.05f, 0f, new Vector2(0.05f, 0.05f));
-                case "LineWhite": return Solid(name, new Color(0.86f, 0.86f, 0.84f), 0.35f);
-                case "LineYellow": return Solid(name, new Color(0.85f, 0.65f, 0.15f), 0.35f);
+                case "LineWhite": return Worn(name, new Color(0.86f, 0.86f, 0.84f), 31);
+                case "LineYellow": return Worn(name, new Color(0.85f, 0.65f, 0.15f), 32);
                 case "Facade0": return Facade(name, new Color(0.85f, 0.83f, 0.79f), new Color(0.16f, 0.22f, 0.29f), 11);
                 case "Facade1": return Facade(name, new Color(0.55f, 0.36f, 0.28f), new Color(0.12f, 0.16f, 0.20f), 12);
                 case "Facade2": return Facade(name, new Color(0.70f, 0.73f, 0.77f), new Color(0.20f, 0.30f, 0.38f), 13);
@@ -120,6 +120,31 @@ namespace OctoDrive
             m.SetColor("_BaseColor", c);
             m.SetFloat("_Smoothness", smooth);
             m.SetFloat("_Metallic", metal);
+            return m;
+        }
+
+        /// <summary>Road paint worn by tyres and weather: patches gone thin, flecks of asphalt showing through,
+        /// a grey film of dirt. The texture lies flat in world space (the city sets the lines' UVs to x and z
+        /// over 4 m), so the wear runs on along a line instead of repeating on every dash.</summary>
+        static Material Worn(string name, Color paint, int seed)
+        {
+            const int N = 512;
+            var t = NewTex("Wear" + seed, N, false);
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float patch = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.48f, 0.72f, Fbm(x / 90f, y / 90f, seed)));
+                    float fleck = Hash(x, y, seed) > 0.9f - patch * 0.4f ? 1f : 0f;
+                    float film = Fbm(x / 25f, y / 25f, seed + 5) * 0.25f;
+                    float keep = Mathf.Clamp01(1f - film - patch * 0.45f - fleck * 0.35f);
+                    // Where the paint goes, asphalt grey shows; the base colour then tints only what is left.
+                    float g = Mathf.Lerp(0.32f, 1f, keep);
+                    px[y * N + x] = new Color(g, g, g, 1f);
+                }
+            t.SetPixels(px); t.Apply(true);
+            var m = Solid(name, paint, 0.3f);
+            m.SetTexture("_BaseMap", t);
             return m;
         }
 
@@ -317,10 +342,12 @@ namespace OctoDrive
                     {
                         // Dark blue-green glass, no metal: face-on it is dark, at a slant it mirrors.
                         float tint = Hash(panel, floor, 4) * 0.02f;
-                        c = new Color(0.05f + tint, 0.08f + tint, 0.095f + tint) * (0.85f + 0.3f * Hash(panel, floor, 8));
-                        metal = 0f; smooth = 0.95f;
+                        // Coated tower glass: it mirrors a quarter of what it faces (sky high up, the street
+                        // low down), which plain 4% window glass never did: the towers stood as black slabs.
+                        c = new Color(0.30f + tint, 0.36f + tint, 0.40f + tint) * (0.88f + 0.24f * Hash(panel, floor, 8));
+                        metal = 0.75f; smooth = 0.9f + 0.07f * Hash(panel, floor, 11);
                         // Some panes have a blind half down: pale beige behind the glass.
-                        if (Hash(panel, floor, 9) > 0.88f && fy > FLOOR - 1 - (int)(Hash(panel, floor, 10) * 50f)) c = new Color(0.58f, 0.56f, 0.52f) * 0.45f;
+                        if (Hash(panel, floor, 9) > 0.88f && fy > FLOOR - 1 - (int)(Hash(panel, floor, 10) * 50f)) { c = new Color(0.58f, 0.56f, 0.52f) * 0.45f; metal = 0.2f; }
                         bool lit = Hash(panel, floor, 5) > 0.5f;
                         e[y * N + x] = lit ? new Color(0.85f, 0.92f, 1f) * (0.5f + Hash(panel, floor, 6) * 0.5f) : Color.black;
                     }
@@ -438,7 +465,7 @@ namespace OctoDrive
         static float PaneShade(int px, int py, float up, bool glass)
         {
             if (!glass) return 1f;
-            return Mathf.Clamp01((0.55f + Hash(px, py, 77) * 0.45f) * Mathf.Lerp(0.7f, 1f, up));
+            return Mathf.Max(0.6f, (0.75f + Hash(px, py, 77) * 0.25f) * Mathf.Lerp(0.8f, 1f, up));
         }
 
         static (Texture2D, Texture2D, Texture2D) FacadeTex(Color wall, Color glass, int seed)
@@ -456,16 +483,17 @@ namespace OctoDrive
                     bool frame = !window && lx > 14 && lx < CELL - 14 && ly > 18 && ly < CELL - 22;
                     bool ledge = ly <= 6;
                     float dirt = Fbm(x / 70f, y / 70f, seed) * 0.12f;
-                    Color c; float s;
+                    Color c; float s; float metalPane = 0f;
                     if (window)
                     {
                         // Dark glass, each pane up to 15% lighter or darker than the next; a few with a
                         // beige blind or curtain behind.
-                        c = glass * 0.45f * (0.85f + Hash(cx, cy, seed) * 0.3f);
-                        s = 0.95f;
+                        c = glass * 0.8f * (0.85f + Hash(cx, cy, seed) * 0.3f);
+                        s = 0.88f + Hash(cx, cy, seed + 43) * 0.09f;
+                        metalPane = 0.35f;
                         float blind = Hash(cx, cy, seed + 41);
-                        if (blind > 0.85f && ly > CELL - 26 - (int)(Hash(cx, cy, seed + 42) * 60f)) c = new Color(0.60f, 0.57f, 0.52f) * 0.45f;
-                        else if (blind < 0.08f && lx < 18 + (CELL - 36) * 0.3f) c = new Color(0.62f, 0.58f, 0.52f) * 0.42f;
+                        if (blind > 0.85f && ly > CELL - 26 - (int)(Hash(cx, cy, seed + 42) * 60f)) { c = new Color(0.60f, 0.57f, 0.52f) * 0.45f; metalPane = 0.1f; }
+                        else if (blind < 0.08f && lx < 18 + (CELL - 36) * 0.3f) { c = new Color(0.62f, 0.58f, 0.52f) * 0.42f; metalPane = 0.1f; }
                         bool lit = Hash(cx, cy, seed + 99) > 0.55f;
                         e[y * N + x] = lit ? new Color(1f, 0.78f, 0.48f) * (0.7f + Hash(cx, cy, seed + 7) * 0.3f) : Color.black;
                     }
@@ -477,7 +505,7 @@ namespace OctoDrive
                     }
                     c.a = 1f;
                     a[y * N + x] = c;
-                    g[y * N + x] = new Color(0f, PaneShade(cx, cy + seed * 17, ly / (float)CELL, window), 0f, s);
+                    g[y * N + x] = new Color(metalPane, PaneShade(cx, cy + seed * 17, ly / (float)CELL, window), 0f, s);
                 }
             albedo.SetPixels(a); albedo.Apply(true);
             gloss.SetPixels(g); gloss.Apply(true);
