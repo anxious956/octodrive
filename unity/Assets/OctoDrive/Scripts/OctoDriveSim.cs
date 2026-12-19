@@ -320,7 +320,7 @@ namespace OctoDrive
             }
         }
 
-        float camReach = 1f;
+        float camReach = 1f, chaseGap;
         /// <summary>The body's tilt from the kerbs, in degrees (for tests).</summary>
         [System.NonSerialized] public float bodyPitch, bodyRoll;
 
@@ -357,7 +357,11 @@ namespace OctoDrive
                     look = car + fwd * 12f;
                     break;
                 default:
-                    pos = car - fwd * 7.5f + Vector3.up * 2.7f;
+                    // The distance breathes with the speed changes, as behind a real following car: it opens
+                    // up to 0.4 m pulling away and closes as much braking, eased over half a second.
+                    float want = Mathf.Clamp(sim.ego.accel * 0.09f, -0.4f, 0.4f);
+                    chaseGap = snap || dt <= 0f ? want : Mathf.Lerp(chaseGap, want, 1f - Mathf.Exp(-dt / 0.5f));
+                    pos = car - fwd * (7.5f + chaseGap) + Vector3.up * 2.7f;
                     look = car + fwd * 10f + Vector3.up * 1.0f;
                     break;
             }

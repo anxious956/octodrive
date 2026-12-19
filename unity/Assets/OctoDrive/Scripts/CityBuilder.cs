@@ -109,6 +109,15 @@ namespace OctoDrive
                         // The pack's normal maps at full strength made the plaster in low sun look like
                         // crumpled paper.
                         if (copy.HasProperty("_BumpScale") && copy.GetFloat("_BumpScale") > 0.4f) copy.SetFloat("_BumpScale", 0.35f);
+                        // The pack's window glass is a pale blue picture with a mirror finish: flat, bright
+                        // toy windows. Real glass is dark and shows what it reflects: a dark blue-green base,
+                        // no metal, so the reflections come in at a slant (Fresnel) and the panes stay dark face-on.
+                        if (copy.name.ToLowerInvariant().Contains("window") && copy.HasProperty("_BaseColor"))
+                        {
+                            copy.SetColor("_BaseColor", copy.GetColor("_BaseColor") * new Color(0.16f, 0.19f, 0.20f));
+                            if (copy.HasProperty("_Smoothness")) copy.SetFloat("_Smoothness", 0.95f);
+                            if (copy.HasProperty("_Metallic")) copy.SetFloat("_Metallic", 0f);
+                        }
                     }
                     mats[k] = copy;
                 }

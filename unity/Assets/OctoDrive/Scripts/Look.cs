@@ -71,7 +71,7 @@ namespace OctoDrive
                 case "Facade3": return Facade(name, new Color(0.30f, 0.32f, 0.35f), new Color(0.26f, 0.36f, 0.44f), 14);
                 case "Facade4": return Facade(name, new Color(0.78f, 0.70f, 0.56f), new Color(0.14f, 0.18f, 0.22f), 15);
                 case "Facade5": return Facade(name, new Color(0.42f, 0.20f, 0.16f), new Color(0.10f, 0.13f, 0.16f), 16);
-                case "Tower": return Tex3(name, TowerTex());
+                case "Tower": { var t = Tex3(name, TowerTex()); t.SetTexture("_OcclusionMap", t.GetTexture("_MetallicGlossMap")); t.EnableKeyword("_OCCLUSIONMAP"); return t; }
                 case "Shop": return Tex3(name, ShopTex());
                 case "Trim": return Solid(name, new Color(0.58f, 0.57f, 0.55f), 0.25f);
                 case "Leaves2": return Surface(name, NoiseTex(new Color(0.20f, 0.28f, 0.08f), new Color(0.42f, 0.48f, 0.18f), 22), null, 0.12f, 0f, Vector2.one);
@@ -145,6 +145,8 @@ namespace OctoDrive
             m.SetTexture("_MetallicGlossMap", gloss);
             m.EnableKeyword("_METALLICSPECGLOSSMAP");
             m.SetFloat("_Smoothness", 1f);
+            m.SetTexture("_OcclusionMap", gloss); // its green channel says how much sky each pane mirrors
+            m.EnableKeyword("_OCCLUSIONMAP");
             m.SetTexture("_EmissionMap", glow);
             m.SetColor("_EmissionColor", new Color(0.002f, 0.002f, 0.002f)); // not black, or URP drops the emission keyword; lit at night
             m.EnableKeyword("_EMISSION");
@@ -313,14 +315,17 @@ namespace OctoDrive
                     else if (spandrel) { c = new Color(0.16f, 0.18f, 0.21f) * (0.9f + Hash(panel, floor, 3) * 0.2f); metal = 0.5f; smooth = 0.7f; e[y * N + x] = Color.black; }
                     else
                     {
-                        float tint = Hash(panel, floor, 4) * 0.08f;
-                        c = new Color(0.10f + tint, 0.20f + tint, 0.27f + tint) * (0.85f + 0.3f * fy / FLOOR);
-                        metal = 0.35f; smooth = 0.96f;
+                        // Dark blue-green glass, no metal: face-on it is dark, at a slant it mirrors.
+                        float tint = Hash(panel, floor, 4) * 0.02f;
+                        c = new Color(0.05f + tint, 0.08f + tint, 0.095f + tint) * (0.85f + 0.3f * Hash(panel, floor, 8));
+                        metal = 0f; smooth = 0.95f;
+                        // Some panes have a blind half down: pale beige behind the glass.
+                        if (Hash(panel, floor, 9) > 0.88f && fy > FLOOR - 1 - (int)(Hash(panel, floor, 10) * 50f)) c = new Color(0.58f, 0.56f, 0.52f) * 0.45f;
                         bool lit = Hash(panel, floor, 5) > 0.5f;
                         e[y * N + x] = lit ? new Color(0.85f, 0.92f, 1f) * (0.5f + Hash(panel, floor, 6) * 0.5f) : Color.black;
                     }
                     c.a = 1f;
-                    a[y * N + x] = c; g[y * N + x] = new Color(metal, 0f, 0f, smooth);
+                    a[y * N + x] = c; g[y * N + x] = new Color(metal, PaneShade(panel, floor, fy / (float)FLOOR, !mullion && !spandrel), 0f, smooth);
                 }
             albedo.SetPixels(a); albedo.Apply(true); gloss.SetPixels(g); gloss.Apply(true); glow.SetPixels(e); glow.Apply(true);
             return (albedo, gloss, glow);
@@ -427,6 +432,15 @@ namespace OctoDrive
         }
 
         /// <summary>A facade tile of 4 x 4 windows: colour, gloss (smoothness in alpha) and night glow.</summary>
+        /// <summary>How much of the sky a pane mirrors (the occlusion map's green channel, which in URP dims
+        /// reflections too): one reflection cube gave every window the same flat sky. Real panes each catch
+        /// something else, the street and the houses opposite low down, more sky near the top.</summary>
+        static float PaneShade(int px, int py, float up, bool glass)
+        {
+            if (!glass) return 1f;
+            return Mathf.Clamp01((0.55f + Hash(px, py, 77) * 0.45f) * Mathf.Lerp(0.7f, 1f, up));
+        }
+
         static (Texture2D, Texture2D, Texture2D) FacadeTex(Color wall, Color glass, int seed)
         {
             const int N = 512, CELL = N / 4;
@@ -445,9 +459,13 @@ namespace OctoDrive
                     Color c; float s;
                     if (window)
                     {
-                        float shade = Hash(cx, cy, seed) * 0.12f;
-                        c = glass * (0.9f + shade) + new Color(0.02f, 0.02f, 0.02f) * (ly / (float)CELL);
-                        s = 0.92f;
+                        // Dark glass, each pane up to 15% lighter or darker than the next; a few with a
+                        // beige blind or curtain behind.
+                        c = glass * 0.45f * (0.85f + Hash(cx, cy, seed) * 0.3f);
+                        s = 0.95f;
+                        float blind = Hash(cx, cy, seed + 41);
+                        if (blind > 0.85f && ly > CELL - 26 - (int)(Hash(cx, cy, seed + 42) * 60f)) c = new Color(0.60f, 0.57f, 0.52f) * 0.45f;
+                        else if (blind < 0.08f && lx < 18 + (CELL - 36) * 0.3f) c = new Color(0.62f, 0.58f, 0.52f) * 0.42f;
                         bool lit = Hash(cx, cy, seed + 99) > 0.55f;
                         e[y * N + x] = lit ? new Color(1f, 0.78f, 0.48f) * (0.7f + Hash(cx, cy, seed + 7) * 0.3f) : Color.black;
                     }
@@ -459,7 +477,7 @@ namespace OctoDrive
                     }
                     c.a = 1f;
                     a[y * N + x] = c;
-                    g[y * N + x] = new Color(0f, 0f, 0f, s);
+                    g[y * N + x] = new Color(0f, PaneShade(cx, cy + seed * 17, ly / (float)CELL, window), 0f, s);
                 }
             albedo.SetPixels(a); albedo.Apply(true);
             gloss.SetPixels(g); gloss.Apply(true);

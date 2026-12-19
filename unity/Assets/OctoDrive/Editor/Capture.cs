@@ -282,6 +282,7 @@ namespace OctoDrive.EditorTools
                 sim.cameraMode = OctoDriveSim.CameraMode.Top;
                 sim.Sync(true);
                 Frame(sim, "drive/boxes-top.jpg", 0f);
+                Object.DestroyImmediate(boxes); // they stood about as red blocks in every later test's frames
                 Debug.Log($"OctoDrive crash test: first hit {firstWhat} box {hitRect}");
             }
             Debug.Log($"OctoDrive crash test: crashes {s.crashes} (last: {s.lastCrashWhat}), frames overlapping something {inside}, first crash at {crashAt:0.0} s, car at ({s.ego.x:0.0}, {s.ego.z:0.0}) speed {s.ego.v:0.0}");
