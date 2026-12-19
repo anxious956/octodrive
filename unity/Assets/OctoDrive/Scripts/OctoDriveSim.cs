@@ -303,6 +303,7 @@ namespace OctoDrive
             sim.people?.Update(sim.time);
             people?.Update();
             display.Sync(sim);
+            weather.viewCamera = mainCamera;
             weather.Apply(mood, sun);
             PlaceCamera(snapCamera, dt);
             if (mainCamera != null) weather.Follow(mainCamera.transform.position, egoPos, dt, snapCamera);

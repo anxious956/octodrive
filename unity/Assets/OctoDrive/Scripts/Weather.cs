@@ -233,7 +233,7 @@ namespace OctoDrive
             for (int y = 0; y < TH; y++)
             {
                 float v = (y + 0.5f) / TH, h = v * (H - FOOT) + FOOT; // height in metres
-                float a = h < 0f ? 1f : Mathf.Exp(-h / 75f); // thick on the ground, thin well above the hilltops
+                float a = h < 0f ? 1f : Mathf.Exp(-h / 55f); // thick on the ground, gone well above the hilltops
                 tex.SetPixel(0, y, new Color(1f, 1f, 1f, a));
             }
             tex.Apply();
@@ -252,6 +252,32 @@ namespace OctoDrive
             mr.sharedMaterial = haze; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
         }
 
+        Material blueSky;
+        public Camera viewCamera; // the camera the picture comes from; the sim sets it
+
+        /// <summary>By day the main camera draws the sky photo shifted to blue overhead (a Skybox component,
+        /// which only that camera reads); the light and the reflections keep the photo as it is.</summary>
+        void CameraSky(bool on)
+        {
+            var cam = viewCamera != null ? viewCamera : Camera.main;
+            if (cam == null) { Debug.LogWarning("OctoDrive: no camera for the blue sky"); return; }
+            var box = cam.GetComponent<Skybox>();
+            if (!on) { if (box != null) box.enabled = false; return; }
+            if (blueSky == null)
+            {
+                var shader = Shader.Find("OctoDrive/Blue Sky");
+                if (shader == null) { Debug.LogWarning("OctoDrive: no blue sky shader"); return; }
+                blueSky = new Material(shader) { name = "Camera sky" };
+                blueSky.SetTexture("_Tex", photoSky.GetTexture("_Tex"));
+            }
+            blueSky.SetColor("_Tint", new Color(0.48f, 0.50f, 0.54f));
+            blueSky.SetFloat("_Exposure", 1.0f);
+            blueSky.SetFloat("_Rotation", 68f);
+            if (box == null) box = cam.gameObject.AddComponent<Skybox>();
+            box.material = blueSky; box.enabled = true;
+            Debug.Log($"OctoDrive: camera sky on {cam.name}");
+        }
+
         public void Apply(Mood mood, UnityEngine.Light sun)
         {
             if (mood == applied) return;
@@ -265,13 +291,15 @@ namespace OctoDrive
             }
             // A real photographed sky by day and in the rain; the procedural one for sunset and night.
             bool photo = photoSky != null && (mood == Mood.Day || mood == Mood.Rain);
+            CameraSky(mood == Mood.Day && photoSky != null);
             RenderSettings.skybox = photo ? (mood == Mood.Rain ? rainSky : photoSky) : proceduralSky;
             var sky = RenderSettings.skybox;
             if (photo)
             {
                 sky.SetFloat("_Exposure", mood == Mood.Rain ? 0.35f : 1.0f);
-                // The day photo is hazy and a little beige: tinted towards blue, so the sky overhead reads blue.
-                sky.SetColor("_Tint", mood == Mood.Rain ? new Color(0.42f, 0.44f, 0.47f) : new Color(0.36f, 0.46f, 0.66f));
+                // Near neutral: this photo also lights the scene and fills the reflections, and tinting it blue
+                // turned the cars, the road and the glass blue. The camera's own sky is bluer (below).
+                sky.SetColor("_Tint", mood == Mood.Rain ? new Color(0.42f, 0.44f, 0.47f) : new Color(0.48f, 0.50f, 0.54f));
                 // The day photo's sun glow turned to where the sun light comes from (68 degrees for the day sun).
                 sky.SetFloat("_Rotation", mood == Mood.Rain ? 40f : 68f);
             }

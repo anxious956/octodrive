@@ -229,6 +229,15 @@ namespace OctoDrive
                         foreach (float side in new[] { -1f, 1f })
                             foreach (float w in new[] { 0.5f, 0.3f, 0.15f })
                                 Line(grime, axis, r, side * (HALF - w / 2f), a, b, w, 0.03f);
+                        // Patched asphalt here and there: darker, uneven rectangles.
+                        foreach (float lane in new[] { -5.25f, -1.75f, 1.75f, 5.25f })
+                            for (float p0 = a + 4f + furn.Next() * 14f; p0 < b - 6f; p0 += 15f + furn.Next() * 20f)
+                            {
+                                if (furn.Next() < 0.45f) continue;
+                                float len = 1.4f + furn.Next() * 2.4f, wid = 0.9f + furn.Next() * 1.4f, off = lane + (furn.Next() - 0.5f) * 1.2f;
+                                Line(grime, axis, r, off, p0, p0 + len, wid, 0.031f);
+                                Line(grime, axis, r, off + (furn.Next() - 0.5f) * 0.2f, p0 + 0.15f, p0 + len - 0.2f, wid * 0.8f, 0.031f);
+                            }
                     }
                 }
 
@@ -244,6 +253,14 @@ namespace OctoDrive
                         Paint(white, x + o, z + walk, 0.5f, 2.8f);
                         Paint(white, x - walk, z + o, 2.8f, 0.5f);
                         Paint(white, x + walk, z + o, 2.8f, 0.5f);
+                    }
+                    // A manhole or two in the junction.
+                    int holes = furn.Next() < 0.5f ? 1 : 2;
+                    for (int h = 0; h < holes; h++)
+                    {
+                        float hx = x + (furn.Next() - 0.5f) * (ROAD_W - 3f), hz = z + (furn.Next() - 0.5f) * (ROAD_W - 3f);
+                        Add(Look.Cylinder, Manhole, Matrix4x4.TRS(ToUnity(hx, 0.014f, hz), Quaternion.Euler(0f, furn.Next() * 360f, 0f), new Vector3(0.72f, 0.006f, 0.72f)));
+                        Add(Look.Cylinder, Look.Get("Grime"), Matrix4x4.TRS(ToUnity(hx, 0.03f, hz), Quaternion.identity, new Vector3(0.95f, 0.004f, 0.95f)));
                     }
                     Paint(white, x - HALF / 2, z - STOP_DIST, HALF - 0.4f, 0.4f);
                     Paint(white, x + HALF / 2, z + STOP_DIST, HALF - 0.4f, 0.4f);
@@ -351,11 +368,134 @@ namespace OctoDrive
                         StreetTree(trees, cx + t, cz - e, true); StreetTree(trees, cx + t, cz + e, true);
                         StreetTree(trees, cx - e, cz + t, false); StreetTree(trees, cx + e, cz + t, false);
                     }
+                    Furniture(trees, cx, cz);
                 }
             foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.7f + treeRng.Next() * 0.65f); Solid(t.x, t.z, 0.5f, 0.5f); }
         }
 
         readonly Rng treeRng = new Rng(4242);
+        readonly Rng furn = new Rng(9137);
+
+        Material manhole, bin, binLid, hydrant, parkSign;
+        Material Manhole => manhole != null ? manhole : manhole = Look.Solid("Manhole", new Color(0.075f, 0.075f, 0.08f), 0.45f, 0.7f);
+
+        /// <summary>Things on the pavement, every 8 to 15 m along each kerb: litter bins, a row of bollards, a
+        /// parking sign, now and then a fire hydrant. Clear of the trees; solid for the cars.</summary>
+        void Furniture(List<Vector3> trees, float cx, float cz)
+        {
+            if (bin == null)
+            {
+                bin = Look.Solid("Bin", new Color(0.11f, 0.14f, 0.12f), 0.35f, 0.3f);
+                binLid = Look.Solid("Bin lid", new Color(0.05f, 0.05f, 0.055f), 0.4f, 0.5f);
+                hydrant = Look.Solid("Hydrant", new Color(0.42f, 0.08f, 0.06f), 0.45f, 0.2f);
+                var white = Color.white;
+                var tex = Labels.Render("Parking sign", 0.45f, 0.6f, 256, white, st =>
+                {
+                    st.Rect(0f, 0f, 0.43f, 0.58f, new Color(0.05f, 0.22f, 0.55f));
+                    st.Text("P", 0f, 0.0f, 0.36f, white);
+                });
+                parkSign = Look.Solid("Parking sign", Color.white, 0.4f);
+                parkSign.SetTexture("_BaseMap", tex);
+            }
+            var metal = Look.Get("Metal");
+            void Cyl(Material m, float x, float y0, float z, float r, float h) =>
+                Add(Look.Cylinder, m, Matrix4x4.TRS(ToUnity(x, y0 + h / 2f, z), Quaternion.identity, new Vector3(2f * r, h / 2f, 2f * r)));
+            bool Free(float x, float z)
+            {
+                foreach (var t in trees) if ((t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < 1.6f * 1.6f) return false;
+                return true;
+            }
+            const float Y = 0.17f;
+            for (int side = 0; side < 4; side++)
+                for (float t = -BLOCK / 2 + 8f + furn.Next() * 4f; t <= BLOCK / 2 - 8f; t += 8f + furn.Next() * 7f)
+                {
+                    float kind = furn.Next();
+                    float inset = kind < 0.35f ? 0.8f : kind < 0.6f ? 0.35f : kind < 0.85f ? 0.4f : 0.6f;
+                    float e = BLOCK / 2 - inset;
+                    bool alongX = side < 2;
+                    float sign = side % 2 == 0 ? -1f : 1f;
+                    float x = alongX ? cx + t : cx + sign * e, z = alongX ? cz + sign * e : cz + t;
+                    if (!Free(x, z)) continue;
+                    if (kind < 0.35f)
+                    {
+                        Cyl(bin, x, Y, z, 0.24f, 0.86f); Cyl(binLid, x, Y + 0.86f, z, 0.26f, 0.06f);
+                        Solid(x, z, 0.5f, 0.5f);
+                    }
+                    else if (kind < 0.6f)
+                    {
+                        for (int b = -1; b <= 1; b++)
+                        {
+                            float bx = alongX ? x + b * 1.4f : x, bz = alongX ? z : z + b * 1.4f;
+                            if (!Free(bx, bz)) continue;
+                            Cyl(metal, bx, Y, bz, 0.07f, 0.9f); Cyl(metal, bx, Y + 0.9f, bz, 0.085f, 0.04f);
+                            Solid(bx, bz, 0.2f, 0.2f);
+                        }
+                    }
+                    else if (kind < 0.85f)
+                    {
+                        Cyl(metal, x, Y, z, 0.03f, 2.5f);
+                        // The sign faces along the kerb, towards oncoming cars on this side; a grey back.
+                        var face = alongX ? Vector3.right * (sign > 0 ? -1f : 1f) : Vector3.forward * (sign > 0 ? 1f : -1f);
+                        var at = ToUnity(x, Y + 2.15f, z);
+                        Add(Look.Quad, parkSign, Matrix4x4.TRS(at + face * 0.035f, Quaternion.LookRotation(-face), new Vector3(0.45f, 0.6f, 1f)));
+                        Add(Look.Quad, metal, Matrix4x4.TRS(at + face * 0.03f, Quaternion.LookRotation(face), new Vector3(0.45f, 0.6f, 1f)));
+                        Solid(x, z, 0.15f, 0.15f);
+                    }
+                    else
+                    {
+                        Cyl(hydrant, x, Y, z, 0.12f, 0.55f); Cyl(hydrant, x, Y + 0.55f, z, 0.09f, 0.12f);
+                        Add(Look.Cylinder, hydrant, Matrix4x4.TRS(ToUnity(x, Y + 0.4f, z), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.09f, 0.2f, 0.09f)));
+                        Solid(x, z, 0.35f, 0.35f);
+                    }
+                }
+        }
+
+        static readonly string[] ShopTitles = { "FIRIN", "KAFE 34", "ECZANE", "MARKET", "BERBER", "KIRTASİYE", "LOKANTA", "ÇİÇEKÇİ", "OPTİK", "TERZİ", "BÜFE", "KUAFÖR", "MANAV", "KASAP", "TEKNOSA", "BAKLAVA" };
+        static readonly Color[] SignColours = { new Color(0.10f, 0.28f, 0.16f), new Color(0.30f, 0.17f, 0.10f), new Color(0.12f, 0.12f, 0.14f) };
+        readonly Dictionary<string, Material> shopSigns = new Dictionary<string, Material>();
+
+        /// <summary>A name on each open shop's sign band, where the facade texture had blocks for letters: the
+        /// texture's 8 m bays, the fourth of every four shut behind a shutter and left without one.</summary>
+        void ShopNames(float cx, float cz, float w, float d, float y)
+        {
+            float hx = w / 2f, hz = d / 2f;
+            var o = ToUnity(cx, y, cz);
+            var faces = new[]
+            {
+                (new Vector3(-hx, 0, -hz), new Vector3(hx, 0, -hz), Vector3.back, w),
+                (new Vector3(hx, 0, -hz), new Vector3(hx, 0, hz), Vector3.right, d),
+                (new Vector3(hx, 0, hz), new Vector3(-hx, 0, hz), Vector3.forward, w),
+                (new Vector3(-hx, 0, hz), new Vector3(-hx, 0, -hz), Vector3.left, d),
+            };
+            foreach (var (a, b, n, len) in faces)
+            {
+                int tiles = Mathf.Max(1, Mathf.RoundToInt(len / 32f)), bays = tiles * 4;
+                float bay = len / bays;
+                for (int k = 0; k < bays; k++)
+                {
+                    int kind = k % 4;
+                    if (kind == 3) continue;
+                    string title = ShopTitles[Mathf.FloorToInt(furn.Next() * ShopTitles.Length)];
+                    var at = o + Vector3.Lerp(a, b, (k + 0.5f) / bays) + n * 0.02f;
+                    Add(Look.Quad, ShopSign(title, kind), Matrix4x4.TRS(at, Quaternion.LookRotation(-n), new Vector3(bay * 0.6f, 0.36f, 1f)));
+                }
+            }
+        }
+
+        Material ShopSign(string title, int kind)
+        {
+            string key = title + kind;
+            if (shopSigns.TryGetValue(key, out var m)) return m;
+            var ink = new Color(0.93f, 0.91f, 0.85f);
+            var tex = Labels.Render("Shop sign " + key, 4.8f, 0.36f, 1024, SignColours[kind], st => st.Text(title, 0f, -0.005f, 0.22f, ink));
+            var glow = Labels.Render("Shop sign glow " + key, 4.8f, 0.36f, 1024, Color.black, st => st.Text(title, 0f, -0.005f, 0.22f, Color.white));
+            m = Look.Solid("Shop sign " + key, Color.white, 0.5f);
+            m.SetTexture("_BaseMap", tex);
+            m.EnableKeyword("_EMISSION");
+            m.SetTexture("_EmissionMap", glow);
+            m.SetColor("_EmissionColor", new Color(1f, 0.93f, 0.8f) * 0.7f); // backlit letters
+            return shopSigns[key] = m;
+        }
 
         /// <summary>A street tree near its spot on the kerb: moved up to 1.5 m along it, and one spot in eight
         /// left empty, so they no longer stand like posts at exactly 12 m.</summary>
@@ -501,6 +641,7 @@ namespace OctoDrive
             Solid(cx, cz, w - 0.5f, d - 0.5f);
             // Ground floor: shop windows under a sign band, set slightly back.
             Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get("Shop"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
+            ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP * 0.9f);
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f); // cornice over the shops
 
             // Upper floors; tall buildings step back near the top.
@@ -711,6 +852,7 @@ namespace OctoDrive
                         StreetTree(trees, cx + t, cz - e, true); StreetTree(trees, cx + t, cz + e, true);
                         StreetTree(trees, cx - e, cz + t, false); StreetTree(trees, cx + e, cz + t, false);
                     }
+                    Furniture(trees, cx, cz);
                 }
             foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.7f + treeRng.Next() * 0.65f); Solid(t.x, t.z, 0.5f, 0.5f); }
             rnd = keep;
