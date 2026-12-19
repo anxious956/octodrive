@@ -165,8 +165,8 @@ namespace OctoDrive.EditorTools
                 smh = profile.Add<ShadowsMidtonesHighlights>(true);
                 AssetDatabase.AddObjectToAsset(smh, profile);
             }
-            smh.shadows.Override(new Vector4(0.93f, 0.98f, 1.12f, 0.07f));
-            smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.15f));
+            smh.shadows.Override(new Vector4(0.92f, 0.98f, 1.14f, 0.15f)); // shade lifted and blue-ish, as a camera sees it
+            smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.2f)); // sunlit patches no longer burn out
             if (profile.TryGet(out ColorAdjustments color)) { color.contrast.Override(16f); color.saturation.Override(8f); }
             if (!profile.TryGet(out LiftGammaGain lgg))
             {
@@ -186,7 +186,7 @@ namespace OctoDrive.EditorTools
             }
             var grain = Get<FilmGrain>();
             grain.type.Override(FilmGrainLookup.Medium1); grain.intensity.Override(0.2f); grain.response.Override(0.8f);
-            Get<ChromaticAberration>().intensity.Override(0.08f);
+            Get<ChromaticAberration>().intensity.Override(0.03f); // 0.08 fringed every window grid
             Get<LensDistortion>().intensity.Override(-0.08f);
             var blur = Get<MotionBlur>();
             blur.mode.Override(MotionBlurMode.CameraOnly); blur.quality.Override(MotionBlurQuality.High); blur.intensity.Override(0.35f);

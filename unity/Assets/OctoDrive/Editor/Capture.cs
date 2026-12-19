@@ -290,6 +290,54 @@ namespace OctoDrive.EditorTools
 
         /// <summary>With the car still standing nose-in at the kerb and its tail in the lane, a traffic car comes up
         /// that lane: it must stop behind, wait, then go round in the other lane, and never touch the car.</summary>
+        /// <summary>The body's weight transfer, for the eye: a hard stop from 15 m/s seen from the side, and a
+        /// turn at 10 m/s seen from behind (drive/brake_XX, drive/turn_XX), with the pitch and roll logged.</summary>
+        static void RideTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            void Clear(float x, float z) { foreach (var o in s.traffic.npcs) if (Vector2.Distance(new Vector2(o.x, o.z), new Vector2(x, z)) < 90f) { o.s += 400f * o.dir; o.Place(); } }
+            var lane = new Npc { axis = Axis.NS, road = 2, dir = 1, lane = 0, s = World.RoadPos(1) + 14f };
+            lane.Place();
+            s.ego.Place(lane.x, lane.z, lane.heading, 15f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            Clear(lane.x, lane.z);
+            sim.Sync(true);
+            float most = 0f; int frame = 0;
+            for (int k = 0; k < 150; k++)
+            {
+                s.manualCommand = new Command { steer = 0f, accel = k < 15 ? 0f : -8f };
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                // From the side, level with the car and riding along with it, so the nose dip shows.
+                var at = sim.egoCar.transform.position;
+                var cam = sim.mainCamera.transform;
+                cam.position = at + World.Yaw(s.ego.heading) * Vector3.right * 6.5f + Vector3.up * 0.9f;
+                cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.7f - cam.position);
+                most = Mathf.Max(most, sim.bodyPitch);
+                if (k >= 9 && k % 9 == 0 && frame < 12) Frame(sim, $"drive/brake_{frame++:00}.jpg", 0f, false);
+            }
+            Debug.Log($"OctoDrive ride test: hard stop from 15 m/s, nose down at most {most:0.00} deg, now {sim.bodyPitch:0.00} deg at {s.ego.v:0.0} m/s");
+
+            var turnLane = new Npc { axis = Axis.NS, road = 2, dir = 1, lane = 0, s = World.RoadPos(2) - 22f };
+            turnLane.Place();
+            s.ego.Place(turnLane.x, turnLane.z, turnLane.heading, 10f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            Clear(turnLane.x, turnLane.z);
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.Sync(true);
+            float lean = 0f; frame = 0; int crashes = s.crashes;
+            for (int k = 0; k < 150; k++)
+            {
+                float t = k / 60f;
+                s.manualCommand = new Command { steer = t > 0.9f && t < 2.1f ? 0.45f : 0f, accel = 10f - s.ego.v };
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                if (Mathf.Abs(sim.bodyRoll) > Mathf.Abs(lean)) lean = sim.bodyRoll;
+                if (k >= 30 && k % 10 == 0 && frame < 12) Frame(sim, $"drive/turn_{frame++:00}.jpg", 0f, false);
+            }
+            Debug.Log($"OctoDrive ride test: turn at 10 m/s, lean at most {lean:0.00} deg, crashes {s.crashes - crashes}");
+        }
+
         static void QueueTest(OctoDriveSim sim)
         {
             var s = sim.sim;
@@ -479,6 +527,7 @@ namespace OctoDrive.EditorTools
             bool still = Mathf.Abs(who.x - wx) < 0.01f && Mathf.Abs(who.z - wz) < 0.01f;
             Debug.Log($"OctoDrive person test: crashes with the person {personHits}, other crashes {others.Count} ({string.Join(", ", others)}), frames overlapping the person {overlap}, person stopped {who.stopped} and still {still}");
             QueueTest(sim);
+            RideTest(sim);
         }
 
 

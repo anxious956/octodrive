@@ -299,8 +299,8 @@ namespace OctoDrive
                 // The grey photo sky gave the shade almost no light: shaded asphalt came out black, ten times
                 // darker than sunlit. A clear sky's blue fill from above, warm bounce from the street below.
                 RenderSettings.ambientMode = AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = new Color(0.56f, 0.63f, 0.76f) * 1.25f;
-                RenderSettings.ambientEquatorColor = new Color(0.52f, 0.55f, 0.60f) * 1.15f;
+                RenderSettings.ambientSkyColor = new Color(0.54f, 0.63f, 0.80f) * 1.45f;
+                RenderSettings.ambientEquatorColor = new Color(0.55f, 0.56f, 0.58f) * 1.3f; // light off the sunlit fronts across the street
                 RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.9f;
             }
             else RenderSettings.ambientMode = AmbientMode.Skybox;

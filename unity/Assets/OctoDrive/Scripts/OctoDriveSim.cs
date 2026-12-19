@@ -233,7 +233,7 @@ namespace OctoDrive
             Sync(true);
         }
 
-        Vector3 egoPos; Quaternion egoRot = Quaternion.identity;
+        Vector3 egoPos; Quaternion egoRot = Quaternion.identity, egoYaw = Quaternion.identity;
         float ridePitch, rideRoll, ridePitchV, rideRollV, lastHeading;
         readonly float[] wheelH = new float[4];
         float[] npcPrev = new float[0];
@@ -245,7 +245,7 @@ namespace OctoDrive
             float alpha = Application.isPlaying ? Mathf.Clamp01(accumulator / DT) : 1f;
             float hx = Mathf.Lerp(sim.prevX, e.x, alpha), hz = Mathf.Lerp(sim.prevZ, e.z, alpha);
             float hh = sim.prevHeading + Mathf.DeltaAngle(sim.prevHeading * Mathf.Rad2Deg, e.heading * Mathf.Rad2Deg) * Mathf.Deg2Rad * alpha;
-            egoPos = World.ToUnity(hx, 0f, hz); egoRot = World.Yaw(hh);
+            egoPos = World.ToUnity(hx, 0f, hz); egoRot = egoYaw = World.Yaw(hh);
             // Ride: each wheel's ground height (the pavement is a kerb up), eased so the body rises over it.
             float sinH = Mathf.Sin(hh), cosH = Mathf.Cos(hh);
             int w = 0;
@@ -271,8 +271,15 @@ namespace OctoDrive
                 float wantPitch = Mathf.Clamp(-e.accel * 0.19f, -1f, 1.5f);           // braking at 8 m/s2: 1.5 degrees down
                 float wantRoll = Mathf.Clamp(-e.v * yawRate * 0.5f, -3f, 3f);         // 4 m/s2 sideways: 2 degrees
                 const float W = 9.4f, Z = 0.5f;
-                ridePitchV += (W * W * (wantPitch - ridePitch) - 2f * Z * W * ridePitchV) * dt; ridePitch += ridePitchV * dt;
-                rideRollV += (W * W * (wantRoll - rideRoll) - 2f * Z * W * rideRollV) * dt; rideRoll += rideRollV * dt;
+                // In small steps: one step of a sixth of a second (the video frames) made the spring blow up
+                // and tumbled the body, and the camera following it ended up inside the car.
+                int steps = Mathf.CeilToInt(dt / 0.005f);
+                float h = dt / steps;
+                for (int k = 0; k < steps; k++)
+                {
+                    ridePitchV += (W * W * (wantPitch - ridePitch) - 2f * Z * W * ridePitchV) * h; ridePitch += ridePitchV * h;
+                    rideRollV += (W * W * (wantRoll - rideRoll) - 2f * Z * W * rideRollV) * h; rideRoll += rideRollV * h;
+                }
             }
             pitch += ridePitch; roll += rideRoll;
             egoRot *= Quaternion.Euler(pitch, 0f, roll);
@@ -331,7 +338,7 @@ namespace OctoDrive
         {
             if (mainCamera == null) return;
             Vector3 car = egoPos;
-            Quaternion yaw = egoRot;
+            Quaternion yaw = egoYaw; // the heading only: the body's pitch and roll must not swing the camera
             Vector3 fwd = yaw * Vector3.forward;
             Vector3 pos, look;
             switch (cameraMode)
@@ -358,7 +365,9 @@ namespace OctoDrive
             // the first building in the way; ease back out once the way is clear.
             if (cameraMode == CameraMode.Chase || cameraMode == CameraMode.Low)
             {
-                Vector3 from = car + Vector3.up * 1.2f;
+                // Walked in from above the roof, not from the middle of the car: pulled in close in front of a
+                // wall, a camera on the line from 1.2 m up ended up inside the body.
+                Vector3 from = car + Vector3.up * (cameraMode == CameraMode.Chase ? 2.6f : 1.9f);
                 float clear = 1f;
                 for (int i = 1; i <= 24; i++)
                 {
