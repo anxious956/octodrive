@@ -1,4 +1,4 @@
-﻿// Runs the simulation and keeps the 3D scene in step with it: the city, the traffic, the
+// Runs the simulation and keeps the 3D scene in step with it: the city, the traffic, the
 // self-driving car, the chase camera and the car's display.
 using System.Collections.Generic;
 using UnityEngine;
@@ -61,7 +61,7 @@ namespace OctoDrive
             city.Build(world.transform);
             sim.obstacles.AddRange(city.obstacles);
 
-            var egoPaint = new Color(0.40f, 0.41f, 0.43f); // selenite grey metallic
+            var egoPaint = new Color(0.62f, 0.63f, 0.65f); // iridium silver metallic
             egoCar = egoModel != null ? CarModel.FromModel(egoModel, egoModelScale, egoPaint, out egoBrakes)
                                       : Look.Car("Ego", egoPaint, false, out egoBrakes);
             if (egoModel != null) { sim.egoHalfL = 2.47f; sim.egoHalfW = 0.95f; }
@@ -107,6 +107,57 @@ namespace OctoDrive
             while (accumulator >= DT && steps < 12) { sim.Step(DT); accumulator -= DT; steps++; }
             if (steps == 12) accumulator = 0f;
             Sync(false, Time.deltaTime);
+            Sounds();
+        }
+
+        // Crash and kerb sounds, made in code: a low body thud with a metallic rattle, and a soft tyre knock.
+        AudioSource audioOut;
+        AudioClip crashClip, kerbClip;
+        int heardCrashes; float heardBump = -1f;
+        void Sounds()
+        {
+            if (audioOut == null)
+            {
+                audioOut = gameObject.AddComponent<AudioSource>();
+                audioOut.playOnAwake = false; audioOut.spatialBlend = 0f;
+                crashClip = MakeHit("Crash", 0.9f, 55f, 0.75f, 2600f);
+                kerbClip = MakeHit("Kerb", 0.22f, 80f, 0.08f, 0f);
+                heardCrashes = sim.crashes; heardBump = sim.lastBump;
+            }
+            if (sim.crashes > heardCrashes)
+            {
+                heardCrashes = sim.crashes;
+                audioOut.PlayOneShot(crashClip, Mathf.Clamp(0.35f + sim.lastCrashSpeed * 0.06f, 0.35f, 1f));
+            }
+            if (sim.lastBump != heardBump)
+            {
+                heardBump = sim.lastBump;
+                audioOut.PlayOneShot(kerbClip, Mathf.Clamp(sim.lastBumpSpeed * 0.08f, 0.15f, 0.7f));
+            }
+        }
+
+        static AudioClip MakeHit(string name, float seconds, float thudHz, float rattle, float rattleHz)
+        {
+            const int RATE = 44100;
+            int n = (int)(seconds * RATE);
+            var data = new float[n];
+            var rnd = new System.Random(7);
+            float lp = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)RATE;
+                float thud = Mathf.Sin(2f * Mathf.PI * thudHz * t * (1f - t * 0.6f)) * Mathf.Exp(-t * 14f);
+                float noise = (float)rnd.NextDouble() * 2f - 1f;
+                lp += (noise - lp) * 0.25f;                                       // a dull crunch
+                float crunch = lp * Mathf.Exp(-t * 22f) * 0.8f;
+                float ring = rattleHz > 0f ? (Mathf.Sin(2f * Mathf.PI * rattleHz * t) * 0.5f + Mathf.Sin(2f * Mathf.PI * rattleHz * 1.47f * t) * 0.35f)
+                                             * Mathf.Exp(-t * 9f) * (0.5f + 0.5f * Mathf.Sin(t * 70f)) * rattle : 0f;
+                float attack = Mathf.Clamp01(t * 400f);
+                data[i] = Mathf.Clamp((thud + crunch + ring * 0.4f) * attack * 0.8f, -1f, 1f);
+            }
+            var clip = AudioClip.Create(name, n, 1, RATE, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         float steerInput;

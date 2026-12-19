@@ -1,4 +1,4 @@
-﻿// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
+// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
 // reflection cube map taken near the car so paint and wet roads reflect the city around them.
 using System.Collections.Generic;
 using UnityEngine;
@@ -46,9 +46,10 @@ namespace OctoDrive
                 };
                 default: return new Preset
                 {
-                    sunAngles = new Vector3(34f, -38f, 0f), sun = new Color(1f, 0.94f, 0.85f), sunPower = 1.5f,
+                    // A clear-day sun 40 degrees up, across the streets: sunlit to shade about 3 to 1.
+                    sunAngles = new Vector3(40f, -22f, 0f), sun = new Color(1f, 0.95f, 0.86f), sunPower = 2.7f,
                     skyTint = new Color(0.52f, 0.60f, 0.72f), skyExposure = 1.15f, atmosphere = 1.05f,
-                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.35f, exposure = 0.35f,
+                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.1f, exposure = 0.15f,
                     windows = 0.002f, lamps = 0.5f, wet = 0f,
                 };
             }
@@ -137,10 +138,12 @@ namespace OctoDrive
                 for (int x = 0; x < GW; x++)
                 {
                     float u = (x + 0.5f) / GW * 2f - 1f, v = (y + 0.5f) / GH; // v = 0 under the lamp
-                    float across = Mathf.Clamp01(1f - u * u);
-                    // Brightest at the lamp's mirror image (middle), smeared towards the bumper and the viewer by the rain-roughened road.
-                    float along = v < 0.45f ? Mathf.Lerp(0.5f, 1f, v / 0.45f) : Mathf.Pow(1f - (v - 0.45f) / 0.55f, 1.5f);
-                    gp[y * GW + x] = new Color(1f, 1f, 1f, across * across * along);
+                    float across = Mathf.Exp(-u * u * 5f); // soft gaussian edges
+                    // Brightest at the lamp's mirror image, smeared towards the bumper, gone well before the viewer.
+                    float along = v < 0.4f ? Mathf.Lerp(0.45f, 1f, v / 0.4f) : Mathf.Pow(Mathf.Clamp01(1f - (v - 0.4f) / 0.45f), 1.6f);
+                    // Broken up by the rough road: ripples across, flecks along.
+                    float rough = 0.45f + 0.55f * Mathf.PerlinNoise(x * 0.35f, y * 0.9f) * (0.6f + 0.4f * Mathf.PerlinNoise(x * 0.11f + 7f, y * 0.21f));
+                    gp[y * GW + x] = new Color(1f, 1f, 1f, across * along * rough);
                 }
             glowTex.SetPixels(gp); glowTex.Apply(true);
             tailGlow.SetTexture("_BaseMap", glowTex);
@@ -211,6 +214,7 @@ namespace OctoDrive
             {
                 sun.transform.rotation = Quaternion.Euler(p.sunAngles);
                 sun.color = p.sun; sun.intensity = p.sunPower;
+                sun.shadowStrength = mood == Mood.Rain ? 0.6f : 1f;
             }
             // A real photographed sky by day and in the rain; the procedural one for sunset and night.
             bool photo = photoSky != null && (mood == Mood.Day || mood == Mood.Rain);
@@ -251,15 +255,15 @@ namespace OctoDrive
             // Wet roads are darker and shine like a mirror.
             var asphalt = Look.Get("Asphalt");
             asphalt.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.55f, 0.56f, 0.58f), p.wet));
-            asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.12f, 0.86f, p.wet)); // dry asphalt is rough: no glitter
+            asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.04f, 0.86f, p.wet)); // dry asphalt is rough: no glitter, no sheen
             asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.15f, 0.18f, p.wet)); // water fills the grain: calmer reflections
             var pavement = Look.Get("Concrete");
-            pavement.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.62f, 0.62f, 0.64f), p.wet));
+            pavement.SetColor("_BaseColor", Color.Lerp(new Color(0.8f, 0.8f, 0.8f), new Color(0.55f, 0.55f, 0.57f), p.wet)); // pale slabs burn out in full sun
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
             foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 420f; }
-            tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, p.lights && p.wet > 0.5f ? 0.8f : 0f));
+            tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, p.lights && p.wet > 0.5f ? 0.38f : 0f));
             foreach (var st in streaks) st.t.gameObject.SetActive(p.lights && p.wet > 0.5f);
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             probeAge = 99f;
@@ -286,7 +290,7 @@ namespace OctoDrive
                 float len = Mathf.Clamp(mirror * 2.2f, 1.5f, 6f);
                 if (to.sqrMagnitude < 0.01f) continue;
                 st.t.SetPositionAndRotation(foot + to.normalized * (len / 2f), Quaternion.LookRotation(to) * Quaternion.Euler(90f, 0f, 0f));
-                st.t.localScale = new Vector3(0.42f, len, 1f);
+                st.t.localScale = new Vector3(0.63f, len, 1f);
             }
 
             // Reflections: all six faces at once only when asked; otherwise one face a frame, so there is

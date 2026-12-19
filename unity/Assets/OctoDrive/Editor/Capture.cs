@@ -1,4 +1,4 @@
-﻿// Renders still pictures of the scene without opening the editor window:
+// Renders still pictures of the scene without opening the editor window:
 // Unity.exe -batchmode -projectPath ... -executeMethod OctoDrive.EditorTools.Capture.Run -quit
 // Pictures go to the project's Captures folder.
 using System.IO;
@@ -91,6 +91,7 @@ namespace OctoDrive.EditorTools
             int inside = 0, frame = 0;
             float crashAt = -1f, firstX = 0f, firstZ = 0f, firstH = 0f;
             Rect firstRect = default; string firstWhat = "";
+            float firstKerb = -1f; int kerbFrame = 0;
             for (int k = 0; k < 60 * 20; k++)
             {
                 // Turn into the nearest building, back away from it a second after the crash, then drive on.
@@ -104,6 +105,17 @@ namespace OctoDrive.EditorTools
                 s.manualCommand = cmd;
                 s.Step(1f / 60f);
                 if (s.Blocked(s.ego.x, s.ego.z, s.ego.heading) != null) inside++;
+                // The first kerb from the side, so the body's rise and tilt can be seen (12 frames a second).
+                if (firstKerb < 0f && s.lastBump > 0f) firstKerb = t;
+                if (firstKerb >= 0f && t < firstKerb + 1.4f && k % 5 == 0)
+                {
+                    sim.cameraMode = OctoDriveSim.CameraMode.Orbit;
+                    sim.orbit = World.Yaw(s.ego.heading).eulerAngles.y - 90f;
+                    sim.Sync(true);
+                    Frame(sim, $"drive/kerb_{kerbFrame++:00}.jpg", 0f);
+                    sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+                    sim.Sync(true);
+                }
                 if (k % 10 == 0) Frame(sim, $"drive/f_{frame++:000}.jpg", 1f / 6f);
             }
             // Back to the first crash, with the solid boxes nearby drawn in (the one hit in yellow).

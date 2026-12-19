@@ -1,4 +1,4 @@
-﻿// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
+// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
 // line with -executeMethod OctoDrive.EditorTools.Setup.Run. It creates the URP pipeline with
 // realistic settings, the post-processing profile, the materials and the main scene.
 using System.IO;
@@ -77,7 +77,7 @@ namespace OctoDrive.EditorTools
             Set(so, "m_RenderScale", 1f);
             Set(so, "m_MainLightShadowsSupported", true);
             Set(so, "m_MainLightShadowmapResolution", 4096);
-            Set(so, "m_ShadowDistance", 220f);
+            Set(so, "m_ShadowDistance", 130f); // sharper cascades near the car
             Set(so, "m_ShadowCascadeCount", 4);
             Set(so, "m_SoftShadowsSupported", true);
             Set(so, "m_SoftShadowQuality", 3);
