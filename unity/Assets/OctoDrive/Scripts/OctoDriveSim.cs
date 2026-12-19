@@ -15,12 +15,13 @@ namespace OctoDrive
         public CameraMode cameraMode = CameraMode.Chase;
         [Header("Time")]
         [Range(0f, 4f)] public float timeScale = 1f;
-        [Tooltip("0 = day, 1 = night")] [Range(0f, 1f)] public float night = 0f;
+        public Mood mood = Mood.Day;
         public UnityEngine.Light sun;
 
         public Simulation sim;
         public CityBuilder city;
         public CarDisplay display;
+        public Weather weather;
         GameObject world, egoCar;
         readonly List<GameObject> npcCars = new List<GameObject>();
         readonly List<List<Renderer>> npcBrakes = new List<List<Renderer>>();
@@ -28,7 +29,6 @@ namespace OctoDrive
         float accumulator;
         public float orbit;
         Vector3 camVel;
-        float appliedNight = -1f;
 
         const float DT = 1f / 60f;
 
@@ -62,6 +62,7 @@ namespace OctoDrive
                 npcBrakes.Add(brakes);
             }
 
+            weather = new Weather(world.transform, city.streetLamps, egoCar);
             display = new CarDisplay();
             display.Build(world.transform, sim);
             if (mainCamera == null) mainCamera = Camera.main;
@@ -73,6 +74,8 @@ namespace OctoDrive
             if (world != null) DestroyImmediate(world);
             npcCars.Clear(); npcBrakes.Clear();
             if (display != null) display.Release();
+            if (weather != null) weather.Release();
+            weather = null;
             display = null; sim = null;
         }
 
@@ -80,7 +83,7 @@ namespace OctoDrive
         {
             if (!Application.isPlaying || sim == null) return;
             if (Input.GetKeyDown(KeyCode.C)) cameraMode = (CameraMode)(((int)cameraMode + 1) % 4);
-            if (Input.GetKeyDown(KeyCode.N)) night = night > 0.5f ? 0f : 1f;
+            if (Input.GetKeyDown(KeyCode.N)) mood = (Mood)(((int)mood + 1) % 4);
             if (Input.GetKeyDown(KeyCode.R)) sim.Respawn();
             accumulator += Time.deltaTime * timeScale;
             int steps = 0;
@@ -109,31 +112,15 @@ namespace OctoDrive
             }
             city.UpdateSignals(sim.time);
             display.Sync(sim);
-            ApplyNight();
+            weather.Apply(mood, sun);
             PlaceCamera(snapCamera, dt);
+            if (mainCamera != null) weather.Follow(mainCamera.transform.position, World.ToUnity(e.x, 0f, e.z), dt, snapCamera);
         }
 
         static void SetBrakes(List<Renderer> lights, bool on)
         {
             var mat = Look.Get(on ? "BrakeOn" : "Taillight");
             foreach (var r in lights) if (r.sharedMaterial != mat) r.sharedMaterial = mat;
-        }
-
-        void ApplyNight()
-        {
-            if (Mathf.Approximately(appliedNight, night)) return;
-            appliedNight = night;
-            foreach (var f in city.facades) f.SetColor("_EmissionColor", Color.white * Mathf.Lerp(0.002f, 0.9f, night));
-            Look.Get("LampOn").SetColor("_EmissionColor", new Color(1f, 0.85f, 0.6f) * Mathf.Lerp(0.5f, 8f, night));
-            Look.Get("Headlight").SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * Mathf.Lerp(1.5f, 12f, night));
-            if (sun != null)
-            {
-                sun.intensity = Mathf.Lerp(1.5f, 0.05f, night);
-                sun.color = Color.Lerp(new Color(1f, 0.93f, 0.82f), new Color(0.55f, 0.65f, 1f), night);
-            }
-            RenderSettings.ambientIntensity = Mathf.Lerp(1f, 0.35f, night);
-            if (RenderSettings.skybox != null) RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(1.15f, 0.04f, night));
-            RenderSettings.fogColor = Color.Lerp(new Color(0.70f, 0.76f, 0.84f), new Color(0.03f, 0.04f, 0.07f), night);
         }
 
         void PlaceCamera(bool snap, float dt)
@@ -177,7 +164,7 @@ namespace OctoDrive
             var e = sim.ego;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 15 };
             style.normal.textColor = Color.white;
-            GUI.Label(new Rect(16, 12, 600, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  red lights run: {sim.redRuns}  ·  C camera  N night  R new start", style);
+            GUI.Label(new Rect(16, 12, 600, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  red lights run: {sim.redRuns}  ·  C camera  N weather  R new start", style);
         }
     }
 }

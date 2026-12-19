@@ -1,0 +1,209 @@
+// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
+// reflection cube map taken near the car so paint and wet roads reflect the city around them.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace OctoDrive
+{
+    public enum Mood { Day, Sunset, Rain, Night }
+
+    public class Weather
+    {
+        struct Preset
+        {
+            public Vector3 sunAngles; public Color sun; public float sunPower;
+            public Color skyTint; public float skyExposure, atmosphere;
+            public Color fog; public float fogDensity, ambient;
+            public float windows, lamps, wet; public bool rain, lights;
+        }
+
+        static Preset For(Mood m)
+        {
+            switch (m)
+            {
+                case Mood.Sunset: return new Preset
+                {
+                    sunAngles = new Vector3(11f, -128f, 0f), sun = new Color(1f, 0.60f, 0.34f), sunPower = 2.2f,
+                    skyTint = new Color(0.50f, 0.50f, 0.56f), skyExposure = 1.45f, atmosphere = 1.9f,
+                    fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.05f,
+                    windows = 0.35f, lamps = 3f, wet = 0f, lights = true,
+                };
+                case Mood.Rain: return new Preset
+                {
+                    sunAngles = new Vector3(55f, -30f, 0f), sun = new Color(0.78f, 0.82f, 0.90f), sunPower = 0.3f,
+                    skyTint = new Color(0.40f, 0.42f, 0.45f), skyExposure = 0.45f, atmosphere = 1.6f,
+                    fog = new Color(0.40f, 0.43f, 0.47f), fogDensity = 0.011f, ambient = 0.75f,
+                    windows = 0.45f, lamps = 4f, wet = 1f, rain = true, lights = true,
+                };
+                case Mood.Night: return new Preset
+                {
+                    sunAngles = new Vector3(40f, -38f, 0f), sun = new Color(0.55f, 0.65f, 1f), sunPower = 0.06f,
+                    skyTint = new Color(0.30f, 0.34f, 0.45f), skyExposure = 0.04f, atmosphere = 1f,
+                    fog = new Color(0.03f, 0.04f, 0.07f), fogDensity = 0.004f, ambient = 0.3f,
+                    windows = 0.9f, lamps = 8f, wet = 0.35f, lights = true,
+                };
+                default: return new Preset
+                {
+                    sunAngles = new Vector3(34f, -38f, 0f), sun = new Color(1f, 0.94f, 0.85f), sunPower = 1.5f,
+                    skyTint = new Color(0.52f, 0.60f, 0.72f), skyExposure = 1.15f, atmosphere = 1.05f,
+                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1f,
+                    windows = 0.002f, lamps = 0.5f, wet = 0f,
+                };
+            }
+        }
+
+        static readonly string[] Glowing = { "Facade0", "Facade1", "Facade2", "Facade3", "Facade4", "Facade5", "Tower", "Shop" };
+        const int STREET_LIGHTS = 28;
+
+        readonly List<UnityEngine.Light> streetLights = new List<UnityEngine.Light>();
+        readonly List<UnityEngine.Light> headlights = new List<UnityEngine.Light>();
+        readonly List<Vector3> lampSpots;
+        ParticleSystem rain;
+        Camera probeCamera;
+        ReflectionProbe probe;
+        RenderTexture cube;
+        float probeAge = 99f;
+        Mood applied = (Mood)(-1);
+        public Mood Current => applied;
+
+        public Weather(Transform parent, List<CityBuilder.Light2Pos> lamps, GameObject egoCar)
+        {
+            lampSpots = new List<Vector3>();
+            foreach (var l in lamps) lampSpots.Add(l.pos);
+            for (int i = 0; i < STREET_LIGHTS; i++)
+            {
+                var go = new GameObject("Street light");
+                go.transform.SetParent(parent, false);
+                var light = go.AddComponent<UnityEngine.Light>();
+                light.type = LightType.Spot;
+                light.spotAngle = 120f; light.innerSpotAngle = 60f;
+                light.range = 22f; light.color = new Color(1f, 0.80f, 0.55f);
+                light.shadows = LightShadows.None;
+                go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                streetLights.Add(light);
+            }
+            foreach (float sx in new[] { -0.6f, 0.6f })
+            {
+                var go = new GameObject("Headlight");
+                go.transform.SetParent(egoCar.transform, false);
+                go.transform.localPosition = new Vector3(sx, 0.72f, 2.2f);
+                go.transform.localRotation = Quaternion.Euler(6f, sx * 4f, 0f);
+                var light = go.AddComponent<UnityEngine.Light>();
+                light.type = LightType.Spot;
+                light.spotAngle = 55f; light.innerSpotAngle = 30f;
+                light.range = 45f; light.color = new Color(1f, 0.97f, 0.92f);
+                light.shadows = LightShadows.None;
+                headlights.Add(light);
+            }
+
+            // Rain: falling streaks in a box that follows the camera.
+            var rainGo = new GameObject("Rain");
+            rainGo.transform.SetParent(parent, false);
+            rain = rainGo.AddComponent<ParticleSystem>();
+            rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = rain.main;
+            main.loop = true; main.duration = 1f;
+            main.startLifetime = 1.4f; main.startSpeed = 0f;
+            main.startSize = 0.025f;
+            main.startColor = new Color(0.75f, 0.80f, 0.88f, 0.45f);
+            main.maxParticles = 20000;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var shape = rain.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(50f, 0.1f, 50f);
+            var vel = rain.velocityOverLifetime;
+            vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(-1.5f); vel.y = new ParticleSystem.MinMaxCurve(-16f); vel.z = new ParticleSystem.MinMaxCurve(0.5f);
+            var emission = rain.emission; emission.rateOverTime = 12000f;
+            var pr = rainGo.GetComponent<ParticleSystemRenderer>();
+            pr.renderMode = ParticleSystemRenderMode.Stretch;
+            pr.velocityScale = 0.035f; pr.lengthScale = 1f;
+            pr.sharedMaterial = Look.Get("Rain");
+            pr.shadowCastingMode = ShadowCastingMode.Off;
+
+            // Reflections: a cube map taken from just above the car.
+            cube = new RenderTexture(256, 256, 16) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "Car reflections" };
+            var camGo = new GameObject("Reflection camera");
+            camGo.transform.SetParent(parent, false);
+            probeCamera = camGo.AddComponent<Camera>();
+            probeCamera.enabled = false;
+            probeCamera.nearClipPlane = 0.5f; probeCamera.farClipPlane = 500f;
+            probeCamera.clearFlags = CameraClearFlags.Skybox;
+            var probeGo = new GameObject("Reflection probe");
+            probeGo.transform.SetParent(parent, false);
+            probe = probeGo.AddComponent<ReflectionProbe>();
+            probe.mode = ReflectionProbeMode.Custom;
+            probe.customBakedTexture = cube;
+            probe.size = new Vector3(4000f, 600f, 4000f);
+            probe.importance = 10;
+            probe.intensity = 1f;
+        }
+
+        public void Release()
+        {
+            if (cube != null) { cube.Release(); Object.DestroyImmediate(cube); }
+        }
+
+        public void Apply(Mood mood, UnityEngine.Light sun)
+        {
+            if (mood == applied) return;
+            applied = mood;
+            var p = For(mood);
+            if (sun != null)
+            {
+                sun.transform.rotation = Quaternion.Euler(p.sunAngles);
+                sun.color = p.sun; sun.intensity = p.sunPower;
+            }
+            var sky = RenderSettings.skybox;
+            if (sky != null)
+            {
+                sky.SetColor("_SkyTint", p.skyTint);
+                sky.SetFloat("_Exposure", p.skyExposure);
+                sky.SetFloat("_AtmosphereThickness", p.atmosphere);
+            }
+            RenderSettings.fogColor = p.fog;
+            RenderSettings.fogDensity = p.fogDensity;
+            RenderSettings.ambientIntensity = p.ambient;
+            DynamicGI.UpdateEnvironment();
+
+            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * p.windows);
+            Look.Get("LampOn").SetColor("_EmissionColor", new Color(1f, 0.85f, 0.6f) * p.lamps);
+            Look.Get("Headlight").SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * (p.lights ? 10f : 1.5f));
+
+            // Wet roads are darker and shine like a mirror.
+            var asphalt = Look.Get("Asphalt");
+            asphalt.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.55f, 0.56f, 0.58f), p.wet));
+            asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.38f, 0.86f, p.wet));
+            var pavement = Look.Get("Concrete");
+            pavement.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.62f, 0.62f, 0.64f), p.wet));
+            pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
+
+            foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : 110f; }
+            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 320f; }
+            if (p.rain) rain.Play(); else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            probeAge = 99f;
+        }
+
+        /// <summary>Moves the street lights to the lamps nearest the camera, the rain over it, and refreshes reflections.</summary>
+        public void Follow(Vector3 camera, Vector3 car, float dt, bool now)
+        {
+            if (streetLights[0].enabled)
+            {
+                lampSpots.Sort((a, b) => (a - camera).sqrMagnitude.CompareTo((b - camera).sqrMagnitude));
+                for (int i = 0; i < streetLights.Count; i++) streetLights[i].transform.position = lampSpots[i];
+            }
+            rain.transform.position = camera + Vector3.up * 18f;
+            if (now && rain.isPlaying) rain.Simulate(2f, true, true);
+
+            probeAge += dt;
+            if (now || probeAge > 0.5f)
+            {
+                probeAge = 0f;
+                probe.transform.position = car;
+                probeCamera.transform.position = car + Vector3.up * 2.2f;
+                probeCamera.RenderToCubemap(cube);
+            }
+        }
+    }
+}

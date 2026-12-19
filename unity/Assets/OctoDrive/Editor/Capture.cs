@@ -20,25 +20,27 @@ namespace OctoDrive.EditorTools
             Directory.CreateDirectory("Captures");
 
             sim.Advance(14f);
-            Shot(sim, OctoDriveSim.CameraMode.Chase, 0f, "0-warmup"); // the first frame has no colour grading yet
-            Shot(sim, OctoDriveSim.CameraMode.Chase, 0f, "1-chase");
-            Shot(sim, OctoDriveSim.CameraMode.Low, 0f, "2-low");
+            Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "0-warmup"); // the first frame has no colour grading yet
+            Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "1-chase");
+            Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Day, "2-low");
             sim.orbit = 145f;
-            Shot(sim, OctoDriveSim.CameraMode.Orbit, 0f, "5-car");
+            Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "5-car");
             sim.Advance(9f);
-            Shot(sim, OctoDriveSim.CameraMode.Top, 0f, "3-top");
-            Shot(sim, OctoDriveSim.CameraMode.Chase, 1f, "4-night");
-            sim.night = 0f;
+            Shot(sim, OctoDriveSim.CameraMode.Top, Mood.Day, "3-top");
+            Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "4-night");
+            Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Sunset, "6-sunset");
+            Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Rain, "7-rain");
+            sim.mood = Mood.Day;
             sim.Sync(true);
             File.Delete(Path.Combine("Captures", "0-warmup.png"));
             Debug.Log("OctoDrive capture finished: " + Path.GetFullPath("Captures"));
         }
 
-        static void Shot(OctoDriveSim sim, OctoDriveSim.CameraMode mode, float night, string name)
+        static void Shot(OctoDriveSim sim, OctoDriveSim.CameraMode mode, Mood mood, string name)
         {
             const int W = 1920, H = 1080;
             sim.cameraMode = mode;
-            sim.night = night;
+            sim.mood = mood;
             sim.Sync(true);
 
             var cam = sim.mainCamera;

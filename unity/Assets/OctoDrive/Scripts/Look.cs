@@ -45,9 +45,9 @@ namespace OctoDrive
         public static readonly string[] All =
         {
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
-            "Facade3", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
+            "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Tyre", "Rim", "Headlight", "Taillight", "BrakeOn", "Chrome",
-            "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
+            "Rain", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
 
         static Shader Lit => Shader.Find("Universal Render Pipeline/Lit");
@@ -68,6 +68,12 @@ namespace OctoDrive
                 case "Facade1": return Facade(name, new Color(0.55f, 0.36f, 0.28f), new Color(0.12f, 0.16f, 0.20f), 12);
                 case "Facade2": return Facade(name, new Color(0.70f, 0.73f, 0.77f), new Color(0.20f, 0.30f, 0.38f), 13);
                 case "Facade3": return Facade(name, new Color(0.30f, 0.32f, 0.35f), new Color(0.26f, 0.36f, 0.44f), 14);
+                case "Facade4": return Facade(name, new Color(0.78f, 0.70f, 0.56f), new Color(0.14f, 0.18f, 0.22f), 15);
+                case "Facade5": return Facade(name, new Color(0.42f, 0.20f, 0.16f), new Color(0.10f, 0.13f, 0.16f), 16);
+                case "Tower": return Tex3(name, TowerTex());
+                case "Shop": return Tex3(name, ShopTex());
+                case "Trim": return Solid(name, new Color(0.58f, 0.57f, 0.55f), 0.25f);
+                case "Leaves2": return Surface(name, NoiseTex(new Color(0.20f, 0.28f, 0.08f), new Color(0.42f, 0.48f, 0.18f), 22), null, 0.12f, 0f, Vector2.one);
                 case "Roof": return Solid(name, new Color(0.33f, 0.34f, 0.35f), 0.1f);
                 case "Bark": return Solid(name, new Color(0.30f, 0.23f, 0.17f), 0.05f);
                 case "Leaves": return Surface(name, NoiseTex(new Color(0.16f, 0.30f, 0.10f), new Color(0.30f, 0.45f, 0.16f), 21), null, 0.12f, 0f, Vector2.one);
@@ -84,6 +90,7 @@ namespace OctoDrive
                 case "Headlight": return Glow(name, new Color(1f, 0.97f, 0.9f), 1.5f);
                 case "Taillight": return Glow(name, new Color(0.8f, 0.02f, 0.02f), 0.6f);
                 case "BrakeOn": return Glow(name, new Color(1f, 0.03f, 0.02f), 6f);
+                case "Rain": return RainMat(name);
                 case "VizGround": return Flat(name, new Color(0.075f, 0.08f, 0.09f));
                 case "VizRoad": return Flat(name, new Color(0.17f, 0.18f, 0.20f));
                 case "VizLine": return Flat(name, new Color(0.62f, 0.64f, 0.68f));
@@ -142,12 +149,38 @@ namespace OctoDrive
             return m;
         }
 
+        /// <summary>A material from colour, metallic/gloss and night-glow textures.</summary>
+        static Material Tex3(string name, (Texture2D albedo, Texture2D gloss, Texture2D glow) t)
+        {
+            var m = Solid(name, Color.white, 1f, 1f);
+            m.SetTexture("_BaseMap", t.albedo);
+            m.SetTexture("_MetallicGlossMap", t.gloss);
+            m.EnableKeyword("_METALLICSPECGLOSSMAP");
+            m.SetTexture("_EmissionMap", t.glow);
+            m.SetColor("_EmissionColor", new Color(0.002f, 0.002f, 0.002f));
+            m.EnableKeyword("_EMISSION");
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            return m;
+        }
+
         static Material Glow(string name, Color c, float intensity)
         {
             var m = Solid(name, c * 0.3f, 0.8f);
             m.SetColor("_EmissionColor", c * intensity);
             m.EnableKeyword("_EMISSION");
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            return m;
+        }
+
+        static Material RainMat(string name)
+        {
+            var m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")) { name = name };
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.SetColor("_BaseColor", new Color(0.8f, 0.85f, 0.92f, 0.5f));
+            m.renderQueue = (int)RenderQueue.Transparent;
             return m;
         }
 
@@ -255,6 +288,75 @@ namespace OctoDrive
             return t;
         }
 
+        /// <summary>A glass curtain wall: 4 floors of 3.5 m, mullions every 1.5 m.</summary>
+        static (Texture2D, Texture2D, Texture2D) TowerTex()
+        {
+            const int N = 512, FLOOR = N / 4, PANEL = 48;
+            var albedo = NewTex("Tower", N, false); var gloss = NewTex("TowerGloss", N, true); var glow = NewTex("TowerGlow", N, false);
+            var a = new Color[N * N]; var g = new Color[N * N]; var e = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int fy = y % FLOOR, floor = y / FLOOR, panel = x / PANEL;
+                    bool spandrel = fy < 22, mullion = x % PANEL < 3 || fy == 22;
+                    Color c; float metal, smooth;
+                    if (mullion) { c = new Color(0.22f, 0.23f, 0.25f); metal = 0.8f; smooth = 0.6f; e[y * N + x] = Color.black; }
+                    else if (spandrel) { c = new Color(0.16f, 0.18f, 0.21f) * (0.9f + Hash(panel, floor, 3) * 0.2f); metal = 0.5f; smooth = 0.7f; e[y * N + x] = Color.black; }
+                    else
+                    {
+                        float tint = Hash(panel, floor, 4) * 0.08f;
+                        c = new Color(0.10f + tint, 0.20f + tint, 0.27f + tint) * (0.85f + 0.3f * fy / FLOOR);
+                        metal = 0.35f; smooth = 0.96f;
+                        bool lit = Hash(panel, floor, 5) > 0.5f;
+                        e[y * N + x] = lit ? new Color(0.85f, 0.92f, 1f) * (0.5f + Hash(panel, floor, 6) * 0.5f) : Color.black;
+                    }
+                    c.a = 1f;
+                    a[y * N + x] = c; g[y * N + x] = new Color(metal, 0f, 0f, smooth);
+                }
+            albedo.SetPixels(a); albedo.Apply(true); gloss.SetPixels(g); gloss.Apply(true); glow.SetPixels(e); glow.Apply(true);
+            return (albedo, gloss, glow);
+        }
+
+        /// <summary>One shopfront, 8 m wide and 4.6 m tall: base, big windows, door, sign band.</summary>
+        static (Texture2D, Texture2D, Texture2D) ShopTex()
+        {
+            const int W = 512, H = 512;
+            var albedo = NewTex("Shop", W, false); var gloss = NewTex("ShopGloss", W, true); var glow = NewTex("ShopGlow", W, false);
+            var a = new Color[W * H]; var g = new Color[W * H]; var e = new Color[W * H];
+            Color[] signs = { new Color(0.55f, 0.08f, 0.08f), new Color(0.08f, 0.22f, 0.40f), new Color(0.10f, 0.30f, 0.18f), new Color(0.12f, 0.12f, 0.13f) };
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float fx = x / (float)W, fy = y / (float)H;
+                    Color c; float metal = 0f, smooth = 0.2f; Color glowC = Color.black;
+                    bool door = fx > 0.70f && fx < 0.86f && fy > 0.05f && fy < 0.70f;
+                    bool window = !door && fy > 0.12f && fy < 0.70f && fx > 0.04f && fx < 0.96f && !(fx > 0.68f && fx < 0.88f);
+                    bool frame = fy > 0.05f && fy < 0.74f && fx > 0.025f && fx < 0.975f && !window && !door;
+                    if (fy >= 0.80f)
+                    {
+                        // Sign band with blocky light "letters".
+                        var sc = signs[1];
+                        bool letter = fy > 0.86f && fy < 0.94f && fx > 0.18f && fx < 0.82f && (x / 22) % 2 == 0 && Hash(x / 22, 0, 9) > 0.2f;
+                        c = letter ? new Color(0.95f, 0.92f, 0.85f) : sc; smooth = 0.5f;
+                        glowC = letter ? new Color(1f, 0.95f, 0.8f) * 1.5f : Color.black;
+                    }
+                    else if (window || door)
+                    {
+                        float inside = Fbm(x / 40f, y / 40f, 31);
+                        c = new Color(0.07f, 0.09f, 0.11f) + new Color(0.03f, 0.025f, 0.02f) * inside;
+                        metal = 0.3f; smooth = 0.95f;
+                        glowC = new Color(1f, 0.84f, 0.62f) * (0.55f + 0.35f * (1f - fy) + Hash(x / 128, 0, 12) * 0.15f);
+                        if (window && (Mathf.Abs(fx - 0.36f) < 0.006f)) { c = new Color(0.15f, 0.15f, 0.16f); glowC = Color.black; }
+                    }
+                    else if (frame || (fy >= 0.74f && fy < 0.80f)) { c = new Color(0.13f, 0.13f, 0.14f); metal = 0.7f; smooth = 0.55f; }
+                    else { c = new Color(0.36f, 0.35f, 0.34f) * (0.9f + Hash(x, y, 2) * 0.15f); }
+                    c.a = 1f;
+                    a[y * W + x] = c; g[y * W + x] = new Color(metal, 0f, 0f, smooth); e[y * W + x] = glowC;
+                }
+            albedo.SetPixels(a); albedo.Apply(true); gloss.SetPixels(g); gloss.Apply(true); glow.SetPixels(e); glow.Apply(true);
+            return (albedo, gloss, glow);
+        }
+
         /// <summary>A facade tile of 4 x 4 windows: colour, gloss (smoothness in alpha) and night glow.</summary>
         static (Texture2D, Texture2D, Texture2D) FacadeTex(Color wall, Color glass, int seed)
         {
@@ -298,7 +400,50 @@ namespace OctoDrive
 
         // ------------------------------------------------------------ meshes
 
-        static Mesh cube, cylinder, sphere;
+        static Mesh cube, cylinder, sphere, trunk;
+        static readonly Mesh[] canopies = new Mesh[3];
+
+        /// <summary>A trunk 1 m tall standing on its base, thinner at the top.</summary>
+        public static Mesh Trunk
+        {
+            get
+            {
+                if (trunk != null) return trunk;
+                const int SEG = 10;
+                var v = new List<Vector3>(); var t = new List<int>();
+                for (int k = 0; k <= SEG; k++)
+                {
+                    float a = 2 * Mathf.PI * k / SEG;
+                    v.Add(new Vector3(Mathf.Cos(a) * 0.5f, 0f, Mathf.Sin(a) * 0.5f));
+                    v.Add(new Vector3(Mathf.Cos(a + 0.3f) * 0.28f, 1f, Mathf.Sin(a + 0.3f) * 0.28f));
+                    if (k > 0) { int i = 2 * k; t.AddRange(new[] { i - 2, i - 1, i, i, i - 1, i + 1 }); }
+                }
+                trunk = new Mesh { name = "Trunk" };
+                trunk.SetVertices(v); trunk.SetTriangles(t, 0); trunk.RecalculateNormals();
+                return trunk;
+            }
+        }
+
+        /// <summary>A lumpy ball of leaves (radius about 0.5), in three shapes.</summary>
+        public static Mesh Canopy(int variant)
+        {
+            if (canopies[variant] != null) return canopies[variant];
+            var src = Sphere;
+            var verts = src.vertices;
+            for (int i = 0; i < verts.Length; i++)
+            {
+                var p = verts[i] * 2f;
+                float n = Mathf.PerlinNoise(p.x * 1.7f + variant * 7.3f + 10f, p.y * 1.7f + p.z * 1.3f + 4f)
+                        + 0.5f * Mathf.PerlinNoise(p.z * 3.9f + variant * 2.1f, p.x * 3.1f + p.y * 2.7f + 20f);
+                verts[i] *= 0.8f + 0.42f * n;
+            }
+            var m = new Mesh { name = "Canopy" + variant };
+            m.vertices = verts; m.uv = src.uv; m.triangles = src.triangles;
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return canopies[variant] = m;
+        }
+
+        
         public static Mesh Cube => cube != null ? cube : cube = Primitive(PrimitiveType.Cube);
         public static Mesh Cylinder => cylinder != null ? cylinder : cylinder = Primitive(PrimitiveType.Cylinder);
         public static Mesh Sphere => sphere != null ? sphere : sphere = Primitive(PrimitiveType.Sphere);

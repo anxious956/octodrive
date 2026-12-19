@@ -62,6 +62,10 @@ namespace OctoDrive.EditorTools
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(ssao, out string _, out long localId);
             var map = typeof(ScriptableRendererData).GetField("m_RendererFeatureMap", BindingFlags.NonPublic | BindingFlags.Instance);
             ((System.Collections.Generic.List<long>)map.GetValue(renderer)).Add(localId);
+            // Forward+ so the many street lights at night all count.
+            var rso = new SerializedObject(renderer);
+            Set(rso, "m_RenderingMode", 2);
+            rso.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(renderer);
 
             var asset = UniversalRenderPipelineAsset.Create(renderer);

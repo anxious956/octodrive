@@ -168,7 +168,7 @@ namespace OctoDrive
             var curb = Look.Get("Curb");
             var grass = Look.Get("Grass");
             var roof = Look.Get("Roof");
-            for (int f = 0; f < 4; f++) facades.Add(Look.Get("Facade" + f));
+            for (int f = 0; f < 6; f++) facades.Add(Look.Get("Facade" + f));
             var trees = new List<Vector3>();
 
             for (int i = 0; i < N_ROADS - 1; i++)
@@ -227,25 +227,61 @@ namespace OctoDrive
 
         void Building(float cx, float cz, float w, float d, float h, Material roof)
         {
-            var facade = facades[Mathf.FloorToInt(rnd.Next() * facades.Count)];
-            // A box whose UVs repeat the 4 x 4 window tile once per 16 m across and 14 m up.
-            var mesh = FacadeBox(w, h, d);
-            Add(mesh, facade, Matrix4x4.TRS(ToUnity(cx, 0.17f, cz), Quaternion.identity, Vector3.one));
-            Box(roof, cx, 0.17f + h, cz, w - 0.6f, 0.4f, d - 0.6f);
-            Box(roof, cx, 0.17f + h, cz, w, 1.0f, 0.4f); // parapet edges
-            Box(roof, cx + (rnd.Next() - 0.5f) * w * 0.4f, 0.17f + h + 0.4f, cz + (rnd.Next() - 0.5f) * d * 0.4f, 4f, 2.2f, 3f); // roof plant
+            const float SHOP = 4.6f, BASE = 0.17f;
+            bool tower = h > 34f && rnd.Next() < 0.55f;
+            var facade = tower ? Look.Get("Tower") : facades[Mathf.FloorToInt(rnd.Next() * facades.Count)];
+            var trim = Look.Get("Trim");
+
+            // Ground floor: shop windows under a sign band, set slightly back.
+            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 8f, SHOP, 0f), Look.Get("Shop"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
+            Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f); // cornice over the shops
+
+            // Upper floors; tall buildings step back near the top.
+            float upper = h - SHOP;
+            float lower = tower || upper < 30f ? upper : upper * (0.62f + rnd.Next() * 0.15f);
+            Add(FacadeBox(w, lower, d, 16f, 14f, 0f), facade, Matrix4x4.Translate(ToUnity(cx, BASE + SHOP, cz)));
+            float top = BASE + SHOP + lower;
+            float tw = w, td = d;
+            if (lower < upper)
+            {
+                tw = w * 0.72f; td = d * 0.72f;
+                Box(trim, cx, top, cz, w + 0.2f, 0.45f, d + 0.2f);
+                Box(roof, cx, top, cz, w - 0.4f, 0.5f, d - 0.4f);
+                Add(FacadeBox(tw, upper - lower, td, 16f, 14f, lower / 14f), facade, Matrix4x4.Translate(ToUnity(cx, top, cz)));
+                top = BASE + h;
+            }
+            // Roof: slab, parapet, and plant.
+            Box(roof, cx, top, cz, tw - 0.2f, 0.35f, td - 0.2f);
+            Box(trim, cx, top, cz - td / 2 + 0.15f, tw, 1.1f, 0.3f);
+            Box(trim, cx, top, cz + td / 2 - 0.15f, tw, 1.1f, 0.3f);
+            Box(trim, cx - tw / 2 + 0.15f, top, cz, 0.3f, 1.1f, td);
+            Box(trim, cx + tw / 2 - 0.15f, top, cz, 0.3f, 1.1f, td);
+            var metal = Look.Get("Metal");
+            int units = 1 + Mathf.FloorToInt(rnd.Next() * 4);
+            for (int n = 0; n < units; n++)
+                Box(roof, cx + (rnd.Next() - 0.5f) * tw * 0.6f, top + 0.35f, cz + (rnd.Next() - 0.5f) * td * 0.6f, 2f + rnd.Next() * 3f, 1.4f + rnd.Next() * 1.4f, 2f + rnd.Next() * 2f);
+            if (tower) Box(metal, cx, top + 0.35f, cz, 0.3f, 6f + rnd.Next() * 8f, 0.3f); // mast
+            else if (rnd.Next() < 0.4f)
+            {
+                float tx = cx + (rnd.Next() - 0.5f) * tw * 0.5f, tz = cz + (rnd.Next() - 0.5f) * td * 0.5f;
+                Add(Look.Cylinder, Look.Get("Bark"), Matrix4x4.TRS(ToUnity(tx, top + 3.6f, tz), Quaternion.identity, new Vector3(2.6f, 1.3f, 2.6f))); // water tank
+                for (int k = 0; k < 4; k++)
+                    Box(metal, tx + (k % 2 - 0.5f) * 1.6f, top + 0.35f, tz + (k / 2 - 0.5f) * 1.6f, 0.15f, 2f, 0.15f);
+            }
         }
 
-        static Mesh FacadeBox(float w, float h, float d)
+        /// <summary>Four walls without top or bottom; the texture repeats once per tileW across and tileH up.</summary>
+        static Mesh FacadeBox(float w, float h, float d, float tileW, float tileH, float vStart)
         {
             float x = w / 2, z = d / 2;
             var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>(); var normals = new List<Vector3>();
             void Face(Vector3 a, Vector3 b, Vector3 n, float width)
             {
                 int i = verts.Count;
-                float u = width / 16f, v = h / 14f;
+                // Whole tiles across, so windows never get cut at a corner.
+                float u = Mathf.Max(1f, Mathf.Round(width / tileW)), v0 = vStart, v1 = vStart + h / tileH;
                 verts.Add(a); verts.Add(b); verts.Add(b + Vector3.up * h); verts.Add(a + Vector3.up * h);
-                uvs.Add(new Vector2(0, 0)); uvs.Add(new Vector2(u, 0)); uvs.Add(new Vector2(u, v)); uvs.Add(new Vector2(0, v));
+                uvs.Add(new Vector2(0, v0)); uvs.Add(new Vector2(u, v0)); uvs.Add(new Vector2(u, v1)); uvs.Add(new Vector2(0, v1));
                 for (int k = 0; k < 4; k++) normals.Add(n);
                 tris.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
             }
@@ -262,13 +298,18 @@ namespace OctoDrive
         void Tree(float x, float y, float z, float s)
         {
             var bark = Look.Get("Bark");
-            var leaves = Look.Get("Leaves");
-            Add(Look.Cylinder, bark, Matrix4x4.TRS(ToUnity(x, y + 1.4f * s, z), Quaternion.identity, new Vector3(0.28f * s, 1.4f * s, 0.28f * s)));
-            for (int n = 0; n < 4; n++)
+            var leaves = Look.Get(rnd.Next() < 0.5f ? "Leaves" : "Leaves2");
+            float trunk = (2.2f + rnd.Next() * 0.8f) * s;
+            Add(Look.Trunk, bark, Matrix4x4.TRS(ToUnity(x, y, z), Quaternion.Euler(0, rnd.Next() * 360f, 0), new Vector3(0.32f * s, trunk, 0.32f * s)));
+            int blobs = 5 + Mathf.FloorToInt(rnd.Next() * 4);
+            for (int n = 0; n < blobs; n++)
             {
-                float ox = (rnd.Next() - 0.5f) * 1.6f * s, oz = (rnd.Next() - 0.5f) * 1.6f * s, oy = (2.9f + rnd.Next() * 1.4f) * s;
-                float r = (1.7f + rnd.Next() * 0.9f) * s;
-                Add(Look.Sphere, leaves, Matrix4x4.TRS(ToUnity(x + ox, y + oy, z + oz), Quaternion.Euler(0, rnd.Next() * 360f, 0), new Vector3(r, r * 0.85f, r)));
+                float ang = rnd.Next() * Mathf.PI * 2, rad = (n == 0 ? 0f : 0.6f + rnd.Next() * 0.9f) * s;
+                float oy = trunk + (0.9f + rnd.Next() * 1.6f) * s + (n == 0 ? 0.8f * s : 0f);
+                float r = (n == 0 ? 2.6f : 1.3f + rnd.Next() * 0.9f) * s;
+                var mesh = Look.Canopy(Mathf.FloorToInt(rnd.Next() * 3));
+                Add(mesh, leaves, Matrix4x4.TRS(ToUnity(x + Mathf.Cos(ang) * rad, y + oy, z + Mathf.Sin(ang) * rad),
+                    Quaternion.Euler(rnd.Next() * 30f, rnd.Next() * 360f, 0), new Vector3(r, r * 0.8f, r)));
             }
         }
 
