@@ -60,6 +60,10 @@ namespace OctoDrive
 
         readonly List<UnityEngine.Light> streetLights = new List<UnityEngine.Light>();
         readonly List<UnityEngine.Light> headlights = new List<UnityEngine.Light>();
+        // Headlights for the traffic cars nearest the camera (a few lights, moved from car to car).
+        readonly List<UnityEngine.Light> carLights = new List<UnityEngine.Light>();
+        public List<GameObject> trafficCars;
+        const int CAR_LIGHTS = 8;
         readonly List<Vector3> lampSpots;
         ParticleSystem rain;
         Camera probeCamera;
@@ -127,6 +131,18 @@ namespace OctoDrive
                 light.range = 60f; light.color = new Color(1f, 0.97f, 0.92f);
                 light.shadows = LightShadows.None;
                 headlights.Add(light);
+            }
+
+            for (int i = 0; i < CAR_LIGHTS; i++)
+            {
+                var go = new GameObject("Traffic headlight");
+                go.transform.SetParent(parent, false);
+                var light = go.AddComponent<UnityEngine.Light>();
+                light.type = LightType.Spot;
+                light.spotAngle = 40f; light.innerSpotAngle = 16f;
+                light.range = 25f; light.color = new Color(1f, 0.96f, 0.90f);
+                light.shadows = LightShadows.None;
+                carLights.Add(light);
             }
 
             // Tail lamps mirrored in a wet road: a narrow streak from under each lamp towards the camera.
@@ -358,6 +374,8 @@ namespace OctoDrive
                 float strength = mood == Mood.Day ? 0.92f : mood == Mood.Rain ? 0.9f : 0.5f;
                 // By day a soft grey-blue, as air makes far hills paler and greyer; the fog colour was too blue.
                 var hc = mood == Mood.Day ? new Color(0.70f, 0.75f, 0.80f) : p.fog; hc.a = strength;
+                // A city's night horizon glows orange-grey with its own light, fading up into the dark blue.
+                if (mood == Mood.Night) { hc = new Color(0.30f, 0.22f, 0.18f); hc.a = 0.9f; }
                 haze.SetColor("_BaseColor", hc);
             }
             RenderSettings.ambientIntensity = p.ambient;
@@ -398,6 +416,10 @@ namespace OctoDrive
             }
             Look.Get("LampOn").SetColor("_EmissionColor", new Color(1f, 0.85f, 0.6f) * p.lamps);
             Look.Get("Headlight").SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * (p.lights ? 10f : 1.5f));
+            // Tail lamps lit with the headlights, bright enough to bloom; brake lamps twice as bright again.
+            Look.Get("Taillight").SetColor("_EmissionColor", Look.TAIL * (p.lights ? 4f : 0.6f));
+            Look.Get("BrakeOn").SetColor("_EmissionColor", Look.BRAKE * (p.lights ? 9f : 6f));
+            foreach (var l in carLights) { l.enabled = p.lights; l.intensity = 260f; }
 
             // Wet roads are darker and shine like a mirror.
             var asphalt = Look.Get("Asphalt");
@@ -434,6 +456,17 @@ namespace OctoDrive
                 for (int i = 0; i < streetLights.Count; i++) streetLights[i].transform.position = lampSpots[i];
             }
             rain.transform.position = camera + Vector3.up * 18f;
+            if (trafficCars != null && carLights[0].enabled)
+            {
+                trafficCars.Sort((a, b) => (a.transform.position - camera).sqrMagnitude.CompareTo((b.transform.position - camera).sqrMagnitude));
+                for (int i = 0; i < carLights.Count; i++)
+                {
+                    var tc = i < trafficCars.Count ? trafficCars[i] : null;
+                    bool on = tc != null && tc.activeInHierarchy;
+                    carLights[i].gameObject.SetActive(on);
+                    if (on) carLights[i].transform.SetPositionAndRotation(tc.transform.TransformPoint(new Vector3(0f, 0.66f, 2.1f)), tc.transform.rotation * Quaternion.Euler(5f, 0f, 0f));
+                }
+            }
 
             // Point each tail-lamp streak from under its lamp towards the camera, as a reflection runs.
             foreach (var st in streaks)

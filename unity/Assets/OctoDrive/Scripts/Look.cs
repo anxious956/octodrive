@@ -93,7 +93,7 @@ namespace OctoDrive
                 case "Gloss black": return Solid(name, new Color(0.012f, 0.013f, 0.015f), 0.93f);
                 case "Chrome": return Solid(name, new Color(0.8f, 0.8f, 0.82f), 0.9f, 1f);
                 case "Headlight": return Glow(name, new Color(1f, 0.97f, 0.9f), 1.5f);
-                case "Taillight": return Glow(name, new Color(0.8f, 0.02f, 0.02f), 0.6f);
+                case "Taillight": return Glow(name, TAIL, 0.6f);
                 case "BrakeOn": return Glow(name, new Color(1f, 0.03f, 0.02f), 6f);
                 case "Rain": return RainMat(name);
                 case "VizGround": return Flat(name, new Color(0.075f, 0.08f, 0.09f));
@@ -353,6 +353,27 @@ namespace OctoDrive
             return t;
         }
 
+        public static readonly Color TAIL = new Color(0.8f, 0.02f, 0.02f), BRAKE = new Color(1f, 0.03f, 0.02f);
+        static Texture2D litOffices;
+        /// <summary>A blocky night mask for the model buildings' window glass: one cell in five lit, warm or
+        /// (a few) cold, each at its own brightness.</summary>
+        public static Texture2D LitOffices()
+        {
+            if (litOffices != null) return litOffices;
+            const int N = 5; // big cells: at 16 the shop windows came out as a mosaic of little squares
+            litOffices = new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "Lit offices", filterMode = FilterMode.Point };
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    bool lit = Hash(x, y, 141) > 0.72f;
+                    var c = Hash(x, y, 142) > 0.8f ? new Color(0.8f, 0.92f, 1f) : Color.white;
+                    px[y * N + x] = lit ? c * (0.5f + 0.7f * Hash(x, y, 143)) : Color.black;
+                }
+            litOffices.SetPixels(px); litOffices.Apply(false);
+            return litOffices;
+        }
+
         /// <summary>A glass curtain wall: 4 floors of 3.5 m, mullions every 1.5 m.</summary>
         static (Texture2D, Texture2D, Texture2D) TowerTex()
         {
@@ -384,7 +405,15 @@ namespace OctoDrive
                         float up = (fy - 22f) / (FLOOR - 22f);
                         var lamp = Hash(panel, floor, 7) > 0.8f ? new Color(0.80f, 0.92f, 1f) * 0.8f
                                  : Color.Lerp(new Color(1f, 0.72f, 0.42f), new Color(1f, 0.84f, 0.62f), Hash(panel, floor, 12));
-                        e[y * N + x] = lit ? lamp * (0.5f + Hash(panel, floor, 6) * 0.5f) * Mathf.Lerp(0.4f, 1f, up * up) : Color.black;
+                        // A lit pane is a room, not a plate: a transom a third of the way up, a dimmer band of desks
+                        // and screens low down, the ceiling lights brightest, and in three of ten a blind half down.
+                        float bright = 0.5f + Hash(panel, floor, 6) * 0.7f * Mathf.Lerp(0.5f, 1f, up * up);
+                        bool transom = Mathf.Abs(up - 0.34f) < 0.012f, sill = up < 0.22f;
+                        if (sill) bright *= 0.45f + 0.35f * Hash(x / 9, floor, 13);
+                        if (up > 0.93f && (x % PANEL) % 16 < 9) bright *= 1.6f;
+                        if (Hash(panel, floor, 14) > 0.7f && up > 1f - Hash(panel, floor, 15) * 0.6f) bright *= 0.3f;
+                        e[y * N + x] = lit && !transom ? lamp * bright : Color.black;
+                        if (lit && transom) c = new Color(0.22f, 0.23f, 0.25f);
                     }
                     c.a = 1f;
                     a[y * N + x] = c; g[y * N + x] = new Color(metal, PaneShade(panel, floor, fy / (float)FLOOR, !mullion && !spandrel), 0f, smooth);

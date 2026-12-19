@@ -1,4 +1,4 @@
-// The people on the pavements, drawn: simple figures that follow the simulator's walkers (SimCore Walkers).
+﻿// The people on the pavements, drawn: simple figures that follow the simulator's walkers (SimCore Walkers).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -113,7 +113,7 @@ namespace OctoDrive
                 if (f.root.gameObject.activeSelf != w.active) f.root.gameObject.SetActive(w.active);
                 if (!w.active) continue;
                 float swing = w.stopped ? 0f : Mathf.Sin(w.step / STRIDE * Mathf.PI * 2f);
-                f.root.SetPositionAndRotation(World.ToUnity(w.x, World.KERB + Mathf.Abs(swing) * 0.03f, w.z), World.Yaw(w.heading));
+                f.root.SetPositionAndRotation(World.ToUnity(w.x, Mathf.Max(0.01f, World.Ground(w.x, w.z)) + Mathf.Abs(swing) * 0.03f, w.z), World.Yaw(w.heading));
                 // A walking stance even mid-stride (one foot a little ahead), and a slight sway from side to side,
                 // so no single frame catches someone standing to attention.
                 float stance = w.stopped ? 0f : 5f, sway = w.stopped ? 0f : Mathf.Cos(w.step / STRIDE * Mathf.PI * 2f) * 2f;

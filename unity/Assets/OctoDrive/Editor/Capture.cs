@@ -576,6 +576,49 @@ namespace OctoDrive.EditorTools
             Debug.Log($"OctoDrive person test: crashes with the person {personHits}, other crashes {others.Count} ({string.Join(", ", others)}), frames overlapping the person {overlap}, person stopped {who.stopped} and still {still}");
             QueueTest(sim);
             RideTest(sim);
+            ZebraTest(sim);
+        }
+
+        /// <summary>The autopilot at 10 m/s towards a mid-block zebra where someone is about to cross: it should
+        /// stop short, wait until they are off the road, and drive on. Chase frames drive/zebra_XX.</summary>
+        static void ZebraTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            const int ROAD = 2, SPAN = 4;
+            float zp = World.ZebraPos(SPAN);
+            Walkers.Walker who = null;
+            foreach (var w in s.people.crossers) if (w.axis == Axis.NS && w.road == ROAD && Mathf.Abs(w.zp - zp) < 1f) { who = w; break; }
+            if (who == null) { Debug.Log("OctoDrive zebra test: no one at that zebra"); return; }
+            who.active = true; who.stopped = false; who.state = 0; who.timer = 0f; who.wait = 0.5f;
+            foreach (var w in s.people.crossers) if (w != who && w.axis == Axis.NS && w.road == ROAD) w.active = false;
+            s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 0 };
+            var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 0, s = zp - 45f };
+            lane.Place();
+            s.ego.Place(lane.x, lane.z, lane.heading, 10f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            foreach (var o in s.traffic.npcs)
+                if (o.axis == Axis.NS && o.road == ROAD && Mathf.Abs(o.s - zp) < 90f) { o.s += 200f; o.Place(); }
+            s.manual = false;
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.Sync(true);
+            int crashes = s.crashes, frame = 0;
+            float closest = float.MaxValue, stoppedAt = float.NaN, waited = 0f, stepped = float.NaN;
+            bool wentOn = false;
+            for (int k = 0; k < 60 * 30; k++)
+            {
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                float t = k / 60f;
+                if (float.IsNaN(stepped) && who.state == 1) stepped = (zp - s.ego.z);
+                float front = zp - World.ZEBRA_W / 2f - (s.ego.z + s.egoHalfL);
+                if (who.OnCrossing) closest = Mathf.Min(closest, Vector2.Distance(new Vector2(who.x, who.z), new Vector2(s.ego.x, s.ego.z)));
+                if (s.ego.v < 0.1f) { waited += 1f / 60f; if (float.IsNaN(stoppedAt)) stoppedAt = front; }
+                if (!float.IsNaN(stoppedAt) && s.ego.z > zp + 5f) { wentOn = true; }
+                if (k % 90 == 0 && frame < 12) Frame(sim, $"drive/zebra_{frame++:00}.jpg", 0f, false);
+                if (wentOn && frame >= 12) break;
+            }
+            Debug.Log($"OctoDrive zebra test: the person stepped out with the car {stepped:0.0} m off, the car stopped {stoppedAt:0.0} m short of the zebra, waited {waited:0.0} s, came within {closest:0.0} m of the person, crashes {s.crashes - crashes}, drove on {wentOn}");
+            s.manual = true;
         }
 
 

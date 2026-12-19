@@ -117,6 +117,13 @@ namespace OctoDrive
                             copy.SetColor("_BaseColor", copy.GetColor("_BaseColor") * new Color(0.16f, 0.19f, 0.20f));
                             if (copy.HasProperty("_Smoothness")) copy.SetFloat("_Smoothness", 0.95f);
                             if (copy.HasProperty("_Metallic")) copy.SetFloat("_Metallic", 0f);
+                            // At night some of the offices behind the glass are lit: a blocky mask, warm.
+                            if (copy.HasProperty("_EmissionMap") && copy.GetTexture("_EmissionMap") == null)
+                            {
+                                copy.SetTexture("_EmissionMap", Look.LitOffices());
+                                copy.SetColor("_EmissionColor", new Color(1f, 0.80f, 0.56f) * 0.7f);
+                                copy.EnableKeyword("_EMISSION");
+                            }
                         }
                     }
                     mats[k] = copy;
@@ -259,6 +266,17 @@ namespace OctoDrive
                             }
                     }
                 }
+
+            // Mid-block zebras (no lights: cars give way), as World.MidZebra lays them out.
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int k = 0; k < N_ROADS; k++)
+                    for (int zs = 0; zs < N_ROADS - 1; zs++)
+                    {
+                        if (!MidZebra(axis, k, zs)) continue;
+                        float r = RoadPos(k), zp = ZebraPos(zs);
+                        for (float o = -HALF + 1; o <= HALF - 1 + 1e-4f; o += 1f)
+                            if (axis == Axis.NS) Paint(white, r + o, zp, 0.5f, ZEBRA_W); else Paint(white, zp, r + o, ZEBRA_W, 0.5f);
+                    }
 
             // Crosswalks and stop lines
             float walk = HALF + 2.2f;
@@ -434,6 +452,7 @@ namespace OctoDrive
                 Add(Look.Cylinder, m, Matrix4x4.TRS(ToUnity(x, y0 + h / 2f, z), Quaternion.identity, new Vector3(2f * r, h / 2f, 2f * r)));
             bool Free(float x, float z)
             {
+                if (Mathf.Abs(Mathf.Repeat(x, PITCH) - ZEBRA_AT) < 2.5f || Mathf.Abs(Mathf.Repeat(z, PITCH) - ZEBRA_AT) < 2.5f) return false; // a zebra's end
                 foreach (var t in trees) if ((t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < 1.6f * 1.6f) return false;
                 return true;
             }
@@ -560,6 +579,15 @@ namespace OctoDrive
         {
             if (treeRng.Next() < 0.12f) return;
             float j = (treeRng.Next() - 0.5f) * 3f;
+            // Not under a street lamp: the lamp 1-2 m from the leaves lit the crown neon yellow at night.
+            // Lamps stand 12 and 36 m past each crossing's kerb.
+            float along = (alongX ? x : z) + j;
+            float m = Mathf.Repeat(along, World.PITCH);
+            foreach (float lampAt in new[] { World.HALF + 12f, World.HALF + 36f, World.ZEBRA_AT }) // and off the zebras' ends
+            {
+                float d = m - lampAt;
+                if (Mathf.Abs(d) < 4.5f) j += (d >= 0f ? 4.5f - d : -4.5f - d);
+            }
             trees.Add(alongX ? new Vector3(x + j, 0.17f, z) : new Vector3(x, 0.17f, z + j));
         }
 

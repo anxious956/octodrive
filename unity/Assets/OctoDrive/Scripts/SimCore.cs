@@ -1,4 +1,4 @@
-// The driving simulation, ported from the web simulator (src/*.ts) so both behave the same.
+﻿// The driving simulation, ported from the web simulator (src/*.ts) so both behave the same.
 // It works in the web simulator's coordinates: metres, roads on the X-Z plane, heading 0 faces +Z
 // and grows when turning left. World.ToUnity converts to Unity's left-handed space for drawing.
 using System;
@@ -27,6 +27,13 @@ namespace OctoDrive
         public const float HI = CITY + EXT - 10f;
 
         public static float RoadPos(int k) => k * PITCH;
+
+        /// <summary>Zebra crossings in the middle of some blocks, with no lights: cars give way to anyone on them.
+        /// `span` is the block between road `span` and `span + 1` along the road.</summary>
+        public const float ZEBRA_AT = HALF + 24f, ZEBRA_W = 3f;
+        public static bool MidZebra(Axis axis, int road, int span) =>
+            span >= 0 && span < N_ROADS - 1 && (road + span + (axis == Axis.NS ? 0 : 1)) % 3 == 0;
+        public static float ZebraPos(int span) => RoadPos(span) + ZEBRA_AT;
 
         /// <summary>Height of the ground: the pavement of a city block is a kerb's height above the road.</summary>
         public const float KERB = 0.17f;
@@ -179,7 +186,22 @@ namespace OctoDrive
             return (need, -Mathf.Min(need, MAX_BRAKE));
         }
 
-        public static Command Expert(IPose p, Route r, List<Npc> npcs, float t)
+        /// <summary>Distance from the front bumper to 1 m before the next zebra on this lane that someone is
+        /// crossing, or infinity.</summary>
+        public static float ZebraStop(Axis axis, int road, int dir, float s, Walkers people, float halfL = World.CAR_HALF_L)
+        {
+            float best = float.PositiveInfinity;
+            if (people == null) return best;
+            foreach (var w in people.crossers)
+            {
+                if (!w.active || w.axis != axis || w.road != road || !w.OnCrossing) continue;
+                float d = (w.zp - s) * dir - halfL - World.ZEBRA_W / 2f - 1f;
+                if (d > -1.5f && d < best) best = d;
+            }
+            return best;
+        }
+
+        public static Command Expert(IPose p, Route r, List<Npc> npcs, float t, Walkers people = null)
         {
             float v = Mathf.Max(0f, p.V);
             float s = r.Along(p.X, p.Z);
@@ -209,6 +231,9 @@ namespace OctoDrive
                 if (state == Light.Red || (state == Light.Yellow && brake.need <= YELLOW_STOP_DECEL))
                     accel = Mathf.Min(accel, brake.accel);
             }
+            // Someone on a zebra ahead: stop a metre short of it and wait until they are off the road.
+            float zebra = ZebraStop(r.axis, r.road, r.dir, s, people);
+            if (zebra < 60f) accel = Mathf.Min(accel, StopBrake(v, Mathf.Max(0f, zebra)).accel);
             return new Command { steer = Mathf.Clamp(steer, -0.5f, 0.5f), accel = Mathf.Clamp(accel, -6f, 2.5f) };
         }
     }
@@ -283,6 +308,8 @@ namespace OctoDrive
             }
         }
 
+        public Walkers people;
+
         public void Update(float dt, float t, IPose ego)
         {
             foreach (var n in npcs)
@@ -343,6 +370,8 @@ namespace OctoDrive
                     if (state == Light.Red || (state == Light.Yellow && canStop))
                         acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, dist + 1.5f, n.v));
                 }
+                float zebra = Autopilot.ZebraStop(n.axis, n.road, n.dir, n.s, people);
+                if (zebra < 60f) acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, Mathf.Max(0f, zebra) + 1.5f, n.v));
                 acc = Mathf.Max(-9f, acc);
                 n.braking = acc < -0.4f || n.v < 0.3f;
                 n.v = Mathf.Max(0f, n.v + acc * dt);
@@ -386,7 +415,7 @@ namespace OctoDrive
 
     /// <summary>People walking up and down the pavements, in simulator space. Each walks to the end of its stretch
     /// and back, placed from sim time alone; one the car hits stands still from then on.</summary>
-    public class Walkers
+    public partial class Walkers
     {
         public const float RADIUS = 0.3f;
         public class Walker
@@ -394,8 +423,16 @@ namespace OctoDrive
             public float ax, az, bx, bz, len, speed, phase;
             public bool stopped, active = true; public float stoppedAt;
             public float x, z, heading, step; // where it is now, and how far it has walked (for the stride)
+            // Someone who crosses at a mid-block zebra: waits on one side, crosses when no car is too close to
+            // stop, waits, comes back. State 0 and 2 waiting, 1 and 3 crossing.
+            public bool crosser; public Axis axis; public int road, state; public float zp, wait, timer;
+            public bool OnCrossing => crosser && (state == 1 || state == 3);
         }
         public readonly List<Walker> all = new List<Walker>();
+        public readonly List<Walker> crossers = new List<Walker>();
+        /// <summary>Asked before someone steps onto a zebra: is every car far enough off to stop?</summary>
+        public System.Func<Walker, bool> clearToCross;
+        float lastTime;
 
         /// <summary>Lays out one or two people on most block sides, each on a line along the pavement kept clear of
         /// the trees, posts, walls and parked cars in `obstacles`.</summary>
@@ -474,13 +511,16 @@ namespace OctoDrive
                         }
                     }
                 }
+            AddCrossers();
         }
 
         public void Update(float time)
         {
+            float dt = Mathf.Clamp(time - lastTime, 0f, 0.5f); lastTime = time;
             foreach (var w in all)
             {
                 if (w.stopped || !w.active) continue;
+                if (w.crosser) { Cross(w, dt); continue; }
                 float d = time * w.speed + w.phase + shift * 2f * w.len;
                 float lap = Mathf.Repeat(d, 2f * w.len);
                 bool back = lap > w.len;
@@ -491,6 +531,58 @@ namespace OctoDrive
                 w.heading = Mathf.Atan2(dx, dz);
                 w.step = d;
             }
+        }
+    }
+
+    public partial class Walkers
+    {
+        void AddCrossers()
+        {
+            var rnd = new Rng(6619);
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < World.N_ROADS; road++)
+                    for (int span = 0; span < World.N_ROADS - 1; span++)
+                    {
+                        if (!World.MidZebra(axis, road, span)) continue;
+                        int count = rnd.Next() < 0.4f ? 2 : 1;
+                        for (int n = 0; n < count; n++)
+                        {
+                            float r = World.RoadPos(road), zp = World.ZebraPos(span) + (n == 0 ? -0.5f : 0.5f), e = World.HALF + 1.2f;
+                            var w = new Walker
+                            {
+                                crosser = true, axis = axis, road = road, zp = zp,
+                                speed = 1.2f + rnd.Next() * 0.3f, wait = 8f + rnd.Next() * 14f, phase = rnd.Next() * 200f,
+                                state = rnd.Next() < 0.5f ? 0 : 2, timer = rnd.Next() * 20f,
+                            };
+                            if (axis == Axis.NS) { w.ax = r - e; w.az = zp; w.bx = r + e; w.bz = zp; }
+                            else { w.ax = zp; w.az = r - e; w.bx = zp; w.bz = r + e; }
+                            w.len = 2f * e;
+                            Place(w, w.state == 0 ? 0f : 1f, w.state == 0);
+                            all.Add(w); crossers.Add(w);
+                        }
+                    }
+        }
+
+        static void Place(Walker w, float f, bool towardsB)
+        {
+            w.x = Mathf.Lerp(w.ax, w.bx, f); w.z = Mathf.Lerp(w.az, w.bz, f);
+            w.heading = towardsB ? Mathf.Atan2(w.bx - w.ax, w.bz - w.az) : Mathf.Atan2(w.ax - w.bx, w.az - w.bz);
+        }
+
+        void Cross(Walker w, float dt)
+        {
+            w.timer += dt;
+            if (w.state == 0 || w.state == 2)
+            {
+                Place(w, w.state == 0 ? 0f : 1f, w.state == 0);
+                w.step = 0f; // feet together
+                if (w.timer > w.wait && (clearToCross == null || clearToCross(w))) { w.state++; w.timer = 0f; }
+                return;
+            }
+            float f = Mathf.Clamp01(w.timer * w.speed / w.len);
+            Place(w, w.state == 1 ? f : 1f - f, w.state == 1);
+            w.step = w.timer * w.speed;
+            if (f >= 1f) { w.state = (w.state + 1) % 4; w.timer = 0f; }
         }
     }
 
@@ -567,7 +659,7 @@ namespace OctoDrive
             else
             {
                 if (route.PastEnd(ego)) Respawn();
-                lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time);
+                lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time, people);
             }
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
             ego.Update(dt, lastCommand);
@@ -669,6 +761,28 @@ namespace OctoDrive
         }
 
         /// <summary>Moves the car to a random free spot on a random lane, as src/pilot.ts does.</summary>
+        /// <summary>May this person step onto their zebra now: is every car on that road either stopped short
+        /// of it, past it, or far enough off to stop gently (3 m/s², a second to react, 3 m to spare)?</summary>
+        public bool ClearToCross(Walkers.Walker w)
+        {
+            bool Safe(IPose c)
+            {
+                float across = w.axis == Axis.NS ? c.X : c.Z, along = w.axis == Axis.NS ? c.Z : c.X;
+                if (Mathf.Abs(across - World.RoadPos(w.road)) > World.HALF + 0.5f) return true;
+                float dirAlong = w.axis == Axis.NS ? Mathf.Cos(c.Heading) : Mathf.Sin(c.Heading);
+                float vAlong = c.V * dirAlong, v = Mathf.Abs(vAlong);
+                float gap = w.zp - along;
+                if (v < 0.3f) return Mathf.Abs(gap) > World.CAR_HALF_L + World.ZEBRA_W / 2f + 0.5f;
+                float d = gap * Mathf.Sign(vAlong) - World.CAR_HALF_L - World.ZEBRA_W / 2f;
+                if (d < -(2f * World.CAR_HALF_L + World.ZEBRA_W)) return true; // gone past
+                if (d < 0f) return false;                                     // on it
+                return d > v * v / 6f + v + 3f;
+            }
+            if (!Safe(ego)) return false;
+            foreach (var n in traffic.npcs) if (!Safe(n)) return false;
+            return true;
+        }
+
         public void Respawn()
         {
             for (int attempt = 0; attempt < 200; attempt++)
