@@ -449,9 +449,9 @@ namespace OctoDrive
         /// it still read as a raised saloon).
         /// Stretching the saloon 1.24 times upwards made a balloon, not an SUV; the crossover is only a little
         /// taller, sits higher off the ground on bigger wheels.</summary>
-        public static readonly Vector3[] Silhouettes = { Vector3.one, new Vector3(0.98f, 1.05f, 0.84f), new Vector3(1.04f, 1.10f, 1.05f) };
+        public static readonly Vector3[] Silhouettes = { Vector3.one, new Vector3(0.98f, 1.00f, 0.92f), new Vector3(1.04f, 1.10f, 1.05f) };
         static readonly float[] Lift = { 0f, 0f, 0.11f };
-        static readonly float[] WheelSize = { 1f, 0.89f, 1.10f };
+        static readonly float[] WheelSize = { 1f, 0.94f, 1.10f };
 
         /// <summary>Gives a built car one of the silhouettes, keeping its wheels round (an uneven scale made them
         /// ovals) and on the ground, and lifting the body clear of them by the silhouette's ride height.</summary>

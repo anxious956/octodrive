@@ -86,21 +86,41 @@ namespace OctoDrive.EditorTools
                 sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
                 var car = sim.egoCar.transform.position;
                 GameObject suv = null; float best = float.MaxValue;
-                var sunDir = -(RenderSettings.sun != null ? RenderSettings.sun.transform.forward : Vector3.down);
+                var sunLight = RenderSettings.sun != null ? RenderSettings.sun : Object.FindAnyObjectByType<UnityEngine.Light>();
+                var sunDir = -(sunLight != null ? sunLight.transform.forward : Vector3.down);
+                // The scene has no colliders: walk towards the sun over the obstacle boxes (buildings, trees) until
+                // the ray is above them. The ray starts at roof height of the car.
+                float flat = new Vector2(sunDir.x, sunDir.z).magnitude, rise = sunDir.y / Mathf.Max(flat, 1e-3f);
+                var toSun = new Vector2(-sunDir.x, sunDir.z) / Mathf.Max(flat, 1e-3f); // in sim coordinates
+                bool InSun(Vector3 p)
+                {
+                    for (float d = 0.5f; d < 400f; d += 0.5f)
+                    {
+                        if (1.4f + d * rise > 70f) return true;
+                        var q = new Vector2(-p.x, p.z) + toSun * d;
+                        foreach (var r in sim.sim.obstacles) if (r.Contains(q)) return false;
+                    }
+                    return true;
+                }
                 for (int i = 0; i < sim.npcCars.Count; i++)
                 {
                     if (i % 5 < 3) continue; // saloons
                     var at0 = sim.npcCars[i].transform.position + Vector3.up;
-                    bool lit = !Physics.Raycast(at0, sunDir, 200f);
-                    float d = (at0 - car).sqrMagnitude * (lit ? 1f : 4f);
+                    bool lit = InSun(at0) && InSun(at0 + sim.npcCars[i].transform.forward * 1.8f) && InSun(at0 - sim.npcCars[i].transform.forward * 1.8f);
+                    // Inside the city, not out on the grass at its edge.
+                    bool inCity = -at0.x > 10f && -at0.x < World.CITY - 10f && at0.z > 10f && at0.z < World.CITY - 10f;
+                    float d = (at0 - car).sqrMagnitude * (lit ? 1f : 100f) * (inCity ? 1f : 50f);
                     if (d < best) { best = d; suv = sim.npcCars[i]; }
                 }
                 if (suv != null)
                 {
                     var at = suv.transform.position;
+                    Debug.Log($"OctoDrive capture: close-up car {sim.npcCars.IndexOf(suv)} at {at}, {Mathf.Sqrt(best):0} m score, in the sun {InSun(at + Vector3.up)}, sun rise {rise:0.00} dir {toSun}");
                     var cam = sim.mainCamera.transform;
                     // Whichever side and corner gives a view clear of posts and trunks.
-                    foreach (var side in new[] { 1f, -1f })
+                    // The sunlit side first, so the body shows its paint rather than its shadow.
+                    float sunSide = Vector3.Dot(suv.transform.right, sunDir) >= 0f ? 1f : -1f;
+                    foreach (var side in new[] { sunSide, -sunSide })
                         foreach (var along in new[] { 2.5f, -2.5f, 0f })
                         {
                             cam.position = at + suv.transform.right * 6.5f * side + suv.transform.forward * along + Vector3.up * 1.3f;
