@@ -62,6 +62,7 @@ namespace OctoDrive
             var egoPaint = new Color(0.40f, 0.41f, 0.43f); // selenite grey metallic
             egoCar = egoModel != null ? CarModel.FromModel(egoModel, egoModelScale, egoPaint, out egoBrakes)
                                       : Look.Car("Ego", egoPaint, false, out egoBrakes);
+            if (egoModel != null) { sim.egoHalfL = 2.47f; sim.egoHalfW = 0.95f; }
             egoCar.transform.SetParent(world.transform, false);
             foreach (var n in sim.traffic.npcs)
             {
@@ -118,10 +119,20 @@ namespace OctoDrive
             if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) target += 1f;   // the simulator turns left for positive steer
             if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) target -= 1f;
             steerInput = Mathf.MoveTowards(steerInput, target, (target == 0f ? 3f : 1.6f) * Time.deltaTime);
-            float accel = -0.4f; // rolling
-            if (Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)) accel = 4.5f;
-            if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.Space)) accel = -8f;
-            sim.manualCommand = new Command { steer = steerInput * 0.6f, accel = accel };
+            bool up = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W);
+            bool down = Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S);
+            bool brake = Input.GetKey(KeyCode.Space);
+            float v = sim.ego.v;
+            float accel = -0.4f * Mathf.Sign(v); // rolling
+            bool reverse = v < -0.05f;
+            if (up) accel = v < -0.1f ? 8f : 4.5f;                 // forward, or brake while backing up
+            else if (down)
+            {
+                if (v > 0.3f) accel = -8f;                         // brake
+                else { accel = -3f; reverse = true; }              // stopped: back up
+            }
+            if (brake) accel = v > 0.05f ? -9f : v < -0.05f ? 9f : 0f;
+            sim.manualCommand = new Command { steer = steerInput * 0.6f, accel = accel, reverse = reverse };
         }
 
         /// <summary>Runs the simulation for `seconds` without drawing; used by the editor capture tool.</summary>
@@ -131,24 +142,34 @@ namespace OctoDrive
             Sync(true);
         }
 
+        Vector3 egoPos; Quaternion egoRot = Quaternion.identity;
+        float[] npcPrev = new float[0];
+
         public void Sync(bool snapCamera, float dt = 0f)
         {
             var e = sim.ego;
-            egoCar.transform.SetPositionAndRotation(World.ToUnity(e.x, 0f, e.z), World.Yaw(e.heading));
+            // The simulation steps at 60 Hz; draw between its last two steps so motion is smooth at any frame rate.
+            float alpha = Application.isPlaying ? Mathf.Clamp01(accumulator / DT) : 1f;
+            float hx = Mathf.Lerp(sim.prevX, e.x, alpha), hz = Mathf.Lerp(sim.prevZ, e.z, alpha);
+            float hh = sim.prevHeading + Mathf.DeltaAngle(sim.prevHeading * Mathf.Rad2Deg, e.heading * Mathf.Rad2Deg) * Mathf.Deg2Rad * alpha;
+            egoPos = World.ToUnity(hx, 0f, hz); egoRot = World.Yaw(hh);
+            egoCar.transform.SetPositionAndRotation(egoPos, egoRot);
             var rig = egoCar.GetComponent<WheelRig>();
             if (rig != null) rig.Drive(e.v, e.steer, dt);
             SetBrakes(egoBrakes, e.accel < -0.4f || e.v < 0.3f);
             for (int n = 0; n < npcCars.Count; n++)
             {
                 var c = sim.traffic.npcs[n];
-                npcCars[n].transform.SetPositionAndRotation(World.ToUnity(c.x, 0f, c.z), World.Yaw(c.heading));
+                // Traffic is drawn a fraction of a step ahead along its heading, matching the car's smoothing.
+                float lead = Application.isPlaying ? (alpha - 1f) * c.v * DT : 0f;
+                npcCars[n].transform.SetPositionAndRotation(World.ToUnity(c.x + Mathf.Sin(c.heading) * lead, 0f, c.z + Mathf.Cos(c.heading) * lead), World.Yaw(c.heading));
                 SetBrakes(npcBrakes[n], c.braking);
             }
             city.UpdateSignals(sim.time);
             display.Sync(sim);
             weather.Apply(mood, sun);
             PlaceCamera(snapCamera, dt);
-            if (mainCamera != null) weather.Follow(mainCamera.transform.position, World.ToUnity(e.x, 0f, e.z), dt, snapCamera);
+            if (mainCamera != null) weather.Follow(mainCamera.transform.position, egoPos, dt, snapCamera);
         }
 
         static void SetBrakes(List<Renderer> lights, bool on)
@@ -166,9 +187,8 @@ namespace OctoDrive
         void PlaceCamera(bool snap, float dt)
         {
             if (mainCamera == null) return;
-            var e = sim.ego;
-            Vector3 car = World.ToUnity(e.x, 0f, e.z);
-            Quaternion yaw = World.Yaw(e.heading);
+            Vector3 car = egoPos;
+            Quaternion yaw = egoRot;
             Vector3 fwd = yaw * Vector3.forward;
             Vector3 pos, look;
             switch (cameraMode)
@@ -204,8 +224,14 @@ namespace OctoDrive
             var e = sim.ego;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 15 };
             style.normal.textColor = Color.white;
-            string who = sim.manual ? "YOU DRIVE: arrows / WASD, Space brakes, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
-            GUI.Label(new Rect(16, 12, 1100, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  C camera  N weather  R new start", style);
+            if (sim.time - sim.lastCrash < 2f)
+            {
+                var big = new GUIStyle(style) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                big.normal.textColor = new Color(1f, 0.25f, 0.2f);
+                GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 60), $"CRASH! You hit {sim.lastCrashWhat}", big);
+            }
+            string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
+            GUI.Label(new Rect(16, 12, 1100, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  C camera  N weather  R new start", style);
         }
     }
 }

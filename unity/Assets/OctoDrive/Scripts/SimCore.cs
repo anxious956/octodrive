@@ -28,6 +28,38 @@ namespace OctoDrive
 
         public static float RoadPos(int k) => k * PITCH;
 
+        /// <summary>Kerb-to-building margin: the pavement a car may drive onto before it hits a building lot.</summary>
+        public const float PAVEMENT = 3.2f;
+
+        /// <summary>True inside a city block's building lot (everything but its pavement).</summary>
+        public static bool Solid(float x, float z)
+        {
+            float half = BLOCK / 2 - PAVEMENT;
+            for (int i = 0; i < N_ROADS - 1; i++)
+            {
+                float cx = RoadPos(i) + HALF + BLOCK / 2;
+                if (Mathf.Abs(x - cx) >= half) continue;
+                for (int j = 0; j < N_ROADS - 1; j++)
+                    if (Mathf.Abs(z - (RoadPos(j) + HALF + BLOCK / 2)) < half) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Do two cars (centre, heading, half length, half width) overlap? Separating-axis test.</summary>
+        public static bool Overlap(float ax, float az, float ah, float al, float aw, float bx, float bz, float bh, float bl, float bw)
+        {
+            Vector2 d = new Vector2(bx - ax, bz - az);
+            Vector2 af = new Vector2(Mathf.Sin(ah), Mathf.Cos(ah)), ar = new Vector2(af.y, -af.x);
+            Vector2 bf = new Vector2(Mathf.Sin(bh), Mathf.Cos(bh)), br = new Vector2(bf.y, -bf.x);
+            foreach (var axis in new[] { af, ar, bf, br })
+            {
+                float ra = al * Mathf.Abs(Vector2.Dot(af, axis)) + aw * Mathf.Abs(Vector2.Dot(ar, axis));
+                float rb = bl * Mathf.Abs(Vector2.Dot(bf, axis)) + bw * Mathf.Abs(Vector2.Dot(br, axis));
+                if (Mathf.Abs(Vector2.Dot(d, axis)) > ra + rb) return false;
+            }
+            return true;
+        }
+
         /// <summary>Simulator (x, z) to a Unity position. Unity is left-handed, so x is mirrored.</summary>
         public static Vector3 ToUnity(float x, float y, float z) => new Vector3(-x, y, z);
 
@@ -118,7 +150,7 @@ namespace OctoDrive
             axis == Axis.NS ? Signals.State(road, cross, Axis.NS, t) : Signals.State(cross, road, Axis.EW, t);
     }
 
-    public struct Command { public float steer; public float accel; }
+    public struct Command { public float steer; public float accel; public bool reverse; }
 
     public static class Idm
     {
@@ -300,7 +332,11 @@ namespace OctoDrive
             float power = 5f * (1f - v / MAX_FORWARD);
             steer += Mathf.Clamp(Mathf.Clamp(cmd.steer, -maxSteer, maxSteer) - steer, -rate, rate);
             accel = Mathf.Clamp(cmd.accel, -9.5f, power);
-            v = Mathf.Max(0f, v + accel * dt);
+            // Reverse only when asked for (a person driving); otherwise braking stops at zero.
+            float nv = v + accel * dt;
+            if (cmd.reverse) v = Mathf.Max(-5f, nv);
+            else if (v < 0f) v = Mathf.Min(0f, nv);
+            else v = Mathf.Max(0f, nv);
             heading += v / WHEELBASE * Mathf.Tan(steer) * dt;
             x += Mathf.Sin(heading) * v * dt;
             z += Mathf.Cos(heading) * v * dt;
@@ -319,13 +355,21 @@ namespace OctoDrive
         public bool manual;
         public Command manualCommand;
         public int redRuns;
+        /// <summary>Crashes into buildings or other cars, and the sim time of the last one.</summary>
+        public int crashes;
+        public float lastCrash = -99f;
+        public string lastCrashWhat = "";
+        /// <summary>Half length and width of the car being driven (the detailed model is a little longer).</summary>
+        public float egoHalfL = World.CAR_HALF_L, egoHalfW = World.CAR_HALF_W;
+        /// <summary>The car's pose before the last step, for smooth drawing between steps.</summary>
+        public float prevX, prevZ, prevHeading;
         readonly Rng rnd;
         string lastRedKey = "";
 
         public Simulation(uint trafficSeed = 42, uint pilotSeed = 7)
         {
             // The web simulator starts here: right-hand lane of the third north-south road.
-            ego.Place(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);
+            PlaceEgo(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);
             traffic = new Traffic(new Rng(trafficSeed), 2, ego);
             rnd = new Rng(pilotSeed);
             route = new Route { axis = Axis.NS, road = 2, dir = 1, lane = 0 };
@@ -345,8 +389,10 @@ namespace OctoDrive
                 if (route.PastEnd(ego)) Respawn();
                 lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time);
             }
+            prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
             ego.Update(dt, lastCommand);
             traffic.Update(dt, time, ego);
+            Collide();
 
             var stop = route.NextStop(route.Along(ego.x, ego.z), -2f);
             if (stop.cross >= 0 && stop.dist < 0f && stop.dist > -2f && route.LightAt(stop.cross, time) == Light.Red)
@@ -354,6 +400,36 @@ namespace OctoDrive
                 string key = route.axis + ":" + route.road + ":" + stop.cross + ":" + route.dir;
                 if (key != lastRedKey) { redRuns++; lastRedKey = key; }
             }
+        }
+
+        void PlaceEgo(float x, float z, float h, float speed = 0f)
+        {
+            ego.Place(x, z, h, speed);
+            prevX = x; prevZ = z; prevHeading = h;
+        }
+
+        /// <summary>Stops the car where it was if it has run into a building lot or another car.</summary>
+        void Collide()
+        {
+            string what = null;
+            float f = egoHalfL * 0.95f, w = egoHalfW * 0.95f;
+            float sin = Mathf.Sin(ego.heading), cos = Mathf.Cos(ego.heading);
+            foreach (var (a, b) in new[] { (f, w), (f, -w), (-f, w), (-f, -w), (f, 0f), (-f, 0f), (0f, w), (0f, -w) })
+                if (World.Solid(ego.x + sin * a + cos * b, ego.z + cos * a - sin * b)) { what = "a building"; break; }
+            if (what == null)
+                foreach (var n in traffic.npcs)
+                    if (World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, World.CAR_HALF_L, World.CAR_HALF_W))
+                    {
+                        what = "a car";
+                        n.v = 0f;
+                        break;
+                    }
+            if (what == null) return;
+            // Back to the last free pose, stopped dead.
+            ego.x = prevX; ego.z = prevZ; ego.heading = prevHeading;
+            // Count real impacts, not every step spent pushing against a wall.
+            if (Mathf.Abs(ego.v) > 1.5f) { crashes++; lastCrash = time; lastCrashWhat = what; }
+            ego.v = 0f; ego.accel = 0f;
         }
 
         /// <summary>Moves the car to a random free spot on a random lane, as src/pilot.ts does.</summary>
@@ -380,7 +456,7 @@ namespace OctoDrive
                 float room = r.NextStop(s).dist - 4f;
                 if (room < 30f) continue;
                 float v = Mathf.Min(rnd.Next() * Autopilot.CRUISE_SPEED, Mathf.Sqrt(2f * 1.5f * room));
-                ego.Place(at.x, at.y, r.Heading(), v);
+                PlaceEgo(at.x, at.y, r.Heading(), v);
                 route = r;
                 return;
             }

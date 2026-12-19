@@ -38,9 +38,10 @@ namespace OctoDrive
                 };
                 case Mood.Night: return new Preset
                 {
-                    sunAngles = new Vector3(40f, -38f, 0f), sun = new Color(0.55f, 0.65f, 1f), sunPower = 0.06f,
-                    skyTint = new Color(0.30f, 0.34f, 0.45f), skyExposure = 0.04f, atmosphere = 1f,
-                    fog = new Color(0.03f, 0.04f, 0.07f), fogDensity = 0.004f, ambient = 0.3f,
+                    // Moonlit: a soft blue key light and enough sky light to read the street.
+                    sunAngles = new Vector3(40f, -38f, 0f), sun = new Color(0.55f, 0.66f, 1f), sunPower = 0.38f,
+                    skyTint = new Color(0.30f, 0.36f, 0.52f), skyExposure = 0.22f, atmosphere = 1f,
+                    fog = new Color(0.07f, 0.09f, 0.15f), fogDensity = 0.0032f, ambient = 1.0f,
                     windows = 0.9f, lamps = 8f, wet = 0.35f, lights = true,
                 };
                 default: return new Preset
@@ -64,6 +65,7 @@ namespace OctoDrive
         ReflectionProbe probe;
         RenderTexture cube;
         float probeAge = 99f;
+        int probeFace;
         readonly Material photoSky, proceduralSky;
         readonly Dictionary<Material, Color> modelGlow = new Dictionary<Material, Color>();
 
@@ -213,7 +215,7 @@ namespace OctoDrive
             pavement.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.62f, 0.62f, 0.64f), p.wet));
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
-            foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : 110f; }
+            foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
             foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 320f; }
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             probeAge = 99f;
@@ -229,14 +231,12 @@ namespace OctoDrive
             }
             rain.transform.position = camera + Vector3.up * 18f;
 
-            probeAge += dt;
-            if (now || probeAge > 0.5f)
-            {
-                probeAge = 0f;
-                probe.transform.position = car;
-                probeCamera.transform.position = car + Vector3.up * 2.2f;
-                probeCamera.RenderToCubemap(cube);
-            }
+            // Reflections: all six faces at once only when asked; otherwise one face a frame, so there is
+            // never one heavy frame (that caused a stutter twice a second).
+            probe.transform.position = car;
+            probeCamera.transform.position = car + Vector3.up * 2.2f;
+            if (now) probeCamera.RenderToCubemap(cube);
+            else { probeCamera.RenderToCubemap(cube, 1 << probeFace); probeFace = (probeFace + 1) % 6; }
         }
     }
 }

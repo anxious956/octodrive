@@ -402,7 +402,7 @@ namespace OctoDrive
 
         // ------------------------------------------------------------ meshes
 
-        static Mesh cube, cylinder, sphere, trunk;
+        static Mesh cube, cylinder, sphere, trunk, quad;
         static readonly Mesh[] canopies = new Mesh[3];
 
         /// <summary>A trunk 1 m tall standing on its base, thinner at the top.</summary>
@@ -448,6 +448,7 @@ namespace OctoDrive
         
         public static Mesh Cube => cube != null ? cube : cube = Primitive(PrimitiveType.Cube);
         public static Mesh Cylinder => cylinder != null ? cylinder : cylinder = Primitive(PrimitiveType.Cylinder);
+        public static Mesh Quad => quad != null ? quad : quad = Primitive(PrimitiveType.Quad);
         public static Mesh Sphere => sphere != null ? sphere : sphere = Primitive(PrimitiveType.Sphere);
 
         static Mesh Primitive(PrimitiveType type)

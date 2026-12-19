@@ -481,13 +481,112 @@ namespace OctoDrive
                 if (lamp) brakeLights.Add(r);
                 // A few thin parts are single surfaces seen from both sides.
                 foreach (var mm in mats) mm.SetFloat("_Cull", 0f);
-                // Small parts need no shadows of their own; this keeps a very detailed model affordable.
-                if (r.bounds.size.magnitude < 0.25f) r.shadowCastingMode = ShadowCastingMode.Off;
+                // The detailed parts cast no shadows: a light stand-in body does that (below), which
+                // keeps the shadow pass from drawing millions of triangles again.
+                r.shadowCastingMode = ShadowCastingMode.Off;
             }
             Look.Get("BrakeOn").SetFloat("_Cull", 0f); // swapped in for the tail lights when braking
             RigWheels(root, keys);
+            if (bodyMesh == null) { bodyMesh = BuildBody(); glassMesh = BuildGlass(); BuildStrips(); BuildWheels(); }
+            foreach (var m in new[] { bodyMesh, glassMesh })
+            {
+                var shade = Look.Part(root, m, body, Vector3.zero, new Vector3(0.98f, 0.98f, 1f));
+                shade.name = "Shadow caster";
+                shade.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                shade.GetComponent<Renderer>().sharedMaterials = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Repeat(body, m.subMeshCount));
+            }
+            AddPlates(root, inst, "EsmerSugar");
             foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = LAYER;
             return root;
+        }
+
+        /// <summary>Puts a number plate over each plate-sized blank on the model (EU size, 52 x 11 cm),
+        /// white with a blue "TR" band and black lettering.</summary>
+        static void AddPlates(GameObject root, GameObject car, string text)
+        {
+            Renderer front = null, back = null;
+            foreach (var r in car.GetComponentsInChildren<Renderer>())
+            {
+                var sz = r.bounds.size; var c = r.bounds.center;
+                bool plate = sz.x > 0.42f && sz.x < 0.62f && sz.y > 0.08f && sz.y < 0.16f && sz.z < 0.12f && Mathf.Abs(c.x) < 0.05f;
+                if (!plate) continue;
+                if (c.z < 0f && (back == null || c.z < back.bounds.center.z)) back = r;
+                if (c.z > 0f && (front == null || c.z > front.bounds.center.z)) front = r;
+            }
+            if (back != null) Plate(root, text, new Vector3(0f, back.bounds.center.y, back.bounds.min.z - 0.006f), 180f);
+            if (front != null) Plate(root, text, new Vector3(0f, front.bounds.center.y, front.bounds.max.z + 0.006f), 0f);
+            if (back == null) Debug.LogWarning("OctoDrive: no plate blank found on the car model");
+        }
+
+        static Font plateFont;
+
+        static void Plate(GameObject root, string text, Vector3 at, float yaw)
+        {
+            var plate = new GameObject("Plate");
+            plate.transform.SetParent(root.transform, false);
+            plate.transform.localPosition = at;
+            plate.transform.localRotation = Quaternion.Euler(0f, yaw, 0f); // +Z of the plate points out of the car
+            // Quads face -Z, so turn them round to face out. Seen from outside, local +X is the left.
+            var face = Quaternion.Euler(0f, 180f, 0f);
+            var board = Look.Part(plate, Look.Quad, Look.Solid("Plate white", new Color(0.92f, 0.92f, 0.9f), 0.45f), Vector3.zero, new Vector3(0.52f, 0.11f, 1f));
+            board.transform.localRotation = face;
+            // Azerbaijan style: the flag with "AZ" under it at the left.
+            var flagMat = Look.Solid("Azerbaijan flag", Color.white, 0.4f);
+            flagMat.SetTexture("_BaseMap", AzerbaijanFlag());
+            var flag = Look.Part(plate, Look.Quad, flagMat, new Vector3(0.232f, 0.022f, 0.001f), new Vector3(0.044f, 0.022f, 1f));
+            flag.transform.localRotation = face;
+            if (plateFont == null) plateFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Label(plate, "AZ", new Vector3(0.232f, -0.022f, 0.002f), 0.0024f, new Color(0.03f, 0.03f, 0.03f));
+            // A thin black border, as on a real plate.
+            foreach (var (x, y, w, h) in new[] { (0f, 0.052f, 0.52f, 0.005f), (0f, -0.052f, 0.52f, 0.005f), (0.257f, 0f, 0.005f, 0.11f), (-0.257f, 0f, 0.005f, 0.11f) })
+                Look.Part(plate, Look.Quad, Look.Get("Gloss black"), new Vector3(x, y, 0.001f), new Vector3(w, h, 1f)).transform.localRotation = face;
+            Label(plate, text, new Vector3(-0.015f, 0f, 0.002f), 0.0068f, new Color(0.03f, 0.03f, 0.03f));
+            foreach (var r in plate.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        static Texture2D azFlag;
+
+        /// <summary>The flag of Azerbaijan: blue, red and green bands, a white crescent and eight-pointed star.</summary>
+        static Texture2D AzerbaijanFlag()
+        {
+            if (azFlag != null) return azFlag;
+            const int W2 = 256, H2 = 128;
+            var tex = new Texture2D(W2, H2, TextureFormat.RGBA32, true) { name = "Azerbaijan flag", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
+            Color blue = new Color(0f, 0.71f, 0.89f), red = new Color(0.94f, 0.20f, 0.25f), green = new Color(0.31f, 0.62f, 0.18f);
+            var px = new Color[W2 * H2];
+            for (int y = 0; y < H2; y++)
+                for (int x = 0; x < W2; x++)
+                {
+                    // u across 0..2, v up 0..1 (flag is 1:2); four samples a pixel for smooth edges.
+                    Color sum = Color.clear;
+                    for (int s = 0; s < 4; s++)
+                    {
+                        float u = (x + 0.25f + 0.5f * (s & 1)) / H2, v = (y + 0.25f + 0.5f * (s >> 1)) / H2;
+                        Color c = v > 2f / 3f ? blue : v > 1f / 3f ? red : green;
+                        float dx = u - 0.95f, dy = v - 0.5f;
+                        bool crescent = dx * dx + dy * dy < 0.15f * 0.15f && (u - 0.985f) * (u - 0.985f) + dy * dy > 0.125f * 0.125f;
+                        float sx = u - 1.13f, r = Mathf.Sqrt(sx * sx + dy * dy);
+                        float a = Mathf.Repeat(Mathf.Atan2(dy, sx) + Mathf.PI / 2, Mathf.PI / 4) / (Mathf.PI / 4); // 0..1 across one point
+                        float edge = Mathf.Lerp(0.072f, 0.034f, Mathf.Abs(a - 0.5f) * 2f);
+                        if (crescent || r < edge) c = Color.white;
+                        sum += c;
+                    }
+                    px[y * W2 + x] = sum / 4f;
+                }
+            tex.SetPixels(px); tex.Apply(true);
+            return azFlag = tex;
+        }
+
+        static void Label(GameObject plate, string text, Vector3 at, float size, Color colour)
+        {
+            var go = new GameObject("Plate text");
+            go.transform.SetParent(plate.transform, false);
+            go.transform.localPosition = at;
+            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // text reads from outside the car
+            var tm = go.AddComponent<TextMesh>();
+            tm.font = plateFont; tm.text = text; tm.fontSize = 100; tm.characterSize = size;
+            tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.color = colour;
+            go.GetComponent<MeshRenderer>().sharedMaterial = plateFont.material;
         }
 
         /// <summary>Gathers each wheel's tyre, rim, disc and nuts under pivots, so they can turn and steer.</summary>

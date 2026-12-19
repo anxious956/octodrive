@@ -1,4 +1,4 @@
-// Renders still pictures of the scene without opening the editor window:
+﻿// Renders still pictures of the scene without opening the editor window:
 // Unity.exe -batchmode -projectPath ... -executeMethod OctoDrive.EditorTools.Capture.Run -quit
 // Pictures go to the project's Captures folder.
 using System.IO;
@@ -70,6 +70,27 @@ namespace OctoDrive.EditorTools
             main.Release();
             Object.DestroyImmediate(main);
             Debug.Log($"OctoDrive capture: {name} ({sim.display.Status})");
+        }
+
+        /// <summary>Drives the car by hand in a tight circle for a while, then straight on: it must stop at
+        /// buildings and count crashes, never end up inside a building lot.</summary>
+        public static void CrashTest()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init();
+            var s = sim.sim;
+            s.manual = true;
+            int inside = 0;
+            for (int k = 0; k < 60 * 40; k++)
+            {
+                // Drive into whatever is ahead for 30 s, then back up for 10 s.
+                bool back = k >= 60 * 30;
+                s.manualCommand = back ? new Command { steer = 0f, accel = -3f, reverse = true } : new Command { steer = k < 60 * 6 ? 0.25f : 0f, accel = 4.5f };
+                s.Step(1f / 60f);
+                if (World.Solid(s.ego.x, s.ego.z)) inside++;
+            }
+            Debug.Log($"OctoDrive crash test: crashes {s.crashes} (last: {s.lastCrashWhat}), frames inside a lot {inside}, car at ({s.ego.x:0.0}, {s.ego.z:0.0}) speed {s.ego.v:0.0}");
         }
     }
 }
