@@ -237,6 +237,20 @@ namespace OctoDrive.EditorTools
             PersonTest(sim);
         }
 
+        /// <summary>Is the straight line from the eye to a point clear of the solid things near the ground
+        /// (trunks, posts, walls)? Checked in simulator space, with half a metre to spare.</summary>
+        static bool InView(Simulation s, Vector3 eye, Vector3 at)
+        {
+            for (int k = 1; k < 20; k++)
+            {
+                var p = Vector3.Lerp(eye, at, k / 20f);
+                float x = -p.x, z = p.z;
+                foreach (var r in s.obstacles)
+                    if (x > r.xMin - 0.5f && x < r.xMax + 0.5f && z > r.yMin - 0.5f && z < r.yMax + 0.5f) return false;
+            }
+            return true;
+        }
+
         /// <summary>Drives off the road, across the pavement, at someone walking there. The car must stop
         /// against them (a crash with "a person"), never overlap them, and they must stand still after.</summary>
         static void PersonTest(OctoDriveSim sim)
@@ -286,30 +300,51 @@ namespace OctoDrive.EditorTools
             who.phase = Mathf.Repeat(along - arrive * who.speed - s.people.shift * 2f * who.len, 2f * who.len);
             s.ego.Place(start.x, start.y, heading0, V);
             s.prevX = start.x; s.prevZ = start.y; s.prevHeading = heading0;
-            int crashesBefore = s.crashes, overlap = 0, frame = 0;
+            int crashesBefore = s.crashes, overlap = 0, frame = 0, personHits = 0;
+            var others = new List<string>();
             float gap = -1f; bool shot = false;
             sim.cameraMode = OctoDriveSim.CameraMode.Chase;
             sim.Sync(true);
             for (int k = 0; k < 60 * 3; k++)
             {
                 s.manualCommand = new Command { steer = 0f, accel = s.crashes > crashesBefore ? -0.4f : 0.5f };
+                int c0 = s.crashes;
                 s.Step(1f / 60f);
+                if (s.crashes > c0) { if (s.lastCrashWhat == "a person") personHits++; else others.Add(s.lastCrashWhat); }
                 if (World.Overlap(s.ego.x, s.ego.z, s.ego.heading, s.egoHalfL, s.egoHalfW, who.x, who.z, 0f, Walkers.RADIUS, Walkers.RADIUS)) overlap++;
                 if (s.crashes > crashesBefore && !shot)
                 {
                     // At the moment of contact: how far the person's centre is from the front of the car, measured
                     // along the car (they touch at no more than the person's radius), then a side and a top view.
-                    float fx = Mathf.Sin(s.ego.heading), fz = Mathf.Cos(s.ego.heading);
-                    float ahead = (who.x - s.ego.x) * fx + (who.z - s.ego.z) * fz, side = (who.x - s.ego.x) * fz - (who.z - s.ego.z) * fx;
+                    // Where the car stopped against them (before the small rebound that follows a crash).
+                    float fx = Mathf.Sin(s.lastCrashHeading), fz = Mathf.Cos(s.lastCrashHeading);
+                    float ahead = (who.x - s.lastCrashX) * fx + (who.z - s.lastCrashZ) * fz, side = (who.x - s.lastCrashX) * fz - (who.z - s.lastCrashZ) * fx;
                     gap = ahead - s.egoHalfL;
-                    Debug.Log($"OctoDrive person test: contact, person centre {gap:0.00} m ahead of the bumper, {side:0.00} m off the car's centre line (car half width {s.egoHalfW:0.00}, person radius {Walkers.RADIUS:0.00})");
+                    float rebound = Vector2.Distance(new Vector2(s.ego.x, s.ego.z), new Vector2(s.lastCrashX, s.lastCrashZ));
+                    Debug.Log($"OctoDrive person test: contact, person centre {gap:0.00} m ahead of the bumper (person radius {Walkers.RADIUS:0.00}), {side:0.00} m off the centre line; then rebound {rebound:0.00} m");
+                    // From the side, turning round the car until the view of both is clear of trunks and posts.
                     sim.cameraMode = OctoDriveSim.CameraMode.Orbit;
-                    sim.orbit = World.Yaw(s.ego.heading).eulerAngles.y - 90f;
-                    sim.Sync(true);
+                    float baseYaw = World.Yaw(s.ego.heading).eulerAngles.y;
+                    var person = World.ToUnity(who.x, 1f, who.z);
+                    foreach (float turn in new[] { -90f, -60f, -120f, -45f, -135f, 90f, 60f, 120f, 45f, 135f })
+                    {
+                        sim.orbit = baseYaw + turn;
+                        sim.Sync(true);
+                        var eye = sim.mainCamera.transform.position;
+                        // Both, and the frame either side of them: a trunk at the edge of the picture spoils it too.
+                        var carAt = sim.egoCar.transform.position + Vector3.up;
+                        var fwd = sim.egoCar.transform.forward;
+                        if (InView(s, eye, person) && InView(s, eye, carAt) && InView(s, eye, person + fwd * 4f) && InView(s, eye, carAt - fwd * 5f)) break;
+                    }
                     Frame(sim, "drive/person-side.jpg", 0f);
+                    // From above, low enough to make out the person: 14 m over the middle of the two.
                     sim.cameraMode = OctoDriveSim.CameraMode.Top;
                     sim.Sync(true);
-                    Frame(sim, "drive/person-top.jpg", 0f);
+                    var mid = (person + sim.egoCar.transform.position) / 2f;
+                    var cam = sim.mainCamera.transform;
+                    cam.position = mid + Vector3.up * 14f - sim.egoCar.transform.forward * 4f;
+                    cam.rotation = Quaternion.LookRotation(mid - cam.position, sim.egoCar.transform.forward);
+                    Frame(sim, "drive/person-top.jpg", 0f, false);
                     sim.cameraMode = OctoDriveSim.CameraMode.Chase;
                     sim.Sync(true);
                     shot = true;
@@ -317,19 +352,25 @@ namespace OctoDrive.EditorTools
                 if (k % 6 == 0) Frame(sim, $"drive/person_{frame++:00}.jpg", 1f / 10f);
             }
             float wx = who.x, wz = who.z;
-            for (int k = 0; k < 60; k++) { s.manualCommand = new Command { steer = 0f, accel = -0.4f }; s.Step(1f / 60f); }
+            for (int k = 0; k < 60; k++)
+            {
+                s.manualCommand = new Command { steer = 0f, accel = -0.4f };
+                int c0 = s.crashes;
+                s.Step(1f / 60f);
+                if (s.crashes > c0) { if (s.lastCrashWhat == "a person") personHits++; else others.Add(s.lastCrashWhat); }
+            }
             bool still = Mathf.Abs(who.x - wx) < 0.01f && Mathf.Abs(who.z - wz) < 0.01f;
-            Debug.Log($"OctoDrive person test: crashes {s.crashes - crashesBefore} (last: {s.lastCrashWhat}), frames overlapping the person {overlap}, person stopped {who.stopped} and still {still}");
+            Debug.Log($"OctoDrive person test: crashes with the person {personHits}, other crashes {others.Count} ({string.Join(", ", others)}), frames overlapping the person {overlap}, person stopped {who.stopped} and still {still}");
         }
 
 
         static Texture2D crashLabel;
 
         /// <summary>One small chase-camera frame of a drive, for judging motion and crashes.</summary>
-        static void Frame(OctoDriveSim sim, string name, float dt)
+        static void Frame(OctoDriveSim sim, string name, float dt, bool place = true)
         {
             const int W = 960, H = 540;
-            sim.Sync(false, dt);
+            if (place) sim.Sync(false, dt);
             var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             sim.mainCamera.targetTexture = rt;
             sim.mainCamera.Render();

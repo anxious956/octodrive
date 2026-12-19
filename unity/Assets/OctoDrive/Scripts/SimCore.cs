@@ -568,6 +568,21 @@ namespace OctoDrive
         }
 
         /// <summary>Stops the car where it was if it has run into a building lot or another car.</summary>
+        /// <summary>Would the car at this pose touch anything solid: a wall, a trunk, a car or a person?</summary>
+        bool Touches(float x, float z, float heading)
+        {
+            var keep = lastBlocked;
+            bool hit = Blocked(x, z, heading) != null;
+            lastBlocked = keep;
+            if (!hit)
+                foreach (var n in traffic.npcs)
+                    if (World.Overlap(x, z, heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, World.CAR_HALF_L, World.CAR_HALF_W)) { hit = true; break; }
+            if (!hit && people != null)
+                foreach (var w in people.all)
+                    if (w.active && World.Overlap(x, z, heading, egoHalfL, egoHalfW, w.x, w.z, 0f, Walkers.RADIUS, Walkers.RADIUS)) { hit = true; break; }
+            return hit;
+        }
+
         void Collide()
         {
             string what = Blocked(ego.x, ego.z, ego.heading);
@@ -589,8 +604,17 @@ namespace OctoDrive
                         break;
                     }
             if (what == null) return;
-            // Back to the last free pose, then a small rebound away from what was hit.
-            ego.x = prevX; ego.z = prevZ; ego.heading = prevHeading;
+            // Back to the last free pose, then forward again as far as is still free (a few halvings of the
+            // step), so the car stops against what it hit rather than up to a step short of it; then a small
+            // rebound away from it.
+            float nx = ego.x, nz = ego.z, nh = ego.heading, turn = Mathf.DeltaAngle(prevHeading * Mathf.Rad2Deg, nh * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+            float lo = 0f, hi = 1f;
+            for (int it = 0; it < 5; it++)
+            {
+                float m = (lo + hi) / 2f;
+                if (Touches(Mathf.Lerp(prevX, nx, m), Mathf.Lerp(prevZ, nz, m), prevHeading + turn * m)) hi = m; else lo = m;
+            }
+            ego.x = Mathf.Lerp(prevX, nx, lo); ego.z = Mathf.Lerp(prevZ, nz, lo); ego.heading = prevHeading + turn * lo;
             float hit = ego.v;
             // Count real impacts, not every step spent pushing against a wall.
             if (Mathf.Abs(hit) > 1.5f)
