@@ -89,6 +89,13 @@ namespace OctoDrive
             applied = (Mood)(-1);
         }
 
+        /// <summary>For tests: switch the ego's headlights and the traffic's headlight spots on or off.</summary>
+        public void LightsForTest(bool ego, bool traffic)
+        {
+            foreach (var l in headlights) l.enabled = ego;
+            foreach (var l in carLights) l.enabled = traffic;
+        }
+
         /// <summary>Moves the rain on by dt; play mode does this by itself, the video recorder calls it.</summary>
         public void StepEffects(float dt)
         {
@@ -126,10 +133,10 @@ namespace OctoDrive
                 // Set a little behind the lamp, so the beam starts narrow and the ground right beside the
                 // bumper stays dark (that pool looked like a halo round the car from behind).
                 go.transform.localPosition = new Vector3(sx * 0.7f, 0.66f, 1.2f);
-                go.transform.localRotation = Quaternion.Euler(4f, sx * 3f, 0f);
+                go.transform.localRotation = Quaternion.Euler(7f, sx * 3f, 0f); // dipped: the beam meets the road ~5 m out, below a car ahead's boot
                 var light = go.AddComponent<UnityEngine.Light>();
                 light.type = LightType.Spot;
-                light.spotAngle = 38f; light.innerSpotAngle = 14f;
+                light.spotAngle = 44f; light.innerSpotAngle = 10f;
                 light.range = 60f; light.color = new Color(1f, 0.97f, 0.92f);
                 light.shadows = LightShadows.None;
                 headlights.Add(light);
@@ -375,7 +382,7 @@ namespace OctoDrive
                 // Strongest by day, where the photo's hills show; the procedural skies have no ground to hide.
                 float strength = mood == Mood.Day ? 0.92f : mood == Mood.Rain ? 0.9f : 0.5f;
                 // By day a soft grey-blue, as air makes far hills paler and greyer; the fog colour was too blue.
-                var hc = mood == Mood.Day ? new Color(0.70f, 0.75f, 0.80f) : p.fog; hc.a = strength;
+                var hc = mood == Mood.Day ? new Color(0.66f, 0.73f, 0.83f) : p.fog; hc.a = strength;
                 // A city's night horizon glows orange-grey with its own light, fading up into the dark blue.
                 if (mood == Mood.Night) { hc = new Color(0.62f, 0.44f, 0.32f); hc.a = 1f; }
                 haze.SetColor("_BaseColor", hc);
@@ -434,7 +441,7 @@ namespace OctoDrive
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
-            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 110f; } // at 420 (and 200) the back of a car 8 m ahead burned white-blue
+            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 22f; } // test frames with each light off showed it: at 60-420 the back of a car 6-8 m ahead burned cyan-white
             tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, p.lights && p.wet > 0.5f ? 0.38f : 0f));
             foreach (var st in streaks) st.t.gameObject.SetActive(p.lights && p.wet > 0.5f);
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);

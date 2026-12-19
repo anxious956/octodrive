@@ -403,8 +403,11 @@ namespace OctoDrive
                         // a cool white, read as glowing white plates.
                         bool lit = Hash(panel, floor, 5) > 0.75f;
                         float up = (fy - 22f) / (FLOOR - 22f);
-                        var lamp = Hash(panel, floor, 7) > 0.8f ? new Color(0.80f, 0.92f, 1f) * 0.8f
-                                 : Color.Lerp(new Color(1f, 0.72f, 0.42f), new Color(1f, 0.84f, 0.62f), Hash(panel, floor, 12));
+                        // 2700-4000 K bulbs, some cold fluorescent offices, and one in ten lit by a TV or monitors.
+                        float kindL = Hash(panel, floor, 7);
+                        var lamp = kindL > 0.9f ? new Color(0.42f, 0.58f, 1f) * 0.65f
+                                 : kindL > 0.78f ? new Color(0.80f, 0.92f, 1f) * 0.8f
+                                 : Color.Lerp(new Color(1f, 0.66f, 0.36f), new Color(1f, 0.90f, 0.76f), Hash(panel, floor, 12));
                         // A lit pane is a room, not a plate: a transom a third of the way up, a dimmer band of desks
                         // and screens low down, the ceiling lights brightest, and in three of ten a blind half down.
                         float bright = 0.5f + Hash(panel, floor, 6) * 0.7f * Mathf.Lerp(0.5f, 1f, up * up);

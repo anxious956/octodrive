@@ -605,6 +605,7 @@ namespace OctoDrive.EditorTools
             float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
             s.time = half + 2f * half * 20f;
             s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 0 };
+            s.egoTurns = false;
             var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 0, s = J - 52f };
             lane.Place();
             s.ego.Place(lane.x, lane.z, lane.heading, 8f);
@@ -632,11 +633,68 @@ namespace OctoDrive.EditorTools
                 if (a.turn < 0 && !a.turning) tailGap = Mathf.Min(tailGap, Vector2.Distance(new Vector2(a.x, a.z), new Vector2(s.ego.x, s.ego.z)));
                 if (a.axis == Axis.EW) turned = true; // this car, not any other in the city
                 if (k % 50 == 0 && frame < 12) Frame(sim, $"drive/left_{frame++:00}.jpg", 0f, false);
+                if (k == 400)
+                {
+                    // Which light makes the glow on the back of the car ahead? The same frame without each.
+                    sim.weather.LightsForTest(false, true); Frame(sim, "drive/left_no_ego_lights.jpg", 0f, false);
+                    sim.weather.LightsForTest(true, false); Frame(sim, "drive/left_no_traffic_lights.jpg", 0f, false);
+                    sim.weather.LightsForTest(true, true); Frame(sim, "drive/left_all_lights.jpg", 0f, false);
+                }
                 if (turned && frame >= 12) break;
             }
             Debug.Log($"OctoDrive turn test: the left-turner reached the junction at {arrived:0.0} s with the oncoming car {ttcThen:0.0} s off, began turning at {began:0.0} s");
             Debug.Log($"OctoDrive turn test: the left-turner waited {waited:0.0} s (under 1 m/s) for the oncoming car, turned in {took:0.0} s, closest to the oncoming car {closest:0.0} m, ego {tailGap:0.0} m behind it at most, turned {turned}, ego crashes {s.crashes - crashes}, left waits in all {s.traffic.leftWaits}");
             sim.mood = Mood.Day;
+            s.manual = true;
+            EgoTurnTest(sim);
+        }
+
+        /// <summary>By day: the ego car on autopilot turns left at a junction while a car comes the other way;
+        /// it should wait for the gap, turn onto the cross road's inner lane and drive on. Frames drive/eturn_XX.</summary>
+        static void EgoTurnTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            const int ROAD = 2, K = 3;
+            float J = World.RoadPos(K);
+            var npcs = s.traffic.npcs;
+            foreach (var o in npcs)
+            {
+                o.turning = false; o.turn = 0; o.plannedFor = -1;
+                if (Vector2.Distance(new Vector2(o.x, o.z), new Vector2(World.RoadPos(ROAD), J)) < 120f) { o.s += 400f * o.dir; o.Place(); }
+            }
+            var b = npcs[1];
+            b.axis = Axis.NS; b.road = ROAD; b.dir = -1; b.lane = 0; b.laneT = 1f; b.laneFrom = -1; b.s = J + 62f; b.v = 10f; b.vmax = 11f;
+            b.plannedFor = K; b.turn = 0; b.Place();
+            float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
+            s.time = half + 2f * half * 30f;
+            s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 0 };
+            var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 0, s = J - 40f };
+            lane.Place();
+            s.ego.Place(lane.x, lane.z, lane.heading, 8f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            s.manual = false; s.egoTurns = true;
+            Autopilot.PlanTurn(s.plan, s.route, K, -1);
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.mood = Mood.Day;
+            sim.Sync(true);
+            int crashes = s.crashes, turns = s.turnsTaken, frame = 0;
+            float arrived = float.NaN, ttcThen = float.NaN, began = float.NaN, done = float.NaN, worst = 0f, kerb = 0f;
+            for (int k = 0; k < 60 * 25; k++)
+            {
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                float tt = k / 60f;
+                float entryLeft = J - World.HALF - (s.ego.z + s.egoHalfL);
+                float ttcB = (b.s - J) < -World.HALF ? float.PositiveInfinity : ((b.s - J) + World.HALF) / Mathf.Max(0.1f, b.v);
+                if (float.IsNaN(arrived) && entryLeft < 3f) { arrived = tt; ttcThen = ttcB; }
+                if (float.IsNaN(began) && s.plan.active) began = tt;
+                if (float.IsNaN(done) && s.turnsTaken > turns) done = tt;
+                if (!float.IsNaN(done)) worst = Mathf.Max(worst, Mathf.Abs(s.route.LateralError(s.ego)));
+                if (World.Ground(s.ego.x, s.ego.z) > 0f) kerb += 1f / 60f;
+                if (k % 80 == 0 && frame < 12) Frame(sim, $"drive/eturn_{frame++:00}.jpg", 0f, false);
+                if (!float.IsNaN(done) && tt > done + 3f && frame >= 12) break;
+            }
+            Debug.Log($"OctoDrive ego turn test: reached the junction at {arrived:0.0} s with the oncoming car {ttcThen:0.0} s off, began turning at {began:0.0} s, finished at {done:0.0} s, now on {s.route.axis} road {s.route.road} dir {s.route.dir}, worst lane error after it {worst:0.00} m, {kerb:0.0} s with a wheel centre on the pavement, crashes {s.crashes - crashes}");
             s.manual = true;
         }
 
@@ -651,6 +709,7 @@ namespace OctoDrive.EditorTools
             who.active = true; who.stopped = false; who.state = 0; who.timer = 0f; who.wait = 0.5f;
             foreach (var w in s.people.crossers) if (w != who && w.axis == Axis.NS && w.road == ROAD) w.active = false;
             s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 0 };
+            s.egoTurns = false;
             var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 0, s = zp - 45f };
             lane.Place();
             s.ego.Place(lane.x, lane.z, lane.heading, 10f);

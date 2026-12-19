@@ -1,4 +1,4 @@
-// The OctoDrive car: an original procedural executive sedan (long bonnet, separate boot, big
+﻿// The OctoDrive car: an original procedural executive sedan (long bonnet, separate boot, big
 // grille, chrome details), 4.95 m long and 1.88 m wide,
 // facing +Z with its wheels on y = 0. The body is a deformed superellipsoid: rounded-rectangle
 // sections whose height and width follow smooth side and plan profiles, closed at both ends.
@@ -480,7 +480,9 @@ namespace OctoDrive
             // Dark paint showed one flat grey in shade: glossier and less metallic, so the clear coat mirrors
             // the sky and the walls instead of darkening with the base colour.
             bool dark = top < 0.3f;
-            float smooth = dark ? 0.88f : 0.78f, metal = dark ? 0.2f : 0.45f;
+            // The base layer rougher (the clear coat still gives the sharp reflections): at 0.78-0.88 a car's back
+            // facing our headlights turned into one burnt-out slab of its own colour at night.
+            float smooth = dark ? 0.6f : 0.52f, metal = dark ? 0.2f : 0.45f;
             var body = Look.Solid("Paint", paint, smooth, metal);
             var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
             if (complex != null)
@@ -538,12 +540,13 @@ namespace OctoDrive
             TurnPanelsOut(inst, root.transform.position + Vector3.up * (b.size.y * 0.45f));
 
             // Metallic base under a clear coat, as on a real car: the coat gives the sharp reflections.
-            var body = Look.Solid("Paint", paint, 0.72f, 0.55f);
+            float baseSmooth = name == "Ego" ? 0.72f : 0.52f; // traffic: see ClearCoat
+            var body = Look.Solid("Paint", paint, baseSmooth, 0.55f);
             var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
             if (complex != null)
             {
                 body.shader = complex;
-                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", 0.72f); body.SetFloat("_Metallic", 0.55f);
+                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", baseSmooth); body.SetFloat("_Metallic", 0.55f);
                 body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
                 body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", 0.96f);
             }

@@ -446,15 +446,15 @@ namespace OctoDrive
                     for (int i = 0; i < 24; i++)
                     {
                         float y = -0.18f + i * 0.0175f, w = 0.46f * (1f - i / 24f);
-                        st.Rect(0f, y, w, 0.019f, Color.white);
+                        st.Rect(0f, -y, w, 0.019f, Color.white); // drawn upside down: the cube face shows the texture flipped
                     }
                     var ink = new Color(0.05f, 0.05f, 0.06f);
-                    for (int i = 0; i < 4; i++) st.Rect(-0.12f + i * 0.08f, -0.165f, 0.045f, 0.02f, ink); // the zebra
-                    st.Rect(0.01f, 0.115f, 0.035f, 0.035f, ink);           // head
-                    st.Rect(0.0f, 0.045f, 0.03f, 0.09f, ink);              // body
-                    st.Rect(-0.03f, -0.035f, 0.022f, 0.08f, ink);          // back leg
-                    st.Rect(0.035f, -0.035f, 0.022f, 0.08f, ink);          // front leg
-                    st.Rect(0.035f, 0.06f, 0.06f, 0.018f, ink);            // arm
+                    for (int i = 0; i < 4; i++) st.Rect(-0.12f + i * 0.08f, 0.165f, 0.045f, 0.02f, ink); // the zebra
+                    st.Rect(0.01f, -0.115f, 0.035f, 0.035f, ink);           // head
+                    st.Rect(0.0f, -0.045f, 0.03f, 0.09f, ink);              // body
+                    st.Rect(-0.03f, 0.035f, 0.022f, 0.08f, ink);          // back leg
+                    st.Rect(0.035f, 0.035f, 0.022f, 0.08f, ink);          // front leg
+                    st.Rect(0.035f, -0.06f, 0.06f, 0.018f, ink);            // arm
                 });
                 zebraSign = Look.Solid("Zebra sign", Color.white, 0.4f);
                 zebraSign.SetTexture("_BaseMap", tex);
