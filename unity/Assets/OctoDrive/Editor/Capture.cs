@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 // Renders still pictures of the scene without opening the editor window:
 // Unity.exe -batchmode -projectPath ... -executeMethod OctoDrive.EditorTools.Capture.Run -quit
 // Pictures go to the project's Captures folder.
@@ -50,23 +51,34 @@ namespace OctoDrive.EditorTools
                 cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.6f - cam.position);
                 RenderTo(sim, "11-parked");
             }
-            // People on the pavement, from eye height a few steps behind the nearest one.
+            // People on the pavement, from eye height with the sun behind the camera, so they are lit:
+            // the nearest walker whose camera spot and line of sight are clear of walls, trees and cars.
             if (sim.people != null)
             {
                 sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                var light = RenderSettings.sun != null ? RenderSettings.sun : Object.FindAnyObjectByType<UnityEngine.Light>();
+                var lit = Vector3.ProjectOnPlane(light.transform.forward, Vector3.up).normalized;
                 var car = sim.egoCar.transform.position;
-                Transform near = null; float best = float.MaxValue;
-                foreach (var p in sim.people.Figures)
+                var order = new List<Transform>(sim.people.Figures);
+                order.Sort((p, q) => (p.position - car).sqrMagnitude.CompareTo((q.position - car).sqrMagnitude));
+                bool Clear(Vector3 u)
                 {
-                    float d = (p.position - car).sqrMagnitude;
-                    if (d < best) { best = d; near = p; }
+                    float x = -u.x, z = u.z; // back to simulator space
+                    foreach (var r in sim.sim.obstacles)
+                        if (x > r.xMin - 0.8f && x < r.xMax + 0.8f && z > r.yMin - 0.8f && z < r.yMax + 0.8f) return false;
+                    return true;
                 }
-                if (near != null)
+                foreach (var near in order)
                 {
+                    var at = near.position - lit * 9f + Vector3.up * 1.7f;
+                    bool ok = true;
+                    for (int k = 0; k <= 8 && ok; k++) ok = Clear(Vector3.Lerp(at, near.position, k / 10f));
+                    if (!ok) continue;
                     var cam = sim.mainCamera.transform;
-                    cam.position = near.position - near.forward * 9f + near.right * 0.6f + Vector3.up * 1.7f;
-                    cam.rotation = Quaternion.LookRotation(near.position + near.forward * 6f + Vector3.up * 1.1f - cam.position);
+                    cam.position = at;
+                    cam.rotation = Quaternion.LookRotation(near.position + Vector3.up * 1.0f - at);
                     RenderTo(sim, "12-people");
+                    break;
                 }
             }
             sim.mood = Mood.Day;

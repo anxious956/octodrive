@@ -1,4 +1,4 @@
-// People walking up and down the pavements: simple figures, but moving, so the streets are not deserted.
+// The people on the pavements, drawn: simple figures that follow the simulator's walkers (SimCore Walkers).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -7,15 +7,10 @@ namespace OctoDrive
 {
     public class Pedestrians
     {
-        class Walker
-        {
-            public Transform root, legL, legR, armL, armR;
-            public Vector3 a, b; // ends of its stretch of pavement, in Unity space
-            public float len, speed, phase;
-        }
+        class Figure { public Transform root, legL, legR, armL, armR; public Walkers.Walker w; }
 
-        readonly List<Walker> walkers = new List<Walker>();
-        public IEnumerable<Transform> Figures { get { foreach (var w in walkers) yield return w.root; } }
+        readonly List<Figure> figures = new List<Figure>();
+        public IEnumerable<Transform> Figures { get { foreach (var f in figures) yield return f.root; } }
         const float STRIDE = 1.4f; // metres per full step cycle
 
         static readonly Color[] Tops =
@@ -24,118 +19,103 @@ namespace OctoDrive
             new Color(0.62f, 0.58f, 0.50f), new Color(0.40f, 0.10f, 0.09f), new Color(0.80f, 0.80f, 0.78f),
             new Color(0.22f, 0.30f, 0.24f), new Color(0.30f, 0.22f, 0.16f),
         };
+        // Jeans, black, charcoal and grey: the bare-skin legs made the figures look like toys.
         static readonly Color[] Bottoms =
         {
-            new Color(0.06f, 0.07f, 0.09f), new Color(0.13f, 0.17f, 0.28f), new Color(0.30f, 0.28f, 0.25f), new Color(0.18f, 0.18f, 0.19f),
+            new Color(0.14f, 0.20f, 0.33f), new Color(0.10f, 0.14f, 0.24f), new Color(0.05f, 0.05f, 0.06f),
+            new Color(0.16f, 0.16f, 0.17f), new Color(0.34f, 0.34f, 0.35f),
         };
         static readonly Color[] Skins =
         {
             new Color(0.86f, 0.68f, 0.56f), new Color(0.72f, 0.53f, 0.40f), new Color(0.52f, 0.36f, 0.25f), new Color(0.32f, 0.21f, 0.15f),
         };
-
-        public Pedestrians(Transform parent)
+        static readonly Color[] Hair =
         {
-            var rnd = new Rng(5153);
+            new Color(0.05f, 0.04f, 0.035f), new Color(0.16f, 0.10f, 0.06f), new Color(0.30f, 0.20f, 0.12f), new Color(0.50f, 0.48f, 0.46f),
+        };
+
+        public Pedestrians(Transform parent, Walkers walkers)
+        {
+            var rnd = new Rng(6271);
             var root = new GameObject("Pedestrians").transform;
             root.SetParent(parent, false);
-            var tops = Mats("Coat", Tops); var bottoms = Mats("Trousers", Bottoms); var skins = Mats("Skin", Skins);
+            var tops = Mats("Coat", Tops, 0.2f); var bottoms = Mats("Trousers", Bottoms, 0.15f);
+            var skins = Mats("Skin", Skins, 0.3f); var hair = Mats("Hair", Hair, 0.35f); var shoe = Look.Solid("Shoe", new Color(0.04f, 0.04f, 0.045f), 0.4f);
             Material Pick(Material[] m) => m[Mathf.FloorToInt(rnd.Next() * m.Length) % m.Length];
-
-            // Between the street trees (1.6 m in from the kerb) and the building fronts (2.5 m or more).
-            const float IN = 2.15f, END = 4f;
-            for (int i = 0; i < World.N_ROADS - 1; i++)
-                for (int j = 0; j < World.N_ROADS - 1; j++)
-                {
-                    float cx = World.RoadPos(i) + World.HALF + World.BLOCK / 2, cz = World.RoadPos(j) + World.HALF + World.BLOCK / 2;
-                    float e = World.BLOCK / 2 - IN, t = World.BLOCK / 2 - END;
-                    for (int side = 0; side < 4; side++)
-                    {
-                        int count = rnd.Next() < 0.3f ? 0 : rnd.Next() < 0.6f ? 1 : 2;
-                        for (int n = 0; n < count; n++)
-                        {
-                            Vector2 a, b;
-                            switch (side)
-                            {
-                                case 0: a = new Vector2(cx - t, cz - e); b = new Vector2(cx + t, cz - e); break;
-                                case 1: a = new Vector2(cx - t, cz + e); b = new Vector2(cx + t, cz + e); break;
-                                case 2: a = new Vector2(cx - e, cz - t); b = new Vector2(cx - e, cz + t); break;
-                                default: a = new Vector2(cx + e, cz - t); b = new Vector2(cx + e, cz + t); break;
-                            }
-                            // A little off the line, so two on one side do not walk in single file.
-                            var off = (side < 2 ? Vector2.up : Vector2.right) * ((rnd.Next() - 0.5f) * 0.5f);
-                            var w = new Walker
-                            {
-                                a = World.ToUnity(a.x + off.x, World.KERB, a.y + off.y),
-                                b = World.ToUnity(b.x + off.x, World.KERB, b.y + off.y),
-                                speed = 1.1f + rnd.Next() * 0.5f,
-                                phase = rnd.Next() * 200f,
-                            };
-                            w.len = Vector3.Distance(w.a, w.b);
-                            Build(w, root, Pick(tops), Pick(bottoms), Pick(skins), 0.92f + rnd.Next() * 0.16f);
-                            walkers.Add(w);
-                        }
-                    }
-                }
+            foreach (var w in walkers.all)
+            {
+                var f = Build(root, Pick(tops), Pick(bottoms), Pick(skins), Pick(hair), shoe, 0.92f + rnd.Next() * 0.16f);
+                f.w = w;
+                figures.Add(f);
+            }
         }
 
-        static Material[] Mats(string name, Color[] colours)
+        static Material[] Mats(string name, Color[] colours, float smooth)
         {
             var m = new Material[colours.Length];
-            for (int i = 0; i < m.Length; i++) m[i] = Look.Solid(name + " " + i, colours[i], 0.2f);
+            for (int i = 0; i < m.Length; i++) m[i] = Look.Solid(name + " " + i, colours[i], smooth);
             return m;
         }
 
-        static void Build(Walker w, Transform parent, Material top, Material bottom, Material skin, float height)
+        static Figure Build(Transform parent, Material top, Material bottom, Material skin, Material hair, Material shoe, float height)
         {
+            var f = new Figure();
             var root = new GameObject("Pedestrian").transform;
             root.SetParent(parent, false);
             root.localScale = Vector3.one * height;
-            w.root = root;
-            Part(root, Look.Capsule, top, new Vector3(0, 1.24f, 0), new Vector3(0.40f, 0.36f, 0.25f)); // body
-            Part(root, Look.Sphere, skin, new Vector3(0, 1.70f, 0), new Vector3(0.21f, 0.24f, 0.22f)); // head
-            w.legL = Limb(root, bottom, new Vector3(-0.1f, 0.92f, 0), new Vector3(0.13f, 0.9f, 0.15f));
-            w.legR = Limb(root, bottom, new Vector3(0.1f, 0.92f, 0), new Vector3(0.13f, 0.9f, 0.15f));
-            w.armL = Limb(root, top, new Vector3(-0.25f, 1.50f, 0), new Vector3(0.09f, 0.62f, 0.10f));
-            w.armR = Limb(root, top, new Vector3(0.25f, 1.50f, 0), new Vector3(0.09f, 0.62f, 0.10f));
+            f.root = root;
+            // Chest narrower than before, tapering to the waist; hips in the trouser colour.
+            Part(root, Look.Capsule, top, new Vector3(0, 1.30f, 0), new Vector3(0.36f, 0.30f, 0.22f), Vector3.zero);
+            Part(root, Look.Capsule, top, new Vector3(0, 1.10f, 0), new Vector3(0.30f, 0.16f, 0.20f), Vector3.zero);
+            Part(root, Look.Capsule, bottom, new Vector3(0, 0.96f, 0), new Vector3(0.32f, 0.12f, 0.21f), Vector3.zero);
+            Part(root, Look.Cylinder, skin, new Vector3(0, 1.58f, 0), new Vector3(0.09f, 0.05f, 0.09f), Vector3.zero); // neck
+            Part(root, Look.Sphere, skin, new Vector3(0, 1.71f, 0.01f), new Vector3(0.19f, 0.23f, 0.21f), Vector3.zero); // head
+            Part(root, Look.Sphere, hair, new Vector3(0, 1.75f, -0.03f), new Vector3(0.205f, 0.20f, 0.225f), Vector3.zero); // hair cap
+            f.legL = Limb(root, bottom, shoe, new Vector3(-0.085f, 0.96f, 0), new Vector3(0.12f, 0.88f, 0.14f), 0f, false);
+            f.legR = Limb(root, bottom, shoe, new Vector3(0.085f, 0.96f, 0), new Vector3(0.12f, 0.88f, 0.14f), 0f, false);
+            // Arms hang a few degrees away from the body, with hands.
+            f.armL = Limb(root, top, skin, new Vector3(-0.21f, 1.47f, 0), new Vector3(0.085f, 0.56f, 0.09f), -4f, true);
+            f.armR = Limb(root, top, skin, new Vector3(0.21f, 1.47f, 0), new Vector3(0.085f, 0.56f, 0.09f), 4f, true);
+            return f;
         }
 
-        /// <summary>A limb hanging from a pivot at the hip or shoulder, so it can swing.</summary>
-        static Transform Limb(Transform root, Material mat, Vector3 pivot, Vector3 size)
+        /// <summary>A limb hanging from a pivot at the hip or shoulder, so it can swing; a hand or a shoe at the end.</summary>
+        static Transform Limb(Transform root, Material mat, Material end, Vector3 pivot, Vector3 size, float spread, bool hand)
         {
             var p = new GameObject("Limb").transform;
             p.SetParent(root, false);
             p.localPosition = pivot;
-            Part(p, Look.Cube, mat, new Vector3(0, -size.y / 2, 0), size);
+            var inner = new GameObject("Spread").transform;
+            inner.SetParent(p, false);
+            inner.localRotation = Quaternion.Euler(0, 0, spread);
+            Part(inner, Look.Capsule, mat, new Vector3(0, -size.y / 2, 0), new Vector3(size.x, size.y / 2, size.z), Vector3.zero);
+            if (hand) Part(inner, Look.Sphere, end, new Vector3(0, -size.y - 0.04f, 0), new Vector3(0.08f, 0.10f, 0.06f), Vector3.zero);
+            else Part(inner, Look.Cube, end, new Vector3(0, -size.y - 0.04f, 0.05f), new Vector3(0.11f, 0.08f, 0.26f), Vector3.zero);
             return p;
         }
 
-        static void Part(Transform parent, Mesh mesh, Material mat, Vector3 pos, Vector3 scale)
+        static void Part(Transform parent, Mesh mesh, Material mat, Vector3 pos, Vector3 scale, Vector3 euler)
         {
             var go = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos; go.transform.localScale = scale;
+            go.transform.localPosition = pos; go.transform.localScale = scale; go.transform.localEulerAngles = euler;
             go.GetComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.GetComponent<MeshRenderer>();
             mr.sharedMaterial = mat; mr.shadowCastingMode = ShadowCastingMode.On;
         }
 
-        /// <summary>Places everyone for sim time t: each walks to the end of its stretch and back.</summary>
-        public void Update(float t)
+        /// <summary>Moves each figure to its walker; one that was hit stands still.</summary>
+        public void Update()
         {
-            foreach (var w in walkers)
+            foreach (var f in figures)
             {
-                float d = t * w.speed + w.phase;
-                float lap = Mathf.Repeat(d, 2f * w.len);
-                bool back = lap > w.len;
-                float along = back ? 2f * w.len - lap : lap;
-                var dir = (w.b - w.a) / w.len * (back ? -1f : 1f);
-                float swing = Mathf.Sin(d / STRIDE * Mathf.PI * 2f);
-                w.root.SetPositionAndRotation(w.a + (w.b - w.a) * (along / w.len) + Vector3.up * Mathf.Abs(swing) * 0.03f,
-                                              Quaternion.LookRotation(dir, Vector3.up));
-                w.legL.localRotation = Quaternion.Euler(swing * 24f, 0, 0);
-                w.legR.localRotation = Quaternion.Euler(-swing * 24f, 0, 0);
-                w.armL.localRotation = Quaternion.Euler(-swing * 18f, 0, 0);
-                w.armR.localRotation = Quaternion.Euler(swing * 18f, 0, 0);
+                var w = f.w;
+                float swing = w.stopped ? 0f : Mathf.Sin(w.step / STRIDE * Mathf.PI * 2f);
+                f.root.SetPositionAndRotation(World.ToUnity(w.x, World.KERB + Mathf.Abs(swing) * 0.03f, w.z), World.Yaw(w.heading));
+                f.legL.localRotation = Quaternion.Euler(swing * 24f, 0, 0);
+                f.legR.localRotation = Quaternion.Euler(-swing * 24f, 0, 0);
+                f.armL.localRotation = Quaternion.Euler(-swing * 18f, 0, 0);
+                f.armR.localRotation = Quaternion.Euler(swing * 18f, 0, 0);
             }
         }
     }

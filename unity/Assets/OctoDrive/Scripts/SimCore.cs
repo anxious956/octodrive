@@ -347,6 +347,102 @@ namespace OctoDrive
         }
     }
 
+    /// <summary>People walking up and down the pavements, in simulator space. Each walks to the end of its stretch
+    /// and back, placed from sim time alone; one the car hits stands still from then on.</summary>
+    public class Walkers
+    {
+        public const float RADIUS = 0.3f;
+        public class Walker
+        {
+            public float ax, az, bx, bz, len, speed, phase;
+            public bool stopped; public float stoppedAt;
+            public float x, z, heading, step; // where it is now, and how far it has walked (for the stride)
+        }
+        public readonly List<Walker> all = new List<Walker>();
+
+        /// <summary>Lays out one or two people on most block sides, each on a line along the pavement kept clear of
+        /// the trees, posts, walls and parked cars in `obstacles`.</summary>
+        public Walkers(List<Rect> obstacles)
+        {
+            var rnd = new Rng(5153);
+            const float END = 4f;
+            float[] ins = { 3.2f, 2.9f, 2.6f, 2.35f }; // metres in from the kerb, the wider pavement first
+            for (int i = 0; i < World.N_ROADS - 1; i++)
+                for (int j = 0; j < World.N_ROADS - 1; j++)
+                {
+                    float cx = World.RoadPos(i) + World.HALF + World.BLOCK / 2, cz = World.RoadPos(j) + World.HALF + World.BLOCK / 2;
+                    float t = World.BLOCK / 2 - END;
+                    for (int side = 0; side < 4; side++)
+                    {
+                        int count = rnd.Next() < 0.3f ? 0 : rnd.Next() < 0.6f ? 1 : 2;
+                        for (int n = 0; n < count; n++)
+                        {
+                            float speed = 1.1f + rnd.Next() * 0.5f, phase = rnd.Next() * 200f, pick = rnd.Next();
+                            // Best line: the longest clear run over the candidate offsets.
+                            Vector2 bestA = default, bestB = default; float bestLen = 0f;
+                            foreach (float inset in ins)
+                            {
+                                float e = World.BLOCK / 2 - inset + (n == 1 ? -0.0f : 0f);
+                                Vector2 a, b;
+                                switch (side)
+                                {
+                                    case 0: a = new Vector2(cx - t, cz - e); b = new Vector2(cx + t, cz - e); break;
+                                    case 1: a = new Vector2(cx - t, cz + e); b = new Vector2(cx + t, cz + e); break;
+                                    case 2: a = new Vector2(cx - e, cz - t); b = new Vector2(cx - e, cz + t); break;
+                                    default: a = new Vector2(cx + e, cz - t); b = new Vector2(cx + e, cz + t); break;
+                                }
+                                var near = new List<Rect>();
+                                foreach (var r in obstacles)
+                                    if (r.xMax > Mathf.Min(a.x, b.x) - 1f && r.xMin < Mathf.Max(a.x, b.x) + 1f && r.yMax > Mathf.Min(a.y, b.y) - 1f && r.yMin < Mathf.Max(a.y, b.y) + 1f)
+                                        near.Add(r);
+                                float total = Vector2.Distance(a, b), runStart = 0f;
+                                for (float d = 0f; d <= total + 0.01f; d += 0.4f)
+                                {
+                                    var p = Vector2.Lerp(a, b, d / total);
+                                    bool clear = true;
+                                    foreach (var r in near)
+                                        if (p.x > r.xMin - RADIUS - 0.15f && p.x < r.xMax + RADIUS + 0.15f && p.y > r.yMin - RADIUS - 0.15f && p.y < r.yMax + RADIUS + 0.15f) { clear = false; break; }
+                                    if (!clear || d + 0.4f > total + 0.01f)
+                                    {
+                                        float end = clear ? d : d - 0.4f;
+                                        if (end - runStart > bestLen + 0.5f)
+                                        {
+                                            bestLen = end - runStart;
+                                            bestA = Vector2.Lerp(a, b, runStart / total); bestB = Vector2.Lerp(a, b, end / total);
+                                        }
+                                        runStart = d + 0.4f;
+                                    }
+                                }
+                                if (bestLen > total - 0.5f) break; // the whole side is clear
+                            }
+                            if (bestLen < 8f) continue;
+                            // Two on one side keep to slightly different lines.
+                            var across = side < 2 ? new Vector2(0f, 1f) : new Vector2(1f, 0f);
+                            var shift = across * ((pick - 0.5f) * 0.3f);
+                            all.Add(new Walker { ax = bestA.x + shift.x, az = bestA.y + shift.y, bx = bestB.x + shift.x, bz = bestB.y + shift.y, len = bestLen, speed = speed, phase = phase });
+                        }
+                    }
+                }
+        }
+
+        public void Update(float time)
+        {
+            foreach (var w in all)
+            {
+                if (w.stopped) continue;
+                float d = time * w.speed + w.phase;
+                float lap = Mathf.Repeat(d, 2f * w.len);
+                bool back = lap > w.len;
+                float along = back ? 2f * w.len - lap : lap;
+                w.x = w.ax + (w.bx - w.ax) * (along / w.len);
+                w.z = w.az + (w.bz - w.az) * (along / w.len);
+                float dx = (w.bx - w.ax) * (back ? -1f : 1f), dz = (w.bz - w.az) * (back ? -1f : 1f);
+                w.heading = Mathf.Atan2(dx, dz);
+                w.step = d;
+            }
+        }
+    }
+
     /// <summary>Runs the world: lights, traffic and the ego car driven by the autopilot.</summary>
     public class Simulation
     {
@@ -368,6 +464,8 @@ namespace OctoDrive
         /// <summary>Solid things in the city (building walls, tree trunks, posts) as simulator-space
         /// rectangles: x, z of the low corner and their sizes. Filled in by the city builder.</summary>
         public readonly List<Rect> obstacles = new List<Rect>();
+        /// <summary>People on the pavements, set up once the city is built (they keep clear of its obstacles).</summary>
+        public Walkers people;
         /// <summary>How hard the last crash was, in m/s.</summary>
         public float lastCrashSpeed;
         /// <summary>The solid thing last touched, and the one hit in the last counted crash.</summary>
@@ -423,6 +521,7 @@ namespace OctoDrive
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
             ego.Update(dt, lastCommand);
             traffic.Update(dt, time, ego);
+            people?.Update(time);
             Collide();
             Kerbs();
 
@@ -468,6 +567,14 @@ namespace OctoDrive
                         n.v = 0f;
                         break;
                     }
+            if (what == null && people != null)
+                foreach (var w in people.all)
+                    if (World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, w.x, w.z, 0f, Walkers.RADIUS, Walkers.RADIUS))
+                    {
+                        what = "a person";
+                        w.stopped = true; w.stoppedAt = time;
+                        break;
+                    }
             if (what == null) return;
             // Back to the last free pose, then a small rebound away from what was hit.
             ego.x = prevX; ego.z = prevZ; ego.heading = prevHeading;
@@ -476,7 +583,7 @@ namespace OctoDrive
             if (Mathf.Abs(hit) > 1.5f)
             {
                 crashes++; lastCrash = time; lastCrashWhat = what; lastCrashSpeed = Mathf.Abs(hit);
-                lastCrashRect = what == "a car" ? default : touched;
+                lastCrashRect = what == "a car" || what == "a person" ? default : touched;
                 lastCrashX = ego.x; lastCrashZ = ego.z; lastCrashHeading = ego.heading;
             }
             float back = Mathf.Clamp(hit * 0.04f, -0.3f, 0.3f);
