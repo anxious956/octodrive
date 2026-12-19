@@ -1,4 +1,4 @@
-// Materials, procedural textures and the procedural car model. The editor setup saves the
+﻿// Materials, procedural textures and the procedural car model. The editor setup saves the
 // materials as assets under Resources/OctoDrive (so player builds keep their shaders); at run
 // time they are loaded from there, or made on the spot if setup has not been run.
 using System.Collections.Generic;
@@ -48,7 +48,7 @@ namespace OctoDrive
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
             "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
-            "Rain", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
+            "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
 
         static Shader Lit => Shader.Find("Universal Render Pipeline/Lit");
@@ -65,6 +65,7 @@ namespace OctoDrive
                 case "Ground": return Surface(name, NoiseTex(new Color(0.30f, 0.37f, 0.20f), new Color(0.42f, 0.44f, 0.28f), 5), null, 0.05f, 0f, new Vector2(0.05f, 0.05f));
                 case "LineWhite": return Worn(name, new Color(0.86f, 0.86f, 0.84f), 31);
                 case "LineYellow": return Worn(name, new Color(0.85f, 0.65f, 0.15f), 32);
+                case "Grime": return Grime(name);
                 case "Facade0": return Facade(name, new Color(0.85f, 0.83f, 0.79f), new Color(0.16f, 0.22f, 0.29f), 11);
                 case "Facade1": return Facade(name, new Color(0.55f, 0.36f, 0.28f), new Color(0.12f, 0.16f, 0.20f), 12);
                 case "Facade2": return Facade(name, new Color(0.70f, 0.73f, 0.77f), new Color(0.20f, 0.30f, 0.38f), 13);
@@ -145,6 +146,33 @@ namespace OctoDrive
             t.SetPixels(px); t.Apply(true);
             var m = Solid(name, paint, 0.3f);
             m.SetTexture("_BaseMap", t);
+            return m;
+        }
+
+        /// <summary>See-through black, patchy: laid in thin overlapping strips it darkens the road where the
+        /// tyres run and along the gutter, soft at the edges and uneven along its length (world-space UVs).</summary>
+        static Material Grime(string name)
+        {
+            const int N = 256;
+            var t = NewTex("Grime", N, false);
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float a = Mathf.Clamp01(0.25f + 1.3f * (Fbm(x / 40f, y / 40f, 51) - 0.35f)) * (0.8f + 0.2f * Hash(x, y, 52));
+                    px[y * N + x] = new Color(1f, 1f, 1f, a);
+                }
+            t.SetPixels(px); t.Apply(true);
+            var m = Base(name, Unlit);
+            m.SetTexture("_BaseMap", t);
+            m.SetColor("_BaseColor", new Color(0.02f, 0.02f, 0.02f, 0.17f));
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 150;
             return m;
         }
 
@@ -486,14 +514,20 @@ namespace OctoDrive
                     Color c; float s; float metalPane = 0f;
                     if (window)
                     {
-                        // Dark glass, each pane up to 15% lighter or darker than the next; a few with a
-                        // beige blind or curtain behind.
-                        c = glass * 0.8f * (0.85f + Hash(cx, cy, seed) * 0.3f);
+                        // Dark glass, each pane up to 30% lighter or darker than the next. Behind it, a third
+                        // have a blind let down anywhere from a fifth to all the way, a few a curtain drawn to
+                        // one side, and one in seven a dark room.
+                        c = glass * 0.8f * (0.7f + Hash(cx, cy, seed) * 0.6f);
                         s = 0.88f + Hash(cx, cy, seed + 43) * 0.09f;
                         metalPane = 0.35f;
-                        float blind = Hash(cx, cy, seed + 41);
-                        if (blind > 0.85f && ly > CELL - 26 - (int)(Hash(cx, cy, seed + 42) * 60f)) { c = new Color(0.60f, 0.57f, 0.52f) * 0.45f; metalPane = 0.1f; }
-                        else if (blind < 0.08f && lx < 18 + (CELL - 36) * 0.3f) { c = new Color(0.62f, 0.58f, 0.52f) * 0.42f; metalPane = 0.1f; }
+                        const int TOP = CELL - 26, BOTTOM = 22;
+                        float blind = Hash(cx, cy, seed + 41), down = 0.2f + 0.8f * Hash(cx, cy, seed + 42);
+                        var cloth = Color.Lerp(new Color(0.62f, 0.60f, 0.56f), new Color(0.66f, 0.58f, 0.46f), Hash(cx, cy, seed + 44)) * 0.5f;
+                        if (blind < 0.35f && ly > TOP - (int)((TOP - BOTTOM) * down)) { c = cloth * (ly % 6 == 0 ? 0.85f : 1f); metalPane = 0.1f; }
+                        else if (blind > 0.92f && lx < 18 + (CELL - 36) * 0.3f) { c = cloth; metalPane = 0.1f; }
+                        else if (blind > 0.78f) c *= 0.45f;
+                        // The pane sits back in the wall: the reveal shades its top and one side.
+                        if (ly > TOP - 5 || lx < 23) c *= 0.6f;
                         bool lit = Hash(cx, cy, seed + 99) > 0.55f;
                         e[y * N + x] = lit ? new Color(1f, 0.78f, 0.48f) * (0.7f + Hash(cx, cy, seed + 7) * 0.3f) : Color.black;
                     }

@@ -337,6 +337,33 @@ namespace OctoDrive.EditorTools
                 if (k >= 30 && k % 10 == 0 && frame < 12) Frame(sim, $"drive/turn_{frame++:00}.jpg", 0f, false);
             }
             Debug.Log($"OctoDrive ride test: turn at 10 m/s, lean at most {lean:0.00} deg, crashes {s.crashes - crashes}");
+
+            // The chase camera's distance: pulling away from 3 m/s, then braking hard. Frames every 0.4 s.
+            var gapLane = new Npc { axis = Axis.NS, road = 2, dir = 1, lane = 0, s = World.RoadPos(2) + 12f };
+            gapLane.Place();
+            s.ego.Place(gapLane.x, gapLane.z, gapLane.heading, 3f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            Clear(gapLane.x, gapLane.z);
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.Sync(true);
+            frame = 0;
+            float cruise = 0f, pulling = 0f, braking = float.MaxValue;
+            for (int k = 0; k < 240; k++)
+            {
+                float t = k / 60f;
+                float accel = t < 2.6f ? 3f : -7f;
+                if (t >= 2.6f && s.ego.v < 0.5f) accel = 0f;
+                s.manualCommand = new Command { steer = 0f, accel = accel };
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                var c = sim.mainCamera.transform.position - sim.egoCar.transform.position; c.y = 0f;
+                float d = c.magnitude;
+                if (k == 10) cruise = d;
+                if (t < 2.6f) pulling = Mathf.Max(pulling, d);
+                else if (s.ego.v > 0.5f) braking = Mathf.Min(braking, d);
+                if (k % 24 == 0 && frame < 10) Frame(sim, $"drive/gap_{frame++:00}.jpg", 0f, false);
+            }
+            Debug.Log($"OctoDrive ride test: chase distance {cruise:0.00} m at the start, {pulling:0.00} m pulling away, {braking:0.00} m braking");
         }
 
         static void QueueTest(OctoDriveSim sim)

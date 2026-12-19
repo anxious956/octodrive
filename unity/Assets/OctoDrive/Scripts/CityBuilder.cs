@@ -171,10 +171,10 @@ namespace OctoDrive
             Add(Look.Cube, mat, Matrix4x4.TRS(ToUnity(x, y, z), Quaternion.identity, new Vector3(sx, 0.01f, sz)));
         }
 
-        void Line(Material mat, Axis axis, float r, float offset, float a, float b, float width)
+        void Line(Material mat, Axis axis, float r, float offset, float a, float b, float width, float y = 0.02f)
         {
-            if (axis == Axis.NS) Paint(mat, r + offset, (a + b) / 2, width, b - a);
-            else Paint(mat, (a + b) / 2, r + offset, b - a, width);
+            if (axis == Axis.NS) Paint(mat, r + offset, (a + b) / 2, width, b - a, y);
+            else Paint(mat, (a + b) / 2, r + offset, b - a, width, y);
         }
 
         public GameObject Build(Transform parent)
@@ -199,6 +199,7 @@ namespace OctoDrive
             // Lane markings
             var white = Look.Get("LineWhite");
             var yellow = Look.Get("LineYellow");
+            var grime = Look.Get("Grime");
             float margin = HALF + 4.5f;
             var segments = new List<Vector2> { new Vector2(-EXT, RoadPos(0) - margin) };
             for (int k = 0; k < N_ROADS - 1; k++) segments.Add(new Vector2(RoadPos(k) + margin, RoadPos(k + 1) - margin));
@@ -219,6 +220,15 @@ namespace OctoDrive
                             Line(white, axis, r, -3.5f, s, s + 3f, 0.14f);
                             Line(white, axis, r, 3.5f, s, s + 3f, 0.14f);
                         }
+                        // Darker where the tyres run, two tracks a lane, and dirt along the gutter: strips
+                        // laid over each other, narrower each time, so the edges fade.
+                        foreach (float lane in new[] { -5.25f, -1.75f, 1.75f, 5.25f })
+                            foreach (float wheel in new[] { -0.8f, 0.8f })
+                                foreach (float w in new[] { 0.7f, 0.45f, 0.22f })
+                                    Line(grime, axis, r, lane + wheel, a, b, w, 0.03f);
+                        foreach (float side in new[] { -1f, 1f })
+                            foreach (float w in new[] { 0.5f, 0.3f, 0.15f })
+                                Line(grime, axis, r, side * (HALF - w / 2f), a, b, w, 0.03f);
                     }
                 }
 
@@ -253,7 +263,7 @@ namespace OctoDrive
             {
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32, name = pair.Key.name };
                 mesh.CombineMeshes(pair.Value.ToArray(), true, true);
-                if (pair.Key == white || pair.Key == yellow)
+                if (pair.Key == white || pair.Key == yellow || pair.Key == grime)
                 {
                     // Road paint: UVs flat in world space, 4 m to a tile, for its wear texture.
                     var vs = mesh.vertices; var uv = new Vector2[vs.Length];
@@ -266,7 +276,7 @@ namespace OctoDrive
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = pair.Key;
-                bool flat = pair.Key.name.StartsWith("Line") || pair.Key.name == "Asphalt" || pair.Key.name == "Ground";
+                bool flat = pair.Key.name.StartsWith("Line") || pair.Key.name == "Grime" || pair.Key.name == "Asphalt" || pair.Key.name == "Ground";
                 mr.shadowCastingMode = flat ? ShadowCastingMode.Off : ShadowCastingMode.On;
             }
             batches.Clear();
@@ -338,11 +348,22 @@ namespace OctoDrive
                     for (float t = -BLOCK / 2 + 9f; t <= BLOCK / 2 - 9f; t += 12f)
                     {
                         float e = BLOCK / 2 - 1.6f;
-                        trees.Add(new Vector3(cx + t, 0.17f, cz - e)); trees.Add(new Vector3(cx + t, 0.17f, cz + e));
-                        trees.Add(new Vector3(cx - e, 0.17f, cz + t)); trees.Add(new Vector3(cx + e, 0.17f, cz + t));
+                        StreetTree(trees, cx + t, cz - e, true); StreetTree(trees, cx + t, cz + e, true);
+                        StreetTree(trees, cx - e, cz + t, false); StreetTree(trees, cx + e, cz + t, false);
                     }
                 }
-            foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.8f + rnd.Next() * 0.5f); Solid(t.x, t.z, 0.5f, 0.5f); }
+            foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.7f + treeRng.Next() * 0.65f); Solid(t.x, t.z, 0.5f, 0.5f); }
+        }
+
+        readonly Rng treeRng = new Rng(4242);
+
+        /// <summary>A street tree near its spot on the kerb: moved up to 1.5 m along it, and one spot in eight
+        /// left empty, so they no longer stand like posts at exactly 12 m.</summary>
+        void StreetTree(List<Vector3> trees, float x, float z, bool alongX)
+        {
+            if (treeRng.Next() < 0.12f) return;
+            float j = (treeRng.Next() - 0.5f) * 3f;
+            trees.Add(alongX ? new Vector3(x + j, 0.17f, z) : new Vector3(x, 0.17f, z + j));
         }
 
         readonly Rng parked = new Rng(7781);
@@ -687,11 +708,11 @@ namespace OctoDrive
                     for (float t = -BLOCK / 2 + 9f; t <= BLOCK / 2 - 9f; t += 12f)
                     {
                         float e = BLOCK / 2 - 1.6f;
-                        trees.Add(new Vector3(cx + t, 0.17f, cz - e)); trees.Add(new Vector3(cx + t, 0.17f, cz + e));
-                        trees.Add(new Vector3(cx - e, 0.17f, cz + t)); trees.Add(new Vector3(cx + e, 0.17f, cz + t));
+                        StreetTree(trees, cx + t, cz - e, true); StreetTree(trees, cx + t, cz + e, true);
+                        StreetTree(trees, cx - e, cz + t, false); StreetTree(trees, cx + e, cz + t, false);
                     }
                 }
-            foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.8f + rnd.Next() * 0.5f); Solid(t.x, t.z, 0.5f, 0.5f); }
+            foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.7f + treeRng.Next() * 0.65f); Solid(t.x, t.z, 0.5f, 0.5f); }
             rnd = keep;
         }
 
