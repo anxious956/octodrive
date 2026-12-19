@@ -1,0 +1,426 @@
+// The OctoDrive car: an original procedural executive sedan (long bonnet, separate boot, big
+// grille, chrome details), 4.95 m long and 1.88 m wide,
+// facing +Z with its wheels on y = 0. The body is a deformed superellipsoid: rounded-rectangle
+// sections whose height and width follow smooth side and plan profiles, closed at both ends.
+// Lights, door gaps and trim are thin strips laid onto that surface, so nothing is "stuck on".
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace OctoDrive
+{
+    public static class CarModel
+    {
+        public const float L = 2.475f, W = 0.915f;
+        public const float FRONT_AXLE = 1.60f, REAR_AXLE = -1.36f, WHEEL_R = 0.355f, ARCH_R = 0.425f, TRACK = 0.80f;
+        /// <summary>Layer for real cars, so the reflection camera can leave them out.</summary>
+        public const int LAYER = 3;
+
+        // Side profile (z, y), nose to tail: an upright nose, long bonnet, beltline rising to a flat boot lid.
+        static readonly float[] TopKnots = { 2.475f, 0.68f, 2.30f, 0.775f, 1.85f, 0.825f, 1.0f, 0.865f, 0.55f, 0.89f, 0.0f, 0.92f, -1.0f, 0.95f, -1.6f, 0.975f, -2.25f, 0.995f, -2.475f, 0.95f };
+        static readonly float[] BottomKnots = { 2.475f, 0.30f, 2.15f, 0.21f, 1.0f, 0.185f, -1.0f, 0.185f, -2.1f, 0.23f, -2.475f, 0.33f };
+        // Greenhouse: windscreen far back, a high roof, a short rear window down onto the boot.
+        static readonly float[] RoofKnots = { 0.55f, 0.885f, 0.15f, 1.20f, -0.25f, 1.425f, -0.75f, 1.465f, -1.15f, 1.425f, -1.45f, 1.22f, -1.66f, 0.975f };
+        const float GLASS_FRONT = 0.55f, GLASS_BACK = -1.66f;
+
+        /// <summary>Smooth cubic through (z, value) knots with z descending (no flat spots at the knots).</summary>
+        static float Spline(float z, float[] k)
+        {
+            int n = k.Length / 2;
+            if (z >= k[0]) return k[1];
+            if (z <= k[2 * n - 2]) return k[2 * n - 1];
+            int i = 0;
+            while (i < n - 2 && z < k[2 * i + 2]) i++;
+            float z0 = k[2 * i], z1 = k[2 * i + 2], p0 = k[2 * i + 1], p1 = k[2 * i + 3];
+            float m0 = Slope(k, i, n), m1 = Slope(k, i + 1, n);
+            float h = z1 - z0, t = (z - z0) / h, t2 = t * t, t3 = t2 * t;
+            return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * h * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * h * m1;
+        }
+
+        static float Slope(float[] k, int i, int n)
+        {
+            int a = Mathf.Max(0, i - 1), b = Mathf.Min(n - 1, i + 1);
+            if (i == 0 || i == n - 1) return 0f; // ends meet the caps level
+            float d0 = (k[2 * i + 1] - k[2 * a + 1]) / (k[2 * i] - k[2 * a]);
+            float d1 = (k[2 * b + 1] - k[2 * i + 1]) / (k[2 * b] - k[2 * i]);
+            return d0 * d1 <= 0f ? 0f : (d0 + d1) / 2; // no overshoot at a peak
+        }
+
+        static float Top(float z) => Spline(z, TopKnots);
+        static float Bottom(float z) => Spline(z, BottomKnots);
+        static float Gauss(float d, float r) => Mathf.Exp(-(d * d) / (r * r));
+
+        /// <summary>Half width at this station; s is the height on the section (-1 bottom, 1 top).</summary>
+        static float Width(float z, float s)
+        {
+            // Hips over the wheels, a slight waist between them; the shoulders stay narrower.
+            float flare = 0.020f * Gauss(z - FRONT_AXLE, 0.6f) + 0.030f * Gauss(z - REAR_AXLE, 0.7f) - 0.008f * Gauss(z + 0.1f, 0.7f);
+            float low = 1f - Mathf.SmoothStep(0.2f, 0.85f, s);
+            return W * (1f + flare * low) * (1f - 0.075f * Mathf.Pow(Mathf.Max(0f, s), 1.6f)); // tumblehome
+        }
+
+        // Section exponents: boxy sides, crowned top, tight lower edge.
+        const float EX = 0.30f, EY_UP = 0.44f, EY_DOWN = 0.22f;
+        // End rounding: front is rounder in plan; the tail is a cut-off (Kamm) tail.
+        static void Ends(float u, out float sx, out float sy)
+        {
+            bool front = u > 0;
+            float ez = front ? 0.20f : 0.15f, exz = front ? 0.45f : 0.38f, eyz = front ? 0.22f : 0.20f;
+            float sin = Mathf.Pow(Mathf.Abs(u), 1f / ez);
+            float cos = Mathf.Sqrt(Mathf.Max(0f, 1f - sin * sin));
+            sx = Mathf.Pow(cos, exz); sy = Mathf.Pow(cos, eyz);
+        }
+
+        /// <summary>Negative inside the body (ignoring the wheel arches), positive outside.</summary>
+        static float Inside(Vector3 p)
+        {
+            float u = p.z / L;
+            if (Mathf.Abs(u) >= 1f) return 1f;
+            Ends(u, out float sx, out float sy);
+            float top = Top(p.z), bottom = Bottom(p.z), mid = (top + bottom) / 2, half = (top - bottom) / 2 * sy;
+            if (half < 1e-4f) return 1f;
+            float yn = (p.y - mid) / half;
+            if (Mathf.Abs(yn) >= 1f) return 1f;
+            float s = Mathf.Sign(yn) * Mathf.Pow(Mathf.Abs(yn), 1f / (yn > 0 ? EY_UP : EY_DOWN));
+            float w = Width(p.z, s) * sx;
+            if (w < 1e-4f) return 1f;
+            float xn = Mathf.Abs(p.x) / w;
+            return Mathf.Pow(xn, 2f / EX) + Mathf.Pow(Mathf.Abs(s), 2f) - 1f;
+        }
+
+        /// <summary>Walks from `from` along `dir` to the body surface; the point returned sits just outside it.</summary>
+        static bool Hit(Vector3 from, Vector3 dir, out Vector3 point, out Vector3 normal, float lift = 0.004f)
+        {
+            point = from; normal = -dir;
+            float step = 0.01f, t = 0f;
+            while (t < 6f && Inside(from + dir * t) > 0f) t += step;
+            if (t >= 6f) return false;
+            float a = t - step, b = t;
+            for (int i = 0; i < 24; i++) { float m = (a + b) / 2; if (Inside(from + dir * m) > 0f) a = m; else b = m; }
+            var p = from + dir * a;
+            const float e = 0.004f;
+            var g = new Vector3(Inside(p + Vector3.right * e) - Inside(p - Vector3.right * e),
+                                Inside(p + Vector3.up * e) - Inside(p - Vector3.up * e),
+                                Inside(p + Vector3.forward * e) - Inside(p - Vector3.forward * e));
+            normal = g.sqrMagnitude > 1e-12f ? g.normalized : -dir;
+            if (Vector3.Dot(normal, dir) > 0f) normal = -dir;
+            point = p + normal * lift;
+            return true;
+        }
+
+        static float ArchTop(float z, out float strength)
+        {
+            strength = 0f;
+            float best = 0f;
+            foreach (float az in new[] { FRONT_AXLE, REAR_AXLE })
+            {
+                float d = Mathf.Abs(z - az);
+                if (d < ARCH_R) { best = Mathf.Max(best, WHEEL_R + 0.02f + Mathf.Sqrt(ARCH_R * ARCH_R - d * d)); strength = 1f; }
+            }
+            return best;
+        }
+
+        static Mesh bodyMesh, glassMesh, tyreMesh, rimMesh, linerMesh;
+        static Mesh[] stripMeshes; // headlights, taillight bar, dark trim, chrome
+
+        static Mesh BuildBody()
+        {
+            const int STATIONS = 170, RING = 72;
+            var verts = new List<Vector3>(); var tris = new List<int>();
+            for (int k = 0; k <= STATIONS; k++)
+            {
+                float v = -1f + 2f * k / STATIONS;
+                float u = Mathf.Sin(Mathf.PI / 2 * v);       // dense near nose and tail
+                float z = u * L;
+                Ends(u, out float sx, out float sy);
+                float top = Top(z), bottom = Bottom(z), mid = (top + bottom) / 2, half = (top - bottom) / 2;
+                float arch = ArchTop(z, out float archOn);
+                for (int r = 0; r < RING; r++)
+                {
+                    float a = 2 * Mathf.PI * r / RING;
+                    float c = Mathf.Cos(a), s = Mathf.Sin(a);
+                    float x = Width(z, s) * sx * Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), EX);
+                    float y = mid + half * sy * Mathf.Sign(s) * Mathf.Pow(Mathf.Abs(s), s > 0 ? EY_UP : EY_DOWN);
+                    // Wheel arches: lift the outer lower body round each wheel.
+                    if (archOn > 0f && y < arch)
+                    {
+                        float outer = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.52f * W, 0.68f * W, Mathf.Abs(x)));
+                        y = Mathf.Lerp(y, arch, outer);
+                    }
+                    verts.Add(new Vector3(x, y, z));
+                }
+                if (k > 0)
+                    for (int r = 0; r < RING; r++)
+                    {
+                        int a0 = (k - 1) * RING + r, a1 = (k - 1) * RING + (r + 1) % RING, b0 = k * RING + r, b1 = k * RING + (r + 1) % RING;
+                        tris.AddRange(new[] { a0, a1, b1, a0, b1, b0 });
+                    }
+            }
+            var mesh = new Mesh { name = "Car body", indexFormat = IndexFormat.UInt32 };
+            mesh.SetVertices(verts); mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>Greenhouse: glass (submesh 0), painted pillars and roof (1), gloss-black B-pillar (2),
+        /// and a chrome line round the side windows (3).</summary>
+        static Mesh BuildGlass()
+        {
+            const int STATIONS = 90;
+            float[] crown = { 0.85f, 0.6f, 0.3f, 0f, -0.3f, -0.6f, -0.85f };
+            int RING = 8 + crown.Length;
+            var verts = new List<Vector3>();
+            var glass = new List<int>(); var paint = new List<int>(); var black = new List<int>(); var chrome = new List<int>();
+            for (int k = 0; k <= STATIONS; k++)
+            {
+                float z = Mathf.Lerp(GLASS_FRONT, GLASS_BACK, k / (float)STATIONS);
+                float wb = 0.80f * W * (1f - 0.07f * Mathf.InverseLerp(0.1f, GLASS_FRONT, z));
+                Hit(new Vector3(wb, 2.5f, z), Vector3.down, out var baseP, out _, -0.015f);
+                float baseY = baseP.y;
+                float roof = Mathf.Max(Spline(z, RoofKnots), baseY + 0.005f);
+                float wt = wb * 0.80f;
+                float crownDrop = Mathf.Min(0.06f, (roof - baseY) * 0.3f);
+                float topY = roof - crownDrop;
+                float lineY = Mathf.Min(baseY + 0.03f, topY);
+                var right = new[]
+                {
+                    new Vector3(wb, baseY, z),
+                    new Vector3(Mathf.Lerp(wb, wt, 0.06f), lineY, z),
+                    new Vector3(Mathf.Lerp(wb, wt, 0.5f), Mathf.Lerp(lineY, topY, 0.5f), z),
+                    new Vector3(wt, topY, z),
+                };
+                verts.AddRange(right);
+                foreach (float cv in crown) verts.Add(new Vector3(wt * cv * 0.97f, roof - crownDrop * Mathf.Pow(Mathf.Abs(cv), 2.5f), z));
+                for (int i = 3; i >= 0; i--) verts.Add(new Vector3(-right[i].x, right[i].y, z));
+                if (k == 0) continue;
+                float zm = z - (GLASS_BACK - GLASS_FRONT) / STATIONS * 0.5f;
+                bool window = zm < 0.42f && zm > -1.24f;
+                bool bPillar = zm < -0.25f && zm > -0.40f;
+                for (int r = 0; r < RING - 1; r++)
+                {
+                    int a0 = (k - 1) * RING + r, a1 = a0 + 1, b0 = k * RING + r, b1 = b0 + 1;
+                    int side = r <= 2 ? r : (r >= RING - 4 ? RING - 2 - r : -1); // 0 chrome line, 1-2 side glass, -1 roof
+                    bool edge = r == 3 || r == RING - 5;
+                    List<int> to;
+                    if (edge) to = paint;                                  // A-pillars and roof rails
+                    else if (side == 0) to = window ? chrome : paint;
+                    else if (side > 0) to = !window ? paint : bPillar ? black : glass;
+                    else to = (zm < 0.12f && zm > -1.16f) ? paint : glass;  // painted roof between screens
+                    to.AddRange(new[] { a0, b1, a1, a0, b0, b1 });
+                }
+            }
+            var mesh = new Mesh { name = "Car glass", subMeshCount = 4 };
+            mesh.SetVertices(verts);
+            mesh.SetTriangles(glass, 0); mesh.SetTriangles(paint, 1); mesh.SetTriangles(black, 2); mesh.SetTriangles(chrome, 3);
+            mesh.RecalculateNormals(); mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>A strip laid on the body between two rows of start points, each walked along `dir` to the paint.</summary>
+        static void Strip(List<Vector3> verts, List<int> tris, Vector3[] rowA, Vector3[] rowB, Vector3 dir)
+        {
+            int n = rowA.Length;
+            var pa = new Vector3[n]; var pb = new Vector3[n]; var ok = new bool[n]; var nrm = new Vector3[n];
+            for (int i = 0; i < n; i++)
+                ok[i] = Hit(rowA[i], dir, out pa[i], out nrm[i]) & Hit(rowB[i], dir, out pb[i], out _);
+            for (int i = 0; i < n - 1; i++)
+            {
+                if (!ok[i] || !ok[i + 1]) continue;
+                int s = verts.Count;
+                verts.Add(pa[i]); verts.Add(pb[i]); verts.Add(pa[i + 1]); verts.Add(pb[i + 1]);
+                var face = Vector3.Cross(pb[i] - pa[i], pa[i + 1] - pa[i]);
+                if (Vector3.Dot(face, nrm[i]) >= 0f) tris.AddRange(new[] { s, s + 1, s + 2, s + 2, s + 1, s + 3 });
+                else tris.AddRange(new[] { s, s + 2, s + 1, s + 2, s + 3, s + 1 });
+            }
+        }
+
+        delegate Vector3 Along(float t, float across);
+
+        static void Band(List<Vector3> v, List<int> t, int steps, Vector3 dir, Along at)
+        {
+            var a = new Vector3[steps + 1]; var b = new Vector3[steps + 1];
+            for (int i = 0; i <= steps; i++) { float f = i / (float)steps; a[i] = at(f, -1f); b[i] = at(f, 1f); }
+            Strip(v, t, a, b, dir);
+        }
+
+        static Mesh Finish(string name, List<Vector3> v, List<int> t)
+        {
+            var m = new Mesh { name = name };
+            m.SetVertices(v); m.SetTriangles(t, 0); m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+
+        static void BuildStrips()
+        {
+            var hv = new List<Vector3>(); var ht = new List<int>();   // headlights
+            var tv = new List<Vector3>(); var tt = new List<int>();   // tail light bar
+            var dv = new List<Vector3>(); var dt = new List<int>();   // dark trim
+            var cv = new List<Vector3>(); var ct = new List<int>();   // chrome
+            var back = Vector3.back; var fwd = Vector3.forward;
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                // Wide, sharp headlights either side of the grille, a little lower at the inner end.
+                Band(hv, ht, 14, back, (f, a) => new Vector3(sx * Mathf.Lerp(0.43f, 0.80f, f), 0.655f + 0.022f * f + a * (0.020f + 0.012f * f), 3f));
+                // Big side intakes in the bumper, and a sharp lower lip.
+                Band(dv, dt, 10, back, (f, a) => new Vector3(sx * Mathf.Lerp(0.50f, 0.80f, f), 0.355f + 0.02f * f + a * (0.065f - 0.02f * f), 3f));
+                // Rear lights: one each side, wrapping round onto the flanks.
+                Band(tv, tt, 14, fwd, (f, a) => new Vector3(sx * Mathf.Lerp(0.40f, 0.84f, f), 0.865f + a * (0.028f + 0.008f * f), -3f));
+                // Side: door gaps, flush handles, a dark sill between the wheels.
+                var inward = new Vector3(-sx, 0, 0);
+                foreach (float gz in new[] { 0.70f, -0.32f })
+                    Band(dv, dt, 8, inward, (f, a) => new Vector3(sx * 2.5f, Mathf.Lerp(0.38f, 0.885f, f), gz + a * 0.0035f));
+                Band(dv, dt, 4, inward, (f, a) => new Vector3(sx * 2.5f, Mathf.Lerp(0.80f, 0.89f, f), -1.26f + a * 0.0035f));
+                foreach (float hz in new[] { 0.28f, -0.74f })
+                    Band(cv, ct, 4, inward, (f, a) => new Vector3(sx * 2.5f, 0.825f + a * 0.012f, hz - 0.17f * f));
+                Band(dv, dt, 24, inward, (f, a) => new Vector3(sx * 2.5f, 0.285f + a * 0.045f, Mathf.Lerp(1.15f, -0.92f, f)));
+                // Chrome strip along the lower doors.
+                Band(cv, ct, 24, inward, (f, a) => new Vector3(sx * 2.5f, 0.345f + a * 0.007f, Mathf.Lerp(1.12f, -0.90f, f)));
+            }
+            // Front: a large gloss-black grille in a chrome frame, with vertical chrome slats.
+            Band(dv, dt, 16, back, (f, a) => new Vector3(Mathf.Lerp(-0.36f, 0.36f, f), 0.53f + a * 0.115f, 3f));
+            Band(cv, ct, 16, back, (f, a) => new Vector3(Mathf.Lerp(-0.37f, 0.37f, f), 0.650f + a * 0.007f, 3f));
+            Band(cv, ct, 16, back, (f, a) => new Vector3(Mathf.Lerp(-0.37f, 0.37f, f), 0.410f + a * 0.007f, 3f));
+            foreach (float gx in new[] { -0.37f, 0.37f })
+                Band(cv, ct, 6, back, (f, a) => new Vector3(gx + a * 0.007f, Mathf.Lerp(0.41f, 0.65f, f), 3f));
+            for (int i = 0; i < 11; i++)
+            {
+                float gx = Mathf.Lerp(-0.30f, 0.30f, i / 10f);
+                Band(cv, ct, 4, back, (f, a) => new Vector3(gx + a * 0.005f, Mathf.Lerp(0.43f, 0.63f, f), 2.99f));
+            }
+            Band(dv, dt, 16, back, (f, a) => new Vector3(Mathf.Lerp(-0.42f, 0.42f, f), 0.31f + a * 0.035f, 3f)); // lower intake
+            // Rear: a chrome line joins the lights across the boot; a diffuser with room for four tailpipes.
+            Band(cv, ct, 16, fwd, (f, a) => new Vector3(Mathf.Lerp(-0.40f, 0.40f, f), 0.865f + a * 0.006f, -3f));
+            Band(dv, dt, 16, fwd, (f, a) => new Vector3(Mathf.Lerp(-0.72f, 0.72f, f), 0.36f + a * 0.06f, -3f));
+            stripMeshes = new[] { Finish("Headlights", hv, ht), Finish("Tail lights", tv, tt), Finish("Trim", dv, dt), Finish("Chrome", cv, ct) };
+        }
+
+        static void Lathe(List<Vector3> verts, List<int> tris, Vector2[] profile, int seg)
+        {
+            int start = verts.Count;
+            for (int k = 0; k <= seg; k++)
+            {
+                float a = 2 * Mathf.PI * k / seg;
+                foreach (var p in profile) verts.Add(new Vector3(p.y, Mathf.Cos(a) * p.x, Mathf.Sin(a) * p.x));
+                if (k == 0) continue;
+                int n = profile.Length, b0 = start + (k - 1) * n, b1 = start + k * n;
+                for (int i = 0; i < n - 1; i++) tris.AddRange(new[] { b0 + i, b1 + i, b0 + i + 1, b0 + i + 1, b1 + i, b1 + i + 1 });
+            }
+        }
+
+        static void BuildWheels()
+        {
+            var v = new List<Vector3>(); var t = new List<int>();
+            Lathe(v, t, new[] {
+                new Vector2(0.26f, 0.105f), new Vector2(0.318f, 0.117f), new Vector2(0.343f, 0.106f), new Vector2(0.353f, 0.078f),
+                new Vector2(0.356f, 0f), new Vector2(0.353f, -0.078f), new Vector2(0.343f, -0.106f), new Vector2(0.318f, -0.117f), new Vector2(0.26f, -0.105f) }, 48);
+            tyreMesh = Finish("Tyre", v, t);
+
+            // 20-inch style rim: a lipped dish and ten slim twisted spokes round a centre cap.
+            v = new List<Vector3>(); t = new List<int>();
+            Lathe(v, t, new[] { new Vector2(0.262f, -0.09f), new Vector2(0.262f, 0.09f), new Vector2(0.253f, 0.106f), new Vector2(0.234f, 0.098f),
+                                new Vector2(0.22f, 0.045f), new Vector2(0.075f, 0.035f), new Vector2(0.055f, 0.06f), new Vector2(0f, 0.062f) }, 48);
+            var parts = new List<CombineInstance> { new CombineInstance { mesh = Finish("Dish", v, t), transform = Matrix4x4.identity } };
+            for (int k = 0; k < 10; k++)
+            {
+                // Five twin spokes: pairs that spread apart towards the rim.
+                var rot = Quaternion.Euler((k / 2) * 72f + (k % 2 == 0 ? -6f : 6f), 0, 0);
+                parts.Add(new CombineInstance { mesh = Look.Cube, transform = Matrix4x4.TRS(rot * new Vector3(0.078f, 0.145f, 0f), rot * Quaternion.Euler(0, 0, -14f), new Vector3(0.03f, 0.16f, 0.026f)) });
+            }
+            rimMesh = new Mesh { name = "Rim" };
+            rimMesh.CombineMeshes(parts.ToArray(), true, true);
+            rimMesh.RecalculateBounds();
+
+            // Dark liner inside each wheel arch, so no paint shows round the tyre.
+            v = new List<Vector3>(); t = new List<int>();
+            const int SEG = 24;
+            float r0 = ARCH_R - 0.004f, x0 = 0.50f * W, x1 = 1.04f * W;
+            for (int k = 0; k <= SEG; k++)
+            {
+                float a = Mathf.PI * k / SEG;
+                var p = new Vector3(0, Mathf.Sin(a) * r0, Mathf.Cos(a) * r0);
+                v.Add(new Vector3(x0, p.y, p.z)); v.Add(new Vector3(x1, p.y, p.z));
+                if (k == 0) continue;
+                int s = v.Count - 4;
+                t.AddRange(new[] { s, s + 1, s + 2, s + 2, s + 1, s + 3 });
+            }
+            linerMesh = Finish("Arch liner", v, t);
+            // Faces must point at the wheel (towards the axis); flip if they point away.
+            var n = linerMesh.normals;
+            if (n.Length > 0 && Vector3.Dot(n[SEG], new Vector3(0, -v[SEG].y, -v[SEG].z)) < 0f)
+            {
+                for (int i = 0; i < t.Count; i += 3) { int x = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = x; }
+                linerMesh = Finish("Arch liner", v, t);
+            }
+        }
+
+        public static GameObject Build(string name, Color paint, bool viz, out List<Renderer> brakeLights)
+        {
+            brakeLights = new List<Renderer>();
+            if (bodyMesh == null) { bodyMesh = BuildBody(); glassMesh = BuildGlass(); BuildStrips(); BuildWheels(); }
+            var root = new GameObject(name);
+            Material body, glass, black, tyre, rim, head, tail, chrome, caliper;
+            if (viz)
+            {
+                body = Look.Get(paint.r > 0.9f ? "VizEgo" : "VizCar");
+                glass = black = tyre = rim = chrome = caliper = Look.Get("VizGround"); head = tail = body;
+            }
+            else
+            {
+                body = Look.Solid("Paint", paint, 0.86f, 0.35f);
+                body.SetFloat("_ClearCoat", 1f);
+                glass = Look.Get("Glass"); black = Look.Get("Gloss black"); tyre = Look.Get("Tyre"); rim = Look.Get("Rim");
+                head = Look.Get("Headlight"); tail = Look.Get("Taillight"); chrome = Look.Get("Chrome"); caliper = Look.Get("Caliper");
+            }
+            Look.Part(root, bodyMesh, body, Vector3.zero, Vector3.one);
+            var g = Look.Part(root, glassMesh, glass, Vector3.zero, Vector3.one);
+            g.GetComponent<MeshRenderer>().sharedMaterials = new[] { glass, body, black, chrome };
+            if (!viz)
+            {
+                Look.Part(root, stripMeshes[0], head, Vector3.zero, Vector3.one).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                var tailGo = Look.Part(root, stripMeshes[1], tail, Vector3.zero, Vector3.one);
+                tailGo.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                brakeLights.Add(tailGo.GetComponent<Renderer>());
+                Look.Part(root, stripMeshes[2], black, Vector3.zero, Vector3.one).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                Look.Part(root, stripMeshes[3], chrome, Vector3.zero, Vector3.one).GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            foreach (float sx in new[] { -1f, 1f })
+            {
+                foreach (float az in new[] { FRONT_AXLE, REAR_AXLE })
+                {
+                    if (!viz)
+                    {
+                        var liner = Look.Part(root, linerMesh, tyre, new Vector3(0, WHEEL_R + 0.02f, az), new Vector3(sx, 1, 1));
+                        liner.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+                    }
+                    var wheel = new GameObject("Wheel");
+                    wheel.transform.SetParent(root.transform, false);
+                    wheel.transform.localPosition = new Vector3(sx * TRACK, WHEEL_R, az);
+                    wheel.transform.localRotation = Quaternion.Euler(0, sx > 0 ? 0 : 180, 0); // rim faces outwards
+                    Look.Part(wheel, tyreMesh, tyre, Vector3.zero, Vector3.one);
+                    Look.Part(wheel, rimMesh, rim, Vector3.zero, Vector3.one);
+                    Look.Part(wheel, Look.Cube, caliper, new Vector3(0.025f, 0.13f, -0.08f), new Vector3(0.055f, 0.11f, 0.17f)).transform.localRotation = Quaternion.Euler(-28, 0, 0);
+                }
+                // Mirror: a small body-coloured pod on a black arm, at the foot of the A-pillar.
+                if (!Hit(new Vector3(sx * 2.5f, 0.86f, 0.40f), new Vector3(-sx, 0, 0), out var foot, out _)) continue;
+                Look.Part(root, Look.Cube, black, foot + new Vector3(sx * 0.03f, 0.07f, 0f), new Vector3(0.08f, 0.02f, 0.05f));
+                var pod = Look.Part(root, Look.Sphere, body, foot + new Vector3(sx * 0.10f, 0.10f, -0.01f), new Vector3(0.11f, 0.085f, 0.17f));
+                pod.transform.localRotation = Quaternion.Euler(0, sx * 12f, 0);
+            }
+            if (!viz)
+            {
+                // Four tailpipes in the diffuser.
+                foreach (float px in new[] { -0.62f, -0.48f, 0.48f, 0.62f })
+                    if (Hit(new Vector3(px, 0.36f, -3f), Vector3.forward, out var pipe, out _))
+                    {
+                        var tip = Look.Part(root, Look.Cylinder, chrome, pipe + new Vector3(0, 0, 0.02f), new Vector3(0.085f, 0.04f, 0.06f));
+                        tip.transform.localRotation = Quaternion.Euler(90, 0, 0);
+                        var hole = Look.Part(root, Look.Cylinder, black, pipe + new Vector3(0, 0, -0.005f), new Vector3(0.068f, 0.04f, 0.046f));
+                        hole.transform.localRotation = Quaternion.Euler(90, 0, 0);
+                    }
+                foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = LAYER;
+            }
+            return root;
+        }
+    }
+}

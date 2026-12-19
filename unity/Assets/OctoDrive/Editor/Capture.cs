@@ -25,6 +25,9 @@ namespace OctoDrive.EditorTools
             Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Day, "2-low");
             sim.orbit = 145f;
             Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "5-car");
+            sim.orbit = 90f;  Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "8-side");
+            sim.orbit = 180f; Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "9-front");
+            sim.orbit = 35f;  Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "10-rear");
             sim.Advance(9f);
             Shot(sim, OctoDriveSim.CameraMode.Top, Mood.Day, "3-top");
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "4-night");

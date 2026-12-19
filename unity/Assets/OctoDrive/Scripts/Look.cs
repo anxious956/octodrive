@@ -46,7 +46,7 @@ namespace OctoDrive
         {
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
             "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
-            "Glass", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
+            "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
             "Rain", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
 
@@ -87,6 +87,7 @@ namespace OctoDrive
                 case "Tyre": return Solid(name, new Color(0.035f, 0.035f, 0.037f), 0.35f);
                 case "Rim": return Solid(name, new Color(0.62f, 0.63f, 0.66f), 0.82f, 1f);
                 case "Caliper": return Solid(name, new Color(0.7f, 0.05f, 0.04f), 0.7f, 0.2f);
+                case "Gloss black": return Solid(name, new Color(0.012f, 0.013f, 0.015f), 0.93f);
                 case "Chrome": return Solid(name, new Color(0.8f, 0.8f, 0.82f), 0.9f, 1f);
                 case "Headlight": return Glow(name, new Color(1f, 0.97f, 0.9f), 1.5f);
                 case "Taillight": return Glow(name, new Color(0.8f, 0.02f, 0.02f), 0.6f);
@@ -480,212 +481,8 @@ namespace OctoDrive
             return mesh;
         }
 
-        // ------------------------------------------------------------ the car body
-
-        const float L = 2.3f;               // half length
-        const float WHEEL_Z = 1.42f, WHEEL_R = 0.36f, ARCH_R = 0.43f;
-        static Mesh bodyMesh, cabinGlassMesh;
-
-        static float Smooth(float a, float b, float t) { t = Mathf.Clamp01(t); t = t * t * (3 - 2 * t); return a + (b - a) * t; }
-
-        /// <summary>Profile through (z, y) points, smoothly joined; z falls from first to last.</summary>
-        static float Profile(float z, params float[] zy)
-        {
-            if (z >= zy[0]) return zy[1];
-            for (int k = 2; k < zy.Length; k += 2)
-                if (z >= zy[k]) return Smooth(zy[k + 1], zy[k - 1], (z - zy[k]) / (zy[k - 2] - zy[k]));
-            return zy[zy.Length - 1];
-        }
-
-        static float HalfWidth(float z)
-        {
-            float t = Mathf.Abs(z) / L;
-            return 0.93f * Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(t, 5f)), 0.2f) * (z > 0 ? 1f - 0.05f * t : 1f);
-        }
-
-        static float BodyTop(float z) => Profile(z, 2.3f, 0.66f, 2.0f, 0.80f, 1.0f, 0.90f, 0.85f, 0.93f, -1.5f, 0.97f, -2.1f, 0.95f, -2.3f, 0.82f);
-
-        static float BodyBottom(float z)
-        {
-            float y = 0.27f + 0.13f * Mathf.Pow(Mathf.Abs(z) / L, 6f);
-            foreach (float wz in new[] { WHEEL_Z, -WHEEL_Z })
-            {
-                float d = Mathf.Abs(z - wz);
-                if (d < ARCH_R) y = Mathf.Max(y, WHEEL_R + 0.02f + Mathf.Sqrt(ARCH_R * ARCH_R - d * d));
-            }
-            return y;
-        }
-
-        /// <summary>The lower body: rounded (superellipse) sections lofted from nose to tail, with wheel arches.</summary>
-        static Mesh BuildBody()
-        {
-            const int STATIONS = 120, RING = 36;
-            var verts = new List<Vector3>(); var tris = new List<int>();
-            for (int k = 0; k <= STATIONS; k++)
-            {
-                float t = -Mathf.Cos(Mathf.PI * k / STATIONS);  // denser near the ends
-                float z = t * L;
-                float w = HalfWidth(z), top = BodyTop(z), bottom = BodyBottom(z);
-                // Round the nose and tail in side view as well as in plan.
-                float end = Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(t), 8f)), 0.125f);
-                float cy = (top + bottom) / 2, h = (top - bottom) / 2 * (0.55f + 0.45f * end);
-                for (int r = 0; r < RING; r++)
-                {
-                    float a = 2 * Mathf.PI * r / RING;
-                    float c = Mathf.Cos(a), sn = Mathf.Sin(a);
-                    float x = w * Mathf.Sign(c) * Mathf.Pow(Mathf.Abs(c), 0.4f);
-                    float y = h * Mathf.Sign(sn) * Mathf.Pow(Mathf.Abs(sn), sn > 0 ? 0.3f : 0.5f);
-                    x *= 1f - 0.06f * Mathf.Max(0f, sn); // sides lean in towards the top
-                    verts.Add(new Vector3(x, cy + y, z));
-                }
-                if (k > 0)
-                    for (int r = 0; r < RING; r++)
-                    {
-                        int a0 = (k - 1) * RING + r, a1 = (k - 1) * RING + (r + 1) % RING, b0 = k * RING + r, b1 = k * RING + (r + 1) % RING;
-                        tris.AddRange(new[] { a0, a1, b1, a0, b1, b0 });
-                    }
-            }
-            var mesh = new Mesh { name = "Car body" };
-            mesh.SetVertices(verts); mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        /// <summary>The cabin: glass all round with a painted roof, sloping windscreen and rear window.</summary>
-        static Mesh BuildCabin()
-        {
-            const int STATIONS = 60;
-            const float FRONT = 1.05f, BACK = -1.98f;
-            var verts = new List<Vector3>(); var glass = new List<int>(); var roof = new List<int>();
-            // Section points from right-bottom over the roof to left-bottom.
-            float[] across = { 1f, 0.97f, 0.86f, 0.5f, 0f, -0.5f, -0.86f, -0.97f, -1f };
-            int RING = across.Length;
-            for (int k = 0; k <= STATIONS; k++)
-            {
-                float z = Mathf.Lerp(FRONT, BACK, k / (float)STATIONS);
-                float baseY = BodyTop(z) - 0.03f;
-                float roofY = Profile(z, FRONT, baseY + 0.02f, 0.0f, 1.42f, -0.55f, 1.43f, BACK, baseY + 0.02f); // long fastback
-                // Windscreen and rear window curve rather than run straight.
-                float wb = HalfWidth(z) * 0.93f, wt = wb * 0.80f;
-                for (int r = 0; r < RING; r++)
-                {
-                    float u = across[r], au = Mathf.Abs(u);
-                    float y = au > 0.95f ? Mathf.Lerp(baseY, roofY - 0.08f, (1f - au) / 0.05f) : roofY - 0.08f * Mathf.Pow(au / 0.95f, 3f);
-                    float x = (au > 0.95f ? Mathf.Lerp(wb, wt, (1f - au) / 0.05f) : wt * au / 0.95f) * Mathf.Sign(u);
-                    verts.Add(new Vector3(x, y, z));
-                }
-                if (k > 0)
-                {
-                    // Glass roof like a modern EV; painted pillars and roof rails frame it.
-                    bool bPillar = z < -0.28f && z > -0.42f;
-                    for (int r = 0; r < RING - 1; r++)
-                    {
-                        int a0 = (k - 1) * RING + r, a1 = a0 + 1, b0 = k * RING + r, b1 = b0 + 1;
-                        bool rail = r == 1 || r == RING - 3;
-                        bool pillar = bPillar && (r == 0 || r == RING - 2);
-                        (rail || pillar ? roof : glass).AddRange(new[] { a0, b1, a1, a0, b0, b1 });
-                    }
-                }
-            }
-            var mesh = new Mesh { name = "Car cabin", subMeshCount = 2 };
-            mesh.SetVertices(verts); mesh.SetTriangles(glass, 0); mesh.SetTriangles(roof, 1);
-            mesh.RecalculateNormals(); mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        static Mesh tyreMesh, rimMesh;
-
-        /// <summary>A surface turned round the X axis from (radius, x) points.</summary>
-        static void Lathe(List<Vector3> verts, List<int> tris, Vector2[] profile, int seg)
-        {
-            int start = verts.Count;
-            for (int k = 0; k <= seg; k++)
-            {
-                float a = 2 * Mathf.PI * k / seg;
-                foreach (var p in profile) verts.Add(new Vector3(p.y, Mathf.Cos(a) * p.x, Mathf.Sin(a) * p.x));
-                if (k == 0) continue;
-                int n = profile.Length, b0 = start + (k - 1) * n, b1 = start + k * n;
-                for (int i = 0; i < n - 1; i++) tris.AddRange(new[] { b0 + i, b1 + i, b0 + i + 1, b0 + i + 1, b1 + i, b1 + i + 1 });
-            }
-        }
-
-        static void BuildWheelMeshes()
-        {
-            // Tyre: rounded shoulders and a sidewall that bulges a little.
-            var v = new List<Vector3>(); var t = new List<int>();
-            Lathe(v, t, new[] {
-                new Vector2(0.24f, 0.10f), new Vector2(0.31f, 0.112f), new Vector2(0.345f, 0.10f), new Vector2(0.36f, 0.07f),
-                new Vector2(0.362f, 0f), new Vector2(0.36f, -0.07f), new Vector2(0.345f, -0.10f), new Vector2(0.31f, -0.112f), new Vector2(0.24f, -0.10f) }, 40);
-            tyreMesh = new Mesh { name = "Tyre" }; tyreMesh.SetVertices(v); tyreMesh.SetTriangles(t, 0); tyreMesh.RecalculateNormals();
-
-            // Rim: a dish with a lip, and five spokes.
-            v = new List<Vector3>(); t = new List<int>();
-            Lathe(v, t, new[] { new Vector2(0.245f, -0.09f), new Vector2(0.245f, 0.085f), new Vector2(0.235f, 0.1f), new Vector2(0.215f, 0.09f), new Vector2(0.20f, 0.03f), new Vector2(0.06f, 0.02f), new Vector2(0f, 0.02f) }, 40);
-            var spoke = new List<CombineInstance>();
-            var rimPart = new Mesh(); rimPart.SetVertices(v); rimPart.SetTriangles(t, 0); rimPart.RecalculateNormals();
-            spoke.Add(new CombineInstance { mesh = rimPart, transform = Matrix4x4.identity });
-            for (int k = 0; k < 5; k++)
-            {
-                var rot = Quaternion.Euler(k * 72f, 0, 0);
-                spoke.Add(new CombineInstance { mesh = Cube, transform = Matrix4x4.TRS(rot * new Vector3(0.075f, 0.13f, 0), rot * Quaternion.Euler(0, 0, -12f), new Vector3(0.04f, 0.19f, 0.055f)) });
-            }
-            rimMesh = new Mesh { name = "Rim" };
-            rimMesh.CombineMeshes(spoke.ToArray(), true, true);
-            rimMesh.RecalculateBounds();
-        }
-
-        /// <summary>A sedan, 4.6 m long and 1.86 m wide, facing +Z. Returns the brake-light renderers.</summary>
-        public static GameObject Car(string name, Color paint, bool viz, out List<Renderer> brakeLights)
-        {
-            brakeLights = new List<Renderer>();
-            var root = new GameObject(name);
-            Material body, glass, tyre, rim, head, tail, trim;
-            if (viz)
-            {
-                body = Get(paint.r > 0.9f ? "VizEgo" : "VizCar");
-                glass = tyre = rim = trim = Get("VizGround"); head = tail = body;
-            }
-            else
-            {
-                body = Solid("Paint", paint, 0.9f, 0.45f);
-                body.SetFloat("_ClearCoat", 1f);
-                glass = Get("Glass"); tyre = Get("Tyre"); rim = Get("Rim"); head = Get("Headlight"); tail = Get("Taillight"); trim = Get("Metal");
-            }
-            if (bodyMesh == null) { bodyMesh = BuildBody(); cabinGlassMesh = BuildCabin(); }
-            Part(root, bodyMesh, body, Vector3.zero, Vector3.one);
-            var cabin = Part(root, cabinGlassMesh, glass, Vector3.zero, Vector3.one);
-            cabin.GetComponent<MeshRenderer>().sharedMaterials = new[] { glass, body };
-
-            if (tyreMesh == null) BuildWheelMeshes();
-            var caliper = viz ? trim : Get("Caliper");
-            foreach (float sx in new[] { -0.80f, 0.80f })
-                foreach (float sz in new[] { -WHEEL_Z, WHEEL_Z })
-                {
-                    var wheel = new GameObject("Wheel");
-                    wheel.transform.SetParent(root.transform, false);
-                    wheel.transform.localPosition = new Vector3(sx, WHEEL_R, sz);
-                    wheel.transform.localRotation = Quaternion.Euler(0, sx > 0 ? 0 : 180, 0); // rim face outwards
-                    Part(wheel, tyreMesh, tyre, Vector3.zero, Vector3.one);
-                    Part(wheel, rimMesh, rim, Vector3.zero, Vector3.one);
-                    Part(wheel, Cylinder, trim, new Vector3(0.09f, 0, 0), new Vector3(0.09f, 0.012f, 0.09f)).transform.localRotation = Quaternion.Euler(0, 0, 90);
-                    Part(wheel, Cube, caliper, new Vector3(0.02f, 0.12f, -0.07f), new Vector3(0.06f, 0.12f, 0.16f)).transform.localRotation = Quaternion.Euler(-30, 0, 0);
-                }
-            foreach (float sx in new[] { -1f, 1f })
-                Part(root, Sphere, trim, new Vector3(sx * 0.86f, 0.36f, 0f), new Vector3(0.12f, 0.12f, 1.9f)); // side skirt
-            // Headlights wrap round the front corners; the tail light is one bar across the back.
-            foreach (float sx in new[] { -1f, 1f })
-            {
-                var h = Part(root, Sphere, head, new Vector3(sx * 0.56f, 0.70f, 2.06f), new Vector3(0.44f, 0.07f, 0.26f));
-                h.transform.localRotation = Quaternion.Euler(0, sx * -18f, 0);
-                var m = Part(root, Sphere, body, new Vector3(sx * 0.97f, 1.02f, 0.72f), new Vector3(0.12f, 0.11f, 0.22f)); // mirror
-                m.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
-            }
-            var bar = Part(root, Sphere, tail, new Vector3(0, 0.88f, -2.13f), new Vector3(1.36f, 0.07f, 0.24f));
-            brakeLights.Add(bar.GetComponent<Renderer>());
-            Part(root, Sphere, trim, new Vector3(0, 0.46f, 2.18f), new Vector3(0.95f, 0.16f, 0.2f)); // lower grille
-            Part(root, Sphere, head, new Vector3(0, 0.74f, 2.17f), new Vector3(1.0f, 0.025f, 0.12f)); // light strip
-            return root;
-        }
+        /// <summary>A car facing +Z (see CarModel). Returns the brake-light renderers.</summary>
+        public static GameObject Car(string name, Color paint, bool viz, out List<Renderer> brakeLights) => CarModel.Build(name, paint, viz, out brakeLights);
 
         public static GameObject Part(GameObject parent, Mesh mesh, Material mat, Vector3 pos, Vector3 scale)
         {

@@ -56,7 +56,7 @@ namespace OctoDrive
             city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs };
             city.Build(world.transform);
 
-            egoCar = Look.Car("Ego", new Color(0.92f, 0.93f, 0.95f), false, out egoBrakes);
+            egoCar = Look.Car("Ego", new Color(0.20f, 0.21f, 0.23f), false, out egoBrakes); // graphite grey metallic
             egoCar.transform.SetParent(world.transform, false);
             foreach (var n in sim.traffic.npcs)
             {

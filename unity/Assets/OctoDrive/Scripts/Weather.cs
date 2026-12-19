@@ -148,6 +148,7 @@ namespace OctoDrive
             probeCamera.enabled = false;
             probeCamera.nearClipPlane = 0.5f; probeCamera.farClipPlane = 500f;
             probeCamera.clearFlags = CameraClearFlags.Skybox;
+            probeCamera.cullingMask = ~(1 << CarModel.LAYER); // a car must not reflect itself
             var probeGo = new GameObject("Reflection probe");
             probeGo.transform.SetParent(parent, false);
             probe = probeGo.AddComponent<ReflectionProbe>();
