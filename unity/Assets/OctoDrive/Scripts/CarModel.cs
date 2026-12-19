@@ -440,6 +440,7 @@ namespace OctoDrive
             foreach (var r in inst.GetComponentsInChildren<Renderer>())
                 if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
             inst.transform.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
+            TurnPanelsOut(inst, root.transform.position + Vector3.up * (b.size.y * 0.45f));
 
             var body = Look.Solid("Paint", paint, 0.80f, 0.28f);
             body.SetFloat("_ClearCoat", 1f); body.SetFloat("_ClearCoatSmoothness", 0.95f);
@@ -463,26 +464,97 @@ namespace OctoDrive
             };
             var plastic = Look.Solid("Black plastic", new Color(0.018f, 0.018f, 0.02f), 0.62f);
             var tail = Look.Get("Taillight");
+            var keys = new Dictionary<Renderer, string>();
             foreach (var r in inst.GetComponentsInChildren<Renderer>())
             {
                 var mats = r.sharedMaterials;
                 bool lamp = false;
+                keys[r] = "";
                 for (int i = 0; i < mats.Length; i++)
                 {
                     string key = mats[i] == null ? "" : mats[i].name.Replace(" ", "").Replace("_", "").Replace("(Instance)", "").ToLowerInvariant();
+                    keys[r] += key + ";";
                     mats[i] = map.TryGetValue(key, out var m) ? m : plastic;
                     if (mats[i] == tail) lamp = true;
                 }
                 r.sharedMaterials = mats;
                 if (lamp) brakeLights.Add(r);
-                // The model's faces do not all point outwards, so draw both sides.
+                // A few thin parts are single surfaces seen from both sides.
                 foreach (var mm in mats) mm.SetFloat("_Cull", 0f);
                 // Small parts need no shadows of their own; this keeps a very detailed model affordable.
                 if (r.bounds.size.magnitude < 0.25f) r.shadowCastingMode = ShadowCastingMode.Off;
             }
             Look.Get("BrakeOn").SetFloat("_Cull", 0f); // swapped in for the tail lights when braking
+            RigWheels(root, keys);
             foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = LAYER;
             return root;
+        }
+
+        /// <summary>Gathers each wheel's tyre, rim, disc and nuts under pivots, so they can turn and steer.</summary>
+        static void RigWheels(GameObject root, Dictionary<Renderer, string> keys)
+        {
+            var rig = root.AddComponent<WheelRig>();
+            foreach (var kv in keys)
+            {
+                if (!kv.Value.Contains("tire")) continue;
+                var tb = kv.Key.bounds;
+                float radius = tb.extents.y;
+                var steer = new GameObject("Wheel steer").transform;
+                steer.SetParent(root.transform, false);
+                steer.position = tb.center;
+                var spin = new GameObject("Wheel spin").transform;
+                spin.SetParent(steer, false);
+                foreach (var other in keys)
+                {
+                    var ob = other.Key.bounds;
+                    var d = ob.center - tb.center;
+                    bool near = Mathf.Abs(d.x) < tb.extents.x + 0.03f && new Vector2(d.y, d.z).magnitude < radius * 0.9f;
+                    if (!near || ob.size.magnitude > tb.size.magnitude * 1.05f) continue;
+                    // Calipers stay still and only steer; everything else turns with the wheel.
+                    bool caliper = other.Value.Contains("brake;") && !other.Value.Contains("brakedisk");
+                    other.Key.transform.SetParent(caliper ? steer : spin, true);
+                }
+                rig.Add(steer, spin, radius, tb.center.z > 0f);
+            }
+        }
+
+        /// <summary>Many panels of the downloaded model face into the car; flip every part whose faces
+        /// mostly point inwards, so it is lit from the outside.</summary>
+        static void TurnPanelsOut(GameObject car, Vector3 centre)
+        {
+            foreach (var mf in car.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = mf.sharedMesh;
+                if (mesh == null || !mesh.isReadable) continue;
+                var v = mesh.vertices; var tr = mf.transform;
+                long inward = 0, total = 0;
+                for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                {
+                    var t = mesh.GetTriangles(sub);
+                    for (int i = 0; i < t.Length; i += 3)
+                    {
+                        Vector3 a = tr.TransformPoint(v[t[i]]), bb = tr.TransformPoint(v[t[i + 1]]), c = tr.TransformPoint(v[t[i + 2]]);
+                        if (Vector3.Dot(Vector3.Cross(bb - a, c - a), (a + bb + c) / 3 - centre) < 0) inward++;
+                        total++;
+                    }
+                }
+                if (total == 0 || inward < total * 0.6f) continue;
+                var flipped = Object.Instantiate(mesh);
+                flipped.name = mesh.name + " (turned out)";
+                for (int sub = 0; sub < flipped.subMeshCount; sub++)
+                {
+                    var t = flipped.GetTriangles(sub);
+                    for (int i = 0; i < t.Length; i += 3) { int x = t[i + 1]; t[i + 1] = t[i + 2]; t[i + 2] = x; }
+                    flipped.SetTriangles(t, sub, false);
+                }
+                var n = flipped.normals;
+                for (int i = 0; i < n.Length; i++) n[i] = -n[i];
+                flipped.normals = n;
+                var tan = flipped.tangents;
+                for (int i = 0; i < tan.Length; i++) tan[i] = new Vector4(-tan[i].x, -tan[i].y, -tan[i].z, tan[i].w);
+                if (tan.Length > 0) flipped.tangents = tan;
+                mf.sharedMesh = flipped;
+            }
         }
 
         static readonly Dictionary<string, Material> tinted = new Dictionary<string, Material>();

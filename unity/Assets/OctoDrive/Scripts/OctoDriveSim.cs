@@ -135,6 +135,8 @@ namespace OctoDrive
         {
             var e = sim.ego;
             egoCar.transform.SetPositionAndRotation(World.ToUnity(e.x, 0f, e.z), World.Yaw(e.heading));
+            var rig = egoCar.GetComponent<WheelRig>();
+            if (rig != null) rig.Drive(e.v, e.steer, dt);
             SetBrakes(egoBrakes, e.accel < -0.4f || e.v < 0.3f);
             for (int n = 0; n < npcCars.Count; n++)
             {

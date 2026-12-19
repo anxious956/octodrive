@@ -174,6 +174,12 @@ namespace OctoDrive.EditorTools
             sim.buildingPrefabs = buildings.ToArray();
             sim.treePrefabs = trees.ToArray();
             sim.daySky = AssetDatabase.LoadAssetAtPath<Material>(AssetPacks.Sky);
+            // The car's meshes must be readable so its inward-facing panels can be turned out at run time.
+            if (AssetImporter.GetAtPath(AssetPacks.EgoCar) is ModelImporter car && !car.isReadable)
+            {
+                car.isReadable = true;
+                car.SaveAndReimport();
+            }
             sim.egoModel = AssetDatabase.LoadAssetAtPath<GameObject>(AssetPacks.EgoCar);
             Debug.Log($"OctoDrive setup: {buildings.Count} building models, {trees.Count} tree models, photo sky {(sim.daySky != null ? "yes" : "no")}.");
         }

@@ -53,6 +53,40 @@ namespace OctoDrive.EditorTools
             Debug.Log("OctoDrive car report written");
         }
 
+        /// <summary>Checks the car's surfaces: faces whose winding disagrees with their normals, or that face inwards.</summary>
+        public static void CarFaces()
+        {
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(EgoCar);
+            var inst = Object.Instantiate(go);
+            var sb = new System.Text.StringBuilder();
+            Bounds all = default; bool first = true;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>()) if (first) { all = r.bounds; first = false; } else all.Encapsulate(r.bounds);
+            foreach (var mf in inst.GetComponentsInChildren<MeshFilter>())
+            {
+                var mesh = mf.sharedMesh; var r = mf.GetComponent<Renderer>();
+                var v = mesh.vertices; var n = mesh.normals; var tr = mf.transform;
+                string mats = string.Join(",", System.Array.ConvertAll(r.sharedMaterials, m => m == null ? "null" : m.name));
+                if (!mats.Contains("car colour") && !mats.Contains("Lit")) continue;
+                for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                {
+                    var t = mesh.GetTriangles(sub);
+                    int total = t.Length / 3, disagree = 0, inward = 0;
+                    for (int i = 0; i < t.Length; i += 3)
+                    {
+                        Vector3 a = tr.TransformPoint(v[t[i]]), b = tr.TransformPoint(v[t[i + 1]]), c = tr.TransformPoint(v[t[i + 2]]);
+                        var f = Vector3.Cross(b - a, c - a);
+                        var vn = n.Length > 0 ? tr.TransformDirection(n[t[i]] + n[t[i + 1]] + n[t[i + 2]]) : f;
+                        if (Vector3.Dot(f, vn) < 0) disagree++;
+                        var mid = (a + b + c) / 3 - all.center;
+                        if (Vector3.Dot(f, mid) < 0) inward++;
+                    }
+                    sb.AppendLine($"{mf.name} sub{sub} {r.sharedMaterials[Mathf.Min(sub, r.sharedMaterials.Length - 1)]?.name}: tris {total}, winding≠normal {disagree}, facing in {inward}  size {r.bounds.size}");
+                }
+            }
+            Object.DestroyImmediate(inst);
+            File.WriteAllText("Captures/car-faces.txt", sb.ToString());
+        }
+
         [MenuItem("OctoDrive/Convert asset packs to URP")]
         public static void Convert()
         {
