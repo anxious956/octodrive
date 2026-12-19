@@ -1,4 +1,4 @@
-// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
+﻿// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
 // reflection cube map taken near the car so paint and wet roads reflect the city around them.
 using System.Collections.Generic;
 using UnityEngine;
@@ -138,7 +138,8 @@ namespace OctoDrive
                 {
                     float u = (x + 0.5f) / GW * 2f - 1f, v = (y + 0.5f) / GH; // v = 0 under the lamp
                     float across = Mathf.Clamp01(1f - u * u);
-                    float along = Mathf.Pow(1f - v, 1.6f) * Mathf.Clamp01(v * 12f);
+                    // Brightest at the lamp's mirror image (middle), smeared towards the bumper and the viewer by the rain-roughened road.
+                    float along = v < 0.45f ? Mathf.Lerp(0.5f, 1f, v / 0.45f) : Mathf.Pow(1f - (v - 0.45f) / 0.55f, 1.5f);
                     gp[y * GW + x] = new Color(1f, 1f, 1f, across * across * along);
                 }
             glowTex.SetPixels(gp); glowTex.Apply(true);
@@ -150,7 +151,7 @@ namespace OctoDrive
                 streak.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
                 var sr = streak.GetComponent<MeshRenderer>();
                 sr.sharedMaterial = tailGlow; sr.shadowCastingMode = ShadowCastingMode.Off; sr.receiveShadows = false;
-                streaks.Add((streak.transform, new Vector3(sx, 0f, -2.42f)));
+                streaks.Add((streak.transform, new Vector3(sx, 0f, -2.5f))); // just behind the bumper, clear of the contact shadow
             }
             this.egoCar = egoCar;
 
@@ -237,7 +238,7 @@ namespace OctoDrive
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = cube;
 
-            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name == "Shop" ? Mathf.Max(0.35f, p.windows * 0.9f) : p.windows)); // shops are lit by day too
+            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name == "Shop" ? Mathf.Max(0.26f, p.windows * 0.9f) : p.windows)); // shops are lit by day too
             foreach (var pair in modelGlow)
             {
                 pair.Key.EnableKeyword("_EMISSION");
@@ -280,7 +281,9 @@ namespace OctoDrive
                 if (!st.t.gameObject.activeSelf) continue;
                 Vector3 foot = egoCar.transform.TransformPoint(st.at); foot.y = 0.02f;
                 Vector3 to = camera - foot; to.y = 0f;
-                float len = Mathf.Clamp(to.magnitude * 0.45f, 1.5f, 4.5f);
+                // A lamp ~0.95 m up is mirrored where the road is h/(h+H) of the way to a camera H above it.
+                float mirror = to.magnitude * 0.95f / (0.95f + Mathf.Max(0.3f, camera.y - foot.y));
+                float len = Mathf.Clamp(mirror * 2.2f, 1.5f, 6f);
                 if (to.sqrMagnitude < 0.01f) continue;
                 st.t.SetPositionAndRotation(foot + to.normalized * (len / 2f), Quaternion.LookRotation(to) * Quaternion.Euler(90f, 0f, 0f));
                 st.t.localScale = new Vector3(0.42f, len, 1f);
@@ -288,7 +291,7 @@ namespace OctoDrive
 
             // Reflections: all six faces at once only when asked; otherwise one face a frame, so there is
             // never one heavy frame (that caused a stutter twice a second).
-            probeCamera.transform.position = car + Vector3.up * 2.2f;
+            probeCamera.transform.position = car + Vector3.up * 3.5f; // above the roof, clear of the trees beside the car
             if (now) probeCamera.RenderToCubemap(cube);
             else { probeCamera.RenderToCubemap(cube, 1 << probeFace); probeFace = (probeFace + 1) % 6; }
         }

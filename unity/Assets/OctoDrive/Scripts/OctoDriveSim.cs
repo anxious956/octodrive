@@ -252,22 +252,22 @@ namespace OctoDrive
             var e = sim.ego;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 15 };
             style.normal.textColor = Color.white;
-            if (sim.time - sim.lastCrash < 0.5f)
+            if (sim.time - sim.lastCrash < 0.35f)
             {
-                // A red flash at the screen's edges.
+                // A brief red flash at the screen's edges.
                 var old = GUI.color;
-                GUI.color = new Color(1f, 0f, 0f, 0.45f * (1f - (sim.time - sim.lastCrash) / 0.5f));
-                float edge = Screen.height * 0.06f;
+                GUI.color = new Color(1f, 0f, 0f, 0.35f * (1f - (sim.time - sim.lastCrash) / 0.35f));
+                float edge = Screen.height * 0.035f;
                 GUI.DrawTexture(new Rect(0, 0, Screen.width, edge), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(0, Screen.height - edge, Screen.width, edge), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(0, 0, edge, Screen.height), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(Screen.width - edge, 0, edge, Screen.height), Texture2D.whiteTexture);
                 GUI.color = old;
             }
-            if (sim.time - sim.lastCrash < 2f)
+            if (sim.time - sim.lastCrash < 1f)
             {
-                var big = new GUIStyle(style) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-                big.normal.textColor = new Color(1f, 0.25f, 0.2f);
+                var big = new GUIStyle(style) { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                big.normal.textColor = new Color(1f, 0.25f, 0.2f, 1f - (sim.time - sim.lastCrash));
                 GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 60), $"CRASH! You hit {sim.lastCrashWhat}", big);
             }
             string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";

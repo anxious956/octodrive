@@ -362,6 +362,9 @@ namespace OctoDrive
         public readonly List<Rect> obstacles = new List<Rect>();
         /// <summary>How hard the last crash was, in m/s.</summary>
         public float lastCrashSpeed;
+        /// <summary>The solid thing last touched, and the one hit in the last counted crash.</summary>
+        public Rect lastBlocked, lastCrashRect;
+        public float lastCrashX, lastCrashZ, lastCrashHeading;
         /// <summary>When a wheel last went over a kerb, and how fast.</summary>
         public float lastBump = -99f, lastBumpSpeed;
         bool[] kerbWheel = new bool[4];
@@ -374,7 +377,10 @@ namespace OctoDrive
             {
                 if (x + reach < r.xMin || x - reach > r.xMax || z + reach < r.yMin || z - reach > r.yMax) continue;
                 if (World.Overlap(x, z, heading, egoHalfL, egoHalfW, r.center.x, r.center.y, 0f, r.height / 2f, r.width / 2f))
-                    return r.width * r.height > 4f ? "a building" : "a post";
+                {
+                    lastBlocked = r;
+                    return r.width * r.height > 4f ? "a building" : r.width < 0.45f ? "a post" : "a tree";
+                }
             }
             return null;
         }
@@ -445,6 +451,7 @@ namespace OctoDrive
         void Collide()
         {
             string what = Blocked(ego.x, ego.z, ego.heading);
+            Rect touched = lastBlocked;
             if (what == null)
                 foreach (var n in traffic.npcs)
                     if (World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, World.CAR_HALF_L, World.CAR_HALF_W))
@@ -458,7 +465,12 @@ namespace OctoDrive
             ego.x = prevX; ego.z = prevZ; ego.heading = prevHeading;
             float hit = ego.v;
             // Count real impacts, not every step spent pushing against a wall.
-            if (Mathf.Abs(hit) > 1.5f) { crashes++; lastCrash = time; lastCrashWhat = what; lastCrashSpeed = Mathf.Abs(hit); }
+            if (Mathf.Abs(hit) > 1.5f)
+            {
+                crashes++; lastCrash = time; lastCrashWhat = what; lastCrashSpeed = Mathf.Abs(hit);
+                lastCrashRect = what == "a car" ? default : touched;
+                lastCrashX = ego.x; lastCrashZ = ego.z; lastCrashHeading = ego.heading;
+            }
             float back = Mathf.Clamp(hit * 0.04f, -0.3f, 0.3f);
             float bx = ego.x - Mathf.Sin(ego.heading) * back, bz = ego.z - Mathf.Cos(ego.heading) * back;
             if (Mathf.Abs(back) > 0.01f && Blocked(bx, bz, ego.heading) == null) { ego.x = bx; ego.z = bz; }

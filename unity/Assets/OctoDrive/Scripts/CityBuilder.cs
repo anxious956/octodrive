@@ -77,13 +77,15 @@ namespace OctoDrive
             float scale = Mathf.Min(1f, room / Mathf.Max(size.x, size.z));
             var go = Place(prefab, cx, cz, yaw, scale);
             // The walls: everything that stands on the ground (awnings and signs higher up overhang the pavement).
-            bool any = false; Bounds foot = default;
+            // One box per part that stands on the ground and is taller than a person: low plinths, steps and
+            // planters stay passable, and one big box over the whole model no longer reaches out over the pavement.
             foreach (var r in go.GetComponentsInChildren<Renderer>())
             {
-                if (r.bounds.min.y > 1.5f) continue;
-                if (!any) { foot = r.bounds; any = true; } else foot.Encapsulate(r.bounds);
+                var rb = r.bounds;
+                if (r is ParticleSystemRenderer || rb.min.y > 1.5f || rb.max.y < 2.2f) continue;
+                if (rb.size.x * rb.size.z < 0.05f) continue;
+                Solid(-rb.center.x, rb.center.z, rb.size.x, rb.size.z);
             }
-            if (any) Solid(-foot.center.x, foot.center.z, foot.size.x, foot.size.z);
             // Work on copies of the pack's materials: changing the originals (night glow) wrote the changes
             // back into the Asset Store files.
             foreach (var r in go.GetComponentsInChildren<Renderer>())
@@ -314,7 +316,7 @@ namespace OctoDrive
 
             Solid(cx, cz, w - 0.5f, d - 0.5f);
             // Ground floor: shop windows under a sign band, set slightly back.
-            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 8f, SHOP, 0f), Look.Get("Shop"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
+            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get("Shop"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f); // cornice over the shops
 
             // Upper floors; tall buildings step back near the top.

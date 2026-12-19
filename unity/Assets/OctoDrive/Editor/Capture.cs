@@ -89,12 +89,13 @@ namespace OctoDrive.EditorTools
             Frame(sim, "drive/warmup.jpg", 0f); // the first frame has no colour grading yet
             File.Delete("Captures/drive/warmup.jpg");
             int inside = 0, frame = 0;
-            float crashAt = -1f;
+            float crashAt = -1f, firstX = 0f, firstZ = 0f, firstH = 0f;
+            Rect firstRect = default; string firstWhat = "";
             for (int k = 0; k < 60 * 20; k++)
             {
                 // Turn into the nearest building, back away from it a second after the crash, then drive on.
                 float t = k / 60f;
-                if (crashAt < 0f && s.crashes > 0) crashAt = t;
+                if (crashAt < 0f && s.crashes > 0) { crashAt = t; firstRect = s.lastCrashRect; firstX = s.lastCrashX; firstZ = s.lastCrashZ; firstH = s.lastCrashHeading; firstWhat = s.lastCrashWhat; }
                 Command cmd;
                 if (crashAt < 0f) cmd = new Command { steer = t < 6f ? 0.25f : 0f, accel = 4.5f };
                 else if (t < crashAt + 1f) cmd = new Command { steer = 0f, accel = -0.4f };
@@ -104,6 +105,32 @@ namespace OctoDrive.EditorTools
                 s.Step(1f / 60f);
                 if (s.Blocked(s.ego.x, s.ego.z, s.ego.heading) != null) inside++;
                 if (k % 10 == 0) Frame(sim, $"drive/f_{frame++:000}.jpg", 1f / 6f);
+            }
+            // Back to the first crash, with the solid boxes nearby drawn in (the one hit in yellow).
+            if (s.crashes > 0)
+            {
+                var hitRect = firstRect;
+                s.ego.Place(firstX, firstZ, firstH, 0f);
+                s.prevX = firstX; s.prevZ = firstZ; s.prevHeading = firstH;
+                var boxes = new GameObject("Crash boxes");
+                var red = Look.Solid("Box red", new Color(1f, 0.1f, 0.1f), 0.2f);
+                var yellow = Look.Solid("Box yellow", new Color(1f, 0.85f, 0.1f), 0.2f);
+                foreach (var r in s.obstacles)
+                {
+                    if (Mathf.Abs(r.center.x - firstX) > 30f || Mathf.Abs(r.center.y - firstZ) > 30f) continue;
+                    var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    b.transform.SetParent(boxes.transform);
+                    b.transform.position = World.ToUnity(r.center.x, 0.3f, r.center.y);
+                    b.transform.localScale = new Vector3(r.width, 0.25f, r.height);
+                    b.GetComponent<Renderer>().sharedMaterial = r == hitRect ? yellow : red;
+                }
+                sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+                sim.Sync(true);
+                Frame(sim, "drive/boxes-chase.jpg", 0f);
+                sim.cameraMode = OctoDriveSim.CameraMode.Top;
+                sim.Sync(true);
+                Frame(sim, "drive/boxes-top.jpg", 0f);
+                Debug.Log($"OctoDrive crash test: first hit {firstWhat} box {hitRect}");
             }
             Debug.Log($"OctoDrive crash test: crashes {s.crashes} (last: {s.lastCrashWhat}), frames overlapping something {inside}, first crash at {crashAt:0.0} s, car at ({s.ego.x:0.0}, {s.ego.z:0.0}) speed {s.ego.v:0.0}");
         }
@@ -129,11 +156,14 @@ namespace OctoDrive.EditorTools
                     crashLabel = Labels.Render("Crash", 3f, 0.6f, 600, new Color(0f, 0f, 0f, 0f), st => st.Text("CRASH!", 0f, 0f, 0.42f, new Color(1f, 0.25f, 0.2f)));
                 GL.PushMatrix();
                 GL.LoadPixelMatrix(0, W, H, 0);
-                var edge = new Color(1f, 0f, 0f, 0.45f * (1f - since));
-                float e = H * 0.06f;
-                foreach (var r in new[] { new Rect(0, 0, W, e), new Rect(0, H - e, W, e), new Rect(0, 0, e, H), new Rect(W - e, 0, e, H) })
-                    Graphics.DrawTexture(r, Texture2D.whiteTexture, new Rect(0, 0, 1, 1), 0, 0, 0, 0, edge);
-                Graphics.DrawTexture(new Rect(W / 2 - 300, H * 0.2f, 600, 120), crashLabel);
+                float e = H * 0.035f;
+                if (since < 0.35f)
+                {
+                    var edge = new Color(1f, 0f, 0f, 0.35f * (1f - since / 0.35f));
+                    foreach (var r in new[] { new Rect(0, 0, W, e), new Rect(0, H - e, W, e), new Rect(0, 0, e, H), new Rect(W - e, 0, e, H) })
+                        Graphics.DrawTexture(r, Texture2D.whiteTexture, new Rect(0, 0, 1, 1), 0, 0, 0, 0, edge);
+                }
+                Graphics.DrawTexture(new Rect(W / 2 - 150, H * 0.2f, 300, 60), crashLabel, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(0.5f, 0.5f, 0.5f, 0.5f * (1f - since)));
                 GL.PopMatrix();
             }
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);

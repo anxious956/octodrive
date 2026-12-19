@@ -325,16 +325,26 @@ namespace OctoDrive
         }
 
         /// <summary>One shopfront, 8 m wide and 4.6 m tall: base, big windows, door, sign band.</summary>
+        /// <summary>Four shop fronts side by side (32 m of street): a grocer, a cafe, a clothes shop and one
+        /// shut behind its shutter. Colour, gloss (smoothness in alpha) and the glow of the lit interior.</summary>
         static (Texture2D, Texture2D, Texture2D) ShopTex()
         {
-            const int W = 512, H = 512;
-            var albedo = NewTex("Shop", W, false); var gloss = NewTex("ShopGloss", W, true); var glow = NewTex("ShopGlow", W, false);
+            const int BAY = 512, W = BAY * 4, H = 512;
+            Texture2D Make(string n, bool linear)
+            {
+                var t = new Texture2D(W, H, TextureFormat.RGBA32, true, linear) { name = n, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+                Made.Add(t);
+                return t;
+            }
+            var albedo = Make("Shop", false); var gloss = Make("ShopGloss", true); var glow = Make("ShopGlow", false);
             var a = new Color[W * H]; var g = new Color[W * H]; var e = new Color[W * H];
-            Color[] signs = { new Color(0.55f, 0.08f, 0.08f), new Color(0.08f, 0.22f, 0.40f), new Color(0.10f, 0.30f, 0.18f), new Color(0.12f, 0.12f, 0.13f) };
+            Color[] signs = { new Color(0.10f, 0.28f, 0.16f), new Color(0.30f, 0.17f, 0.10f), new Color(0.12f, 0.12f, 0.14f), new Color(0.42f, 0.10f, 0.10f) };
+            Color Soft(Color c, float k) { float l = (c.r + c.g + c.b) / 3f; return Color.Lerp(new Color(l, l, l), c, k); }
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                 {
-                    float fx = x / (float)W, fy = y / (float)H;
+                    int kind = x / BAY, bx = x % BAY;
+                    float fx = bx / (float)BAY, fy = y / (float)H;
                     Color c; float metal = 0f, smooth = 0.2f; Color glowC = Color.black;
                     bool door = fx > 0.70f && fx < 0.86f && fy > 0.05f && fy < 0.70f;
                     bool window = !door && fy > 0.12f && fy < 0.70f && fx > 0.04f && fx < 0.96f && !(fx > 0.68f && fx < 0.88f);
@@ -342,31 +352,66 @@ namespace OctoDrive
                     if (fy >= 0.80f)
                     {
                         // Sign band with blocky light "letters".
-                        var sc = signs[1];
-                        bool letter = fy > 0.86f && fy < 0.94f && fx > 0.18f && fx < 0.82f && (x / 22) % 2 == 0 && Hash(x / 22, 0, 9) > 0.2f;
-                        c = letter ? new Color(0.95f, 0.92f, 0.85f) : sc; smooth = 0.5f;
-                        glowC = letter ? new Color(1f, 0.95f, 0.8f) * 1.5f : Color.black;
+                        var sc = signs[kind];
+                        bool letter = kind != 3 && fy > 0.86f && fy < 0.94f && fx > 0.22f && fx < 0.78f && (bx / 22) % 2 == 0 && Hash(bx / 22, kind, 9) > 0.2f;
+                        c = letter ? new Color(0.92f, 0.90f, 0.84f) : sc; smooth = 0.5f;
+                        glowC = letter ? new Color(1f, 0.95f, 0.8f) * 1.3f : Color.black;
+                    }
+                    else if (kind == 3 && (window || door))
+                    {
+                        // Shut: a ribbed grey shutter, no light behind it.
+                        float rib = Mathf.Repeat(y / 7f, 1f) < 0.25f ? 0.78f : 1f;
+                        c = new Color(0.42f, 0.43f, 0.44f) * rib * (0.92f + 0.08f * Fbm(x / 60f, y / 60f, 5)); metal = 0.6f; smooth = 0.35f;
                     }
                     else if (window || door)
                     {
-                        // A lit shop seen through the glass: back wall, shelves of goods, a row of ceiling lights.
                         float wy = (fy - 0.12f) / 0.58f; // 0 at the sill, 1 at the top of the glass
-                        Color room = Color.Lerp(new Color(0.62f, 0.56f, 0.48f), new Color(0.80f, 0.76f, 0.70f), wy) * (0.85f + 0.15f * Fbm(x / 40f, y / 40f, 31));
-                        int shelf = Mathf.FloorToInt(wy * 6f);
-                        float inShelf = wy * 6f - shelf;
-                        if (shelf >= 1 && shelf <= 4 && !door)
+                        Color room;
+                        if (kind == 0)
                         {
-                            if (inShelf < 0.08f) room = new Color(0.25f, 0.22f, 0.2f);          // shelf board
-                            else if (inShelf < 0.75f)
+                            // Grocer: pale wall, shelves of goods in muted colours.
+                            room = Color.Lerp(new Color(0.62f, 0.60f, 0.56f), new Color(0.78f, 0.77f, 0.74f), wy);
+                            int shelf = Mathf.FloorToInt(wy * 6f); float inShelf = wy * 6f - shelf;
+                            if (shelf >= 1 && shelf <= 4 && !door)
                             {
-                                int item = x / 9;
-                                float h = Hash(item, shelf, 44);
-                                if (h > 0.18f && (x % 9) > 0) room = Color.HSVToRGB(Hash(item / 3, shelf, 45), 0.35f + 0.4f * h, 0.45f + 0.45f * Hash(item, shelf, 46));
+                                if (inShelf < 0.08f) room = new Color(0.30f, 0.29f, 0.28f);
+                                else if (inShelf < 0.72f)
+                                {
+                                    int item = bx / 9; float h = Hash(item, shelf, 44);
+                                    if (h > 0.25f && (bx % 9) > 0) room = Soft(Color.HSVToRGB(Hash(item / 3, shelf, 45), 0.25f + 0.25f * h, 0.45f + 0.35f * Hash(item, shelf, 46)), 0.6f);
+                                }
                             }
                         }
-                        if (wy > 0.93f && (x % 48) > 12 && (x % 48) < 36) room = new Color(1.6f, 1.55f, 1.4f); // ceiling lights
-                        c = room * 0.22f;
-                        metal = 0.1f; smooth = 0.95f;
+                        else if (kind == 1)
+                        {
+                            // Cafe: warm dark wood, a counter, tables and pendant lamps.
+                            room = Color.Lerp(new Color(0.30f, 0.20f, 0.13f), new Color(0.42f, 0.30f, 0.20f), wy);
+                            if (wy < 0.32f && fx > 0.08f && fx < 0.62f) room = new Color(0.22f, 0.15f, 0.10f);            // counter
+                            for (int t = 0; t < 3; t++)
+                            {
+                                float tx = 0.15f + t * 0.17f;
+                                if (Mathf.Abs(fx - tx) < 0.05f && Mathf.Abs(wy - 0.40f) < 0.025f) room = new Color(0.16f, 0.12f, 0.09f); // table top
+                                float dx = (fx - tx) * 4f, dy = (wy - 0.80f) * 2.2f;
+                                if (dx * dx + dy * dy < 0.012f) room = new Color(1.6f, 1.25f, 0.8f);                      // pendant lamp
+                                if (Mathf.Abs(fx - tx) < 0.002f && wy > 0.82f) room = new Color(0.1f, 0.1f, 0.1f);          // its cord
+                            }
+                        }
+                        else
+                        {
+                            // Clothes: a white room, a rail with a few garments, spot lights.
+                            room = Color.Lerp(new Color(0.70f, 0.69f, 0.67f), new Color(0.86f, 0.85f, 0.83f), wy);
+                            if (Mathf.Abs(wy - 0.78f) < 0.008f && fx > 0.08f && fx < 0.62f) room = new Color(0.25f, 0.25f, 0.26f); // rail
+                            int item = Mathf.FloorToInt((fx - 0.1f) / 0.07f);
+                            float ix = 0.1f + item * 0.07f + 0.035f;
+                            if (fx > 0.1f && fx < 0.6f && Hash(item, 3, 51) > 0.3f && Mathf.Abs(fx - ix) < 0.022f && wy > 0.38f && wy < 0.77f)
+                                room = Soft(Color.HSVToRGB(Hash(item, 3, 52), 0.25f, 0.25f + 0.5f * Hash(item, 3, 53)), 0.5f);
+                            if (wy > 0.95f && (bx % 64) > 26 && (bx % 64) < 38) room = new Color(1.5f, 1.5f, 1.45f);
+                        }
+                        if (kind == 0 && wy > 0.93f && (bx % 48) > 12 && (bx % 48) < 36) room = new Color(1.5f, 1.48f, 1.4f); // ceiling lights
+                        room *= 0.88f + 0.12f * Fbm(x / 40f, y / 40f, 31);
+                        // Glass: the albedo is the dim room seen through it; reflections come from the glossy surface.
+                        c = room * 0.16f;
+                        metal = 0.15f; smooth = 0.96f;
                         glowC = room * 0.85f;
                         if (window && (Mathf.Abs(fx - 0.36f) < 0.006f)) { c = new Color(0.15f, 0.15f, 0.16f); glowC = Color.black; }
                     }
