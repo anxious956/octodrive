@@ -339,10 +339,12 @@ namespace OctoDrive
         }
 
         /// <summary>Moves the street lights to the lamps nearest the camera, the rain over it, and refreshes reflections.</summary>
-        /// <summary>Takes all six faces of the reflections now, from above the given point.</summary>
+        /// <summary>Takes all six faces of the reflections now, from just above the roof of a car standing at
+        /// the given point: from 3.5 m up under a street tree the upward faces saw only leaves, and a dark car
+        /// read as moss-green, with none of the bright sky between the leaves.</summary>
         public void ReflectFrom(Vector3 at)
         {
-            probeCamera.transform.position = at + Vector3.up * 3.5f;
+            probeCamera.transform.position = at + Vector3.up * 1.75f;
             probeCamera.RenderToCubemap(cube);
         }
 
