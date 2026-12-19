@@ -17,6 +17,10 @@ namespace OctoDrive
         [Range(0f, 4f)] public float timeScale = 1f;
         public Mood mood = Mood.Day;
         public UnityEngine.Light sun;
+        [Header("Asset Store models (filled by OctoDrive > Set up project)")]
+        public GameObject[] buildingPrefabs = new GameObject[0];
+        public GameObject[] treePrefabs = new GameObject[0];
+        public Material daySky;
 
         public Simulation sim;
         public CityBuilder city;
@@ -49,7 +53,7 @@ namespace OctoDrive
             sim = new Simulation();
             world = new GameObject("OctoDrive World") { hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave };
             world.transform.SetParent(transform, false);
-            city = new CityBuilder();
+            city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs };
             city.Build(world.transform);
 
             egoCar = Look.Car("Ego", new Color(0.92f, 0.93f, 0.95f), false, out egoBrakes);
@@ -62,7 +66,7 @@ namespace OctoDrive
                 npcBrakes.Add(brakes);
             }
 
-            weather = new Weather(world.transform, city.streetLamps, egoCar);
+            weather = new Weather(world.transform, city.streetLamps, egoCar, daySky);
             display = new CarDisplay();
             display.Build(world.transform, sim);
             if (mainCamera == null) mainCamera = Camera.main;

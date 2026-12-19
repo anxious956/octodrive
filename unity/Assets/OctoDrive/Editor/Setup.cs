@@ -152,6 +152,29 @@ namespace OctoDrive.EditorTools
             return profile;
         }
 
+        /// <summary>Hands the Asset Store models to the simulation, if those packs are in the project.</summary>
+        public static void FindModels(OctoDriveSim sim)
+        {
+            var buildings = new System.Collections.Generic.List<GameObject>();
+            foreach (var name in new[] { "office_building_1", "office_building_2", "office_building_3", "office_building_4" })
+            {
+                var b = AssetDatabase.LoadAssetAtPath<GameObject>(AssetPacks.Buildings + "/" + name + ".prefab");
+                if (b != null) buildings.Add(b);
+            }
+            var trees = new System.Collections.Generic.List<GameObject>();
+            foreach (var kind in new[] { "Ash", "Chestnut" })
+                foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { AssetPacks.Trees + "/" + kind }))
+                {
+                    var path = AssetDatabase.GUIDToAssetPath(guid);
+                    if (path.Contains("Great")) continue;
+                    trees.Add(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+                }
+            sim.buildingPrefabs = buildings.ToArray();
+            sim.treePrefabs = trees.ToArray();
+            sim.daySky = AssetDatabase.LoadAssetAtPath<Material>(AssetPacks.Sky);
+            Debug.Log($"OctoDrive setup: {buildings.Count} building models, {trees.Count} tree models, photo sky {(sim.daySky != null ? "yes" : "no")}.");
+        }
+
         static void MakeScene(VolumeProfile profile)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -202,6 +225,7 @@ namespace OctoDrive.EditorTools
             var simGo = new GameObject("OctoDrive");
             var sim = simGo.AddComponent<OctoDriveSim>();
             sim.mainCamera = cam;
+            FindModels(sim);
             sim.sun = sun;
 
             EditorSceneManager.SaveScene(scene, ScenePath);

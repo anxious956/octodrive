@@ -25,6 +25,53 @@ namespace OctoDrive
 
         readonly Dictionary<Material, List<CombineInstance>> batches = new Dictionary<Material, List<CombineInstance>>();
         readonly Rng rnd = new Rng(20261208);
+
+        // Models from the Asset Store packs, when they are in the project (set by the editor setup).
+        public GameObject[] buildingPrefabs = new GameObject[0];
+        public GameObject[] treePrefabs = new GameObject[0];
+        readonly Dictionary<GameObject, Bounds> sizes = new Dictionary<GameObject, Bounds>();
+        Transform models;
+
+        Bounds SizeOf(GameObject prefab)
+        {
+            if (sizes.TryGetValue(prefab, out var b)) return b;
+            var go = Object.Instantiate(prefab);
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            bool first = true;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (r is ParticleSystemRenderer) continue;
+                if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+            }
+            Object.DestroyImmediate(go);
+            return sizes[prefab] = b;
+        }
+
+        /// <summary>Puts a model with its footprint centred on (x, z) in simulator coordinates.</summary>
+        GameObject Place(GameObject prefab, float x, float z, float yaw, float scale, float y = 0.17f)
+        {
+            var b = SizeOf(prefab);
+            var rot = Quaternion.Euler(0, yaw, 0);
+            var centre = new Vector3(b.center.x, 0f, b.center.z) * scale;
+            var go = Object.Instantiate(prefab, models);
+            go.transform.SetPositionAndRotation(ToUnity(x, y - b.min.y * scale, z) - rot * centre, rot);
+            go.transform.localScale = Vector3.one * scale;
+            return go;
+        }
+
+        /// <summary>Tries to fill a block with one office model; false if none fits.</summary>
+        bool PlaceOffice(float cx, float cz)
+        {
+            if (buildingPrefabs.Length == 0) return false;
+            var prefab = buildingPrefabs[Mathf.FloorToInt(rnd.Next() * buildingPrefabs.Length)];
+            var size = SizeOf(prefab).size;
+            float room = BLOCK - 5f;
+            bool turn = rnd.Next() < 0.5f && size.z <= room && size.x <= room;
+            float yaw = (turn ? 90f : 0f) + (rnd.Next() < 0.5f ? 180f : 0f);
+            float scale = Mathf.Min(1f, room / Mathf.Max(size.x, size.z));
+            Place(prefab, cx, cz, yaw, scale);
+            return true;
+        }
         GameObject root;
 
         void Add(Mesh mesh, Material mat, Matrix4x4 m)
@@ -81,6 +128,8 @@ namespace OctoDrive
         {
             root = new GameObject("City");
             root.transform.SetParent(parent, false);
+            models = new GameObject("Models").transform;
+            models.SetParent(root.transform, false);
             float span = CITY + 2 * EXT, mid = CITY / 2;
 
             var ground = Look.Get("Ground");
@@ -188,6 +237,7 @@ namespace OctoDrive
                         for (int n = 0; n < 16; n++)
                             trees.Add(new Vector3(cx + (rnd.Next() - 0.5f) * (BLOCK - 14f), 0.2f, cz + (rnd.Next() - 0.5f) * (BLOCK - 14f)));
                     }
+                    else if (roll < 0.70f && PlaceOffice(cx, cz)) { }
                     else if (roll < 0.36f)
                     {
                         float s = 40f + rnd.Next() * 8f;
@@ -297,6 +347,13 @@ namespace OctoDrive
 
         void Tree(float x, float y, float z, float s)
         {
+            if (treePrefabs.Length > 0)
+            {
+                var prefab = treePrefabs[Mathf.FloorToInt(rnd.Next() * treePrefabs.Length)];
+                float h = SizeOf(prefab).size.y;
+                Place(prefab, x, z, rnd.Next() * 360f, 8.5f * s / Mathf.Max(1f, h), y);
+                return;
+            }
             var bark = Look.Get("Bark");
             var leaves = Look.Get(rnd.Next() < 0.5f ? "Leaves" : "Leaves2");
             float trunk = (2.2f + rnd.Next() * 0.8f) * s;
@@ -315,7 +372,7 @@ namespace OctoDrive
 
         void BuildOutskirts(float span)
         {
-            for (int n = 0; n < 700; n++)
+            for (int n = 0; n < (treePrefabs.Length > 0 ? 320 : 700); n++)
             {
                 float x = -EXT + rnd.Next() * span, z = -EXT + rnd.Next() * span;
                 bool outside = x < -12 || x > CITY + 12 || z < -12 || z > CITY + 12;

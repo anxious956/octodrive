@@ -64,11 +64,14 @@ namespace OctoDrive
         ReflectionProbe probe;
         RenderTexture cube;
         float probeAge = 99f;
+        readonly Material photoSky, proceduralSky;
         Mood applied = (Mood)(-1);
         public Mood Current => applied;
 
-        public Weather(Transform parent, List<CityBuilder.Light2Pos> lamps, GameObject egoCar)
+        public Weather(Transform parent, List<CityBuilder.Light2Pos> lamps, GameObject egoCar, Material photoSky)
         {
+            this.photoSky = photoSky;
+            proceduralSky = RenderSettings.skybox;
             lampSpots = new List<Vector3>();
             foreach (var l in lamps) lampSpots.Add(l.pos);
             for (int i = 0; i < STREET_LIGHTS; i++)
@@ -155,8 +158,17 @@ namespace OctoDrive
                 sun.transform.rotation = Quaternion.Euler(p.sunAngles);
                 sun.color = p.sun; sun.intensity = p.sunPower;
             }
+            // A real photographed sky by day and in the rain; the procedural one for sunset and night.
+            bool photo = photoSky != null && (mood == Mood.Day || mood == Mood.Rain);
+            RenderSettings.skybox = photo ? photoSky : proceduralSky;
             var sky = RenderSettings.skybox;
-            if (sky != null)
+            if (photo)
+            {
+                sky.SetFloat("_Exposure", mood == Mood.Rain ? 0.35f : 1.0f);
+                sky.SetColor("_Tint", mood == Mood.Rain ? new Color(0.42f, 0.44f, 0.47f) : new Color(0.5f, 0.5f, 0.5f));
+                sky.SetFloat("_Rotation", 40f);
+            }
+            else if (sky != null)
             {
                 sky.SetColor("_SkyTint", p.skyTint);
                 sky.SetFloat("_Exposure", p.skyExposure);
