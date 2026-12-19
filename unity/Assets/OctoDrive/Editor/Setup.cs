@@ -56,8 +56,9 @@ namespace OctoDrive.EditorTools
             renderer.rendererFeatures.Add(ssao);
             var ssaoSo = new SerializedObject(ssao);
             Set(ssaoSo, "m_Settings.Intensity", 1.0f);
-            Set(ssaoSo, "m_Settings.Radius", 0.4f);
-            Set(ssaoSo, "m_Settings.DirectLightingStrength", 0.4f);
+            Set(ssaoSo, "m_Settings.Radius", 0.3f);
+            Set(ssaoSo, "m_Settings.DirectLightingStrength", 0.25f);
+            Set(ssaoSo, "m_Settings.Samples", 0); // high: fewer blotches on the car's panels
             ssaoSo.ApplyModifiedPropertiesWithoutUndo();
             AssetDatabase.TryGetGUIDAndLocalFileIdentifier(ssao, out string _, out long localId);
             var map = typeof(ScriptableRendererData).GetField("m_RendererFeatureMap", BindingFlags.NonPublic | BindingFlags.Instance);

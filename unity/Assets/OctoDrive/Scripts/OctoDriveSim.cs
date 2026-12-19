@@ -1,4 +1,4 @@
-// Runs the simulation and keeps the 3D scene in step with it: the city, the traffic, the
+﻿// Runs the simulation and keeps the 3D scene in step with it: the city, the traffic, the
 // self-driving car, the chase camera and the car's display.
 using System.Collections.Generic;
 using UnityEngine;
@@ -29,7 +29,8 @@ namespace OctoDrive
         public CityBuilder city;
         public CarDisplay display;
         public Weather weather;
-        GameObject world, egoCar;
+        GameObject world;
+        public GameObject egoCar;
         readonly List<GameObject> npcCars = new List<GameObject>();
         readonly List<List<Renderer>> npcBrakes = new List<List<Renderer>>();
         List<Renderer> egoBrakes;
@@ -233,7 +234,7 @@ namespace OctoDrive
                 GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 60), $"CRASH! You hit {sim.lastCrashWhat}", big);
             }
             string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
-            GUI.Label(new Rect(16, 12, 1100, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  C camera  N weather  R new start", style);
+            GUI.Label(new Rect(16, 12, 1100, 24), $"OctoDrive  Â·  {e.v * 3.6f:0} km/h  Â·  {who}  Â·  crashes: {sim.crashes}  Â·  C camera  N weather  R new start", style);
         }
     }
 }

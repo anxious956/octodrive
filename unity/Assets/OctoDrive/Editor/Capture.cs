@@ -57,7 +57,7 @@ namespace OctoDrive.EditorTools
             RenderTexture.active = main;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, W, H, 0);
-            float w = 620, h = w * 9 / 16;
+            float w = 440, h = w * 9 / 16;
             if (mode != OctoDriveSim.CameraMode.Orbit) Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture); // beauty shots go without it
             GL.PopMatrix();
 
@@ -81,6 +81,11 @@ namespace OctoDrive.EditorTools
             sim.Init();
             var s = sim.sim;
             s.manual = true;
+            Directory.CreateDirectory("Captures/drive");
+            foreach (var f in Directory.GetFiles("Captures/drive")) File.Delete(f);
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.mood = Mood.Day;
+            sim.Sync(true);
             int inside = 0;
             for (int k = 0; k < 60 * 40; k++)
             {
@@ -89,8 +94,30 @@ namespace OctoDrive.EditorTools
                 s.manualCommand = back ? new Command { steer = 0f, accel = -3f, reverse = true } : new Command { steer = k < 60 * 6 ? 0.25f : 0f, accel = 4.5f };
                 s.Step(1f / 60f);
                 if (World.Solid(s.ego.x, s.ego.z)) inside++;
+                if (k % 10 == 0 && k < 60 * 34) Frame(sim, $"drive/f_{k / 10:000}.jpg", 1f / 6f);
             }
             Debug.Log($"OctoDrive crash test: crashes {s.crashes} (last: {s.lastCrashWhat}), frames inside a lot {inside}, car at ({s.ego.x:0.0}, {s.ego.z:0.0}) speed {s.ego.v:0.0}");
+        }
+
+
+        /// <summary>One small chase-camera frame of a drive, for judging motion and crashes.</summary>
+        static void Frame(OctoDriveSim sim, string name, float dt)
+        {
+            const int W = 960, H = 540;
+            sim.Sync(false, dt);
+            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            sim.mainCamera.targetTexture = rt;
+            sim.mainCamera.Render();
+            sim.mainCamera.targetTexture = null;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            File.WriteAllBytes(Path.Combine("Captures", name), tex.EncodeToJPG(88));
+            Object.DestroyImmediate(tex);
+            rt.Release();
+            Object.DestroyImmediate(rt);
         }
     }
 }

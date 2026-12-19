@@ -442,8 +442,16 @@ namespace OctoDrive
             inst.transform.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
             TurnPanelsOut(inst, root.transform.position + Vector3.up * (b.size.y * 0.45f));
 
-            var body = Look.Solid("Paint", paint, 0.87f, 0.40f);
-            body.SetFloat("_ClearCoat", 1f); body.SetFloat("_ClearCoatSmoothness", 0.95f);
+            // Metallic base under a clear coat, as on a real car: the coat gives the sharp reflections.
+            var body = Look.Solid("Paint", paint, 0.72f, 0.55f);
+            var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
+            if (complex != null)
+            {
+                body.shader = complex;
+                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", 0.72f); body.SetFloat("_Metallic", 0.55f);
+                body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
+                body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", 0.96f);
+            }
             var map = new Dictionary<string, Material>
             {
                 { "carcolour", body },
@@ -547,71 +555,17 @@ namespace OctoDrive
             board.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        const int PLATE_W = 1040, PLATE_H = 220, PLATE_LAYER = 31;
-
-        /// <summary>Draws an Azerbaijan-style plate (flag and AZ at the left, then the text) into a texture
-        /// with a throwaway orthographic camera.</summary>
+        /// <summary>An Azerbaijan-style plate: the flag and AZ at the left, then the text.</summary>
         static Texture2D PlateTexture(string text)
         {
-            var stage = new GameObject("Plate stage");
-            stage.transform.position = new Vector3(0f, -5000f, 0f);
-            var font = Font.CreateDynamicFontFromOSFont(new[] { "Bahnschrift SemiBold", "Bahnschrift", "DIN Alternate", "Arial Narrow", "Arial" }, 120);
-            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
-            Material Flat(Color c, Texture t = null)
+            var ink = new Color(0.04f, 0.04f, 0.05f);
+            return Labels.Render("Number plate", 0.52f, 0.11f, 1040, ink, s =>
             {
-                var m = new Material(unlit); m.SetColor("_BaseColor", c);
-                if (t != null) m.SetTexture("_BaseMap", t);
-                return m;
-            }
-            // Plate space: 0.52 x 0.11 units centred on the stage; quads face the camera, which looks along +Z.
-            void Rect(float x, float y, float w, float h, Material m, float z)
-            {
-                var q = new GameObject("q", typeof(MeshFilter), typeof(MeshRenderer));
-                q.transform.SetParent(stage.transform, false);
-                q.transform.localPosition = new Vector3(x, y, z);
-                q.transform.localScale = new Vector3(w, h, 1f);
-                q.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
-                q.GetComponent<MeshRenderer>().sharedMaterial = m;
-            }
-            void Text(string t, float x, float y, float size, FontStyle style)
-            {
-                var g = new GameObject("t");
-                g.transform.SetParent(stage.transform, false);
-                g.transform.localPosition = new Vector3(x, y, -0.03f);
-                var tm = g.AddComponent<TextMesh>();
-                tm.font = font; tm.fontSize = 120; tm.fontStyle = style; tm.characterSize = size; tm.text = t;
-                tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.color = new Color(0.04f, 0.04f, 0.05f);
-                g.GetComponent<MeshRenderer>().sharedMaterial = font.material;
-            }
-            var ink = Flat(new Color(0.04f, 0.04f, 0.05f));
-            Rect(0f, 0f, 0.52f, 0.11f, ink, 0f);                                   // border
-            Rect(0f, 0f, 0.508f, 0.098f, Flat(new Color(0.95f, 0.95f, 0.93f)), -0.01f); // white board
-            Rect(-0.226f, 0.016f, 0.046f, 0.023f, Flat(Color.white, AzerbaijanFlag()), -0.02f);
-            Text("AZ", -0.226f, -0.022f, 0.0021f, FontStyle.Bold);
-            Text(text, 0.022f, -0.002f, 0.0052f, FontStyle.Bold);
-            foreach (Transform t in stage.GetComponentsInChildren<Transform>()) t.gameObject.layer = PLATE_LAYER;
-
-            var camGo = new GameObject("Plate camera");
-            camGo.transform.position = stage.transform.position + new Vector3(0f, 0f, -1f);
-            var cam = camGo.AddComponent<Camera>();
-            cam.orthographic = true; cam.orthographicSize = 0.055f; cam.aspect = 0.52f / 0.11f;
-            cam.nearClipPlane = 0.1f; cam.farClipPlane = 5f;
-            cam.cullingMask = 1 << PLATE_LAYER; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.white;
-            var rt = new RenderTexture(PLATE_W, PLATE_H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
-            cam.targetTexture = rt;
-            cam.Render();
-            var prev = RenderTexture.active;
-            RenderTexture.active = rt;
-            var tex = new Texture2D(PLATE_W, PLATE_H, TextureFormat.RGBA32, true) { name = "Number plate", anisoLevel = 8, wrapMode = TextureWrapMode.Clamp };
-            tex.ReadPixels(new Rect(0, 0, PLATE_W, PLATE_H), 0, 0);
-            tex.Apply(true);
-            RenderTexture.active = prev;
-            cam.targetTexture = null;
-            rt.Release();
-            Object.DestroyImmediate(rt);
-            Object.DestroyImmediate(camGo);
-            Object.DestroyImmediate(stage);
-            return tex;
+                s.Rect(0f, 0f, 0.508f, 0.098f, new Color(0.95f, 0.95f, 0.93f));
+                s.Rect(-0.226f, 0.016f, 0.046f, 0.023f, Color.white, AzerbaijanFlag());
+                s.Text("AZ", -0.226f, -0.022f, 0.019f, ink);
+                s.Text(text, 0.022f, -0.002f, 0.047f, ink);
+            });
         }
 
         static Texture2D blobTex;

@@ -182,6 +182,11 @@ namespace OctoDrive
             m.SetFloat("_ZWrite", 0f);
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.SetColor("_BaseColor", new Color(0.8f, 0.85f, 0.92f, 0.5f));
+            // Streaks fade out close to the camera, so no thick drops cross the lens.
+            m.SetFloat("_CameraFadingEnabled", 1f);
+            m.SetFloat("_CameraNearFadeDistance", 1.5f); m.SetFloat("_CameraFarFadeDistance", 4f);
+            m.SetVector("_CameraFadeParams", new Vector4(1.5f, 1f / (4f - 1.5f), 0f, 0f));
+            m.EnableKeyword("_FADING_ON");
             m.renderQueue = (int)RenderQueue.Transparent;
             return m;
         }

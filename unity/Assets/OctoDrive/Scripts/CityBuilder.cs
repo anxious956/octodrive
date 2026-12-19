@@ -74,7 +74,12 @@ namespace OctoDrive
             var go = Place(prefab, cx, cz, yaw, scale);
             foreach (var r in go.GetComponentsInChildren<Renderer>())
                 foreach (var m in r.sharedMaterials)
-                    if (m != null && m.HasProperty("_EmissionMap") && m.GetTexture("_EmissionMap") != null) modelGlow.Add(m);
+                {
+                    if (m == null || !m.HasProperty("_EmissionMap")) continue;
+                    // Shop interiors glow with their own picture, so they show through the glass.
+                    if (m.name.Contains("interior") && m.GetTexture("_EmissionMap") == null) { m.SetTexture("_EmissionMap", m.GetTexture("_BaseMap")); m.SetColor("_EmissionColor", Color.white); }
+                    if (m.GetTexture("_EmissionMap") != null) modelGlow.Add(m);
+                }
             return true;
         }
         GameObject root;
@@ -197,6 +202,7 @@ namespace OctoDrive
             BuildOutskirts(span);
             BuildStreetLamps();
             BuildSignals();
+            BuildSkyline(mid);
 
             // Merge everything static into one mesh per material.
             foreach (var pair in batches)
@@ -414,6 +420,42 @@ namespace OctoDrive
                 }
         }
 
+        static readonly string[] NsNames = { "1st Ave", "2nd Ave", "3rd Ave", "4th Ave", "5th Ave", "6th Ave" };
+        static readonly string[] EwNames = { "Oak St", "Elm St", "Pine St", "Maple St", "Cedar St", "Birch St" };
+        static readonly Dictionary<string, Material> signs = new Dictionary<string, Material>();
+
+        /// <summary>A green street-name sign with white lettering and border.</summary>
+        static Material StreetSign(string name)
+        {
+            if (signs.TryGetValue(name, out var m) && m != null) return m;
+            var white = new Color(0.94f, 0.95f, 0.94f);
+            var tex = Labels.Render(name, 1.7f, 0.42f, 512, white, s =>
+            {
+                s.Rect(0f, 0f, 1.64f, 0.36f, new Color(0.02f, 0.30f, 0.16f));
+                s.Text(name, 0f, -0.01f, 0.2f, white);
+            });
+            m = Look.Solid("Street sign " + name, Color.white, 0.35f);
+            m.SetTexture("_BaseMap", tex);
+            return signs[name] = m;
+        }
+
+        /// <summary>Far-off towers past the outskirts, so the city does not end at an empty horizon.</summary>
+        void BuildSkyline(float mid)
+        {
+            var r = new Rng(4242);
+            var mat = Look.Solid("Skyline", new Color(0.36f, 0.39f, 0.44f), 0.25f);
+            for (int side = 0; side < 4; side++)
+                for (float t = -600f; t < 600f; t += 22f + r.Next() * 30f)
+                {
+                    float depth = 470f + r.Next() * 110f;
+                    float w = 22f + r.Next() * 40f, d = 22f + r.Next() * 40f;
+                    float h = 20f + r.Next() * r.Next() * 150f;
+                    float x = side < 2 ? mid + (side == 0 ? depth : -depth) : mid + t;
+                    float z = side < 2 ? mid + t : mid + (side == 2 ? depth : -depth);
+                    Box(mat, x, 0f, z, w, h, d);
+                }
+        }
+
         void BuildSignals()
         {
             var dark = Look.Get("Metal");
@@ -445,11 +487,17 @@ namespace OctoDrive
                             foreach (float off in LANE_OFFSETS)
                             {
                                 float hx = x + dx * far + rx * off, hz = z + dz * far + rz * off;
-                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 6.2f, hz), Facing(-dx, -dz), new Vector3(0.52f, 1.45f, 0.3f)));
-                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 6.2f, hz) - Facing(-dx, -dz) * new Vector3(0, 0, 0.05f), Facing(-dx, -dz), new Vector3(0.8f, 1.75f, 0.03f))); // backplate
-                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 7.3f, hz), Quaternion.identity, new Vector3(0.06f, 0.5f, 0.06f))); // hanger
-                                for (int n = 0; n < 3; n++) lamps[n].Add((hx - dx * 0.16f, 6.65f - n * 0.45f, hz - dz * 0.16f, 0.17f));
+                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 6.35f, hz), Facing(-dx, -dz), new Vector3(0.38f, 1.08f, 0.26f)));
+                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 6.35f, hz) - Facing(-dx, -dz) * new Vector3(0, 0, 0.05f), Facing(-dx, -dz), new Vector3(0.6f, 1.3f, 0.03f))); // backplate
+                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 7.3f, hz), Quaternion.identity, new Vector3(0.05f, 0.8f, 0.05f))); // hanger
+                                for (int n = 0; n < 3; n++) lamps[n].Add((hx - dx * 0.14f, 6.68f - n * 0.335f, hz - dz * 0.14f, 0.12f));
                             }
+
+                            // A street-name sign on the arm, between the two heads: the name of the road ahead.
+                            string street = axis == Axis.NS ? EwNames[j] : NsNames[i];
+                            float sx2 = x + dx * far + rx * 3.5f, sz2 = z + dz * far + rz * 3.5f;
+                            Add(Look.Quad, StreetSign(street), Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2) + Facing(-dx, -dz) * new Vector3(0, 0, 0.02f), Facing(dx, dz), new Vector3(1.7f, 0.42f, 1f)));
+                            Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2), Facing(dx, dz), new Vector3(1.72f, 0.44f, 0.02f)));
 
                             var sig = new SignalLamps { i = i, j = j, axis = axis };
                             sig.red = LampGroup(lamps[0], -dx, -dz, "Red");

@@ -25,7 +25,7 @@ namespace OctoDrive
                 case Mood.Sunset: return new Preset
                 {
                     sunAngles = new Vector3(11f, -128f, 0f), sun = new Color(1f, 0.60f, 0.34f), sunPower = 2.2f,
-                    skyTint = new Color(0.58f, 0.47f, 0.50f), skyExposure = 1.45f, atmosphere = 1.9f,
+                    skyTint = new Color(0.50f, 0.50f, 0.64f), skyExposure = 1.45f, atmosphere = 1.25f,
                     fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.2f, exposure = 0.2f,
                     windows = 0.35f, lamps = 3f, wet = 0f, lights = true,
                 };
@@ -62,8 +62,7 @@ namespace OctoDrive
         readonly List<Vector3> lampSpots;
         ParticleSystem rain;
         Camera probeCamera;
-        ReflectionProbe probe;
-        RenderTexture cube;
+        public RenderTexture cube;
         float probeAge = 99f;
         int probeFace;
         /// <summary>The colour grading of the scene's volume: exposure is set per mood.</summary>
@@ -147,7 +146,7 @@ namespace OctoDrive
             pr.shadowCastingMode = ShadowCastingMode.Off;
 
             // Reflections: a cube map taken from just above the car.
-            cube = new RenderTexture(256, 256, 16) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "Car reflections" };
+            cube = new RenderTexture(256, 256, 16, RenderTextureFormat.ARGBHalf) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "Car reflections" };
             var camGo = new GameObject("Reflection camera");
             camGo.transform.SetParent(parent, false);
             probeCamera = camGo.AddComponent<Camera>();
@@ -155,18 +154,16 @@ namespace OctoDrive
             probeCamera.nearClipPlane = 0.5f; probeCamera.farClipPlane = 500f;
             probeCamera.clearFlags = CameraClearFlags.Skybox;
             probeCamera.cullingMask = ~(1 << CarModel.LAYER); // a car must not reflect itself
-            var probeGo = new GameObject("Reflection probe");
-            probeGo.transform.SetParent(parent, false);
-            probe = probeGo.AddComponent<ReflectionProbe>();
-            probe.mode = ReflectionProbeMode.Custom;
-            probe.customBakedTexture = cube;
-            probe.size = new Vector3(4000f, 600f, 4000f);
-            probe.importance = 10;
-            probe.intensity = 1f;
+            // The cube map is the scene's environment reflection: a ReflectionProbe component holding a
+            // render texture was ignored by Forward+ (checked with a mirror ball), the environment is not.
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = cube;
         }
 
         public void Release()
         {
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+            RenderSettings.customReflectionTexture = null;
             if (cube != null) { cube.Release(); Object.DestroyImmediate(cube); }
         }
 
@@ -201,15 +198,19 @@ namespace OctoDrive
             RenderSettings.ambientIntensity = p.ambient;
             if (Grade != null) Grade.postExposure.Override(p.exposure);
             if (CarModel.PlateMaterial != null)
-                CarModel.PlateMaterial.SetColor("_EmissionColor", p.lights ? new Color(0.55f, 0.55f, 0.52f) : Color.black); // plate lamp
+                CarModel.PlateMaterial.SetColor("_EmissionColor", p.lights ? new Color(0.26f, 0.26f, 0.25f) : Color.black); // plate lamp
             DynamicGI.UpdateEnvironment();
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = cube;
 
             foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * p.windows);
             foreach (var pair in modelGlow)
             {
                 pair.Key.EnableKeyword("_EMISSION");
                 pair.Key.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-                pair.Key.SetColor("_EmissionColor", pair.Value * p.windows * 1.3f);
+                // Shop interiors behind the ground-floor glass are lit by day too; unlit they read as black holes.
+                float glow = pair.Key.name.Contains("interior") ? Mathf.Max(p.windows * 1.3f, 0.45f) : p.windows * 1.3f;
+                pair.Key.SetColor("_EmissionColor", pair.Value * glow);
             }
             Look.Get("LampOn").SetColor("_EmissionColor", new Color(1f, 0.85f, 0.6f) * p.lamps);
             Look.Get("Headlight").SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * (p.lights ? 10f : 1.5f));
@@ -217,8 +218,8 @@ namespace OctoDrive
             // Wet roads are darker and shine like a mirror.
             var asphalt = Look.Get("Asphalt");
             asphalt.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.55f, 0.56f, 0.58f), p.wet));
-            asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.38f, 0.86f, p.wet));
-            asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.6f, 0.18f, p.wet)); // water fills the grain: calmer reflections
+            asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.2f, 0.86f, p.wet)); // dry asphalt is rough: no glitter
+            asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.22f, 0.18f, p.wet)); // water fills the grain: calmer reflections
             var pavement = Look.Get("Concrete");
             pavement.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.62f, 0.62f, 0.64f), p.wet));
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
@@ -241,7 +242,6 @@ namespace OctoDrive
 
             // Reflections: all six faces at once only when asked; otherwise one face a frame, so there is
             // never one heavy frame (that caused a stutter twice a second).
-            probe.transform.position = car;
             probeCamera.transform.position = car + Vector3.up * 2.2f;
             if (now) probeCamera.RenderToCubemap(cube);
             else { probeCamera.RenderToCubemap(cube, 1 << probeFace); probeFace = (probeFace + 1) % 6; }
