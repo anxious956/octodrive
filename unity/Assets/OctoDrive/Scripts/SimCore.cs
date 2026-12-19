@@ -362,14 +362,15 @@ namespace OctoDrive
 
         /// <summary>Lays out one or two people on most block sides, each on a line along the pavement kept clear of
         /// the trees, posts, walls and parked cars in `obstacles`.</summary>
-        /// <summary>Added to every walker's time, so each time of day finds people elsewhere on their rounds.</summary>
+        /// <summary>How far round its stretch (a fraction of the out-and-back) every walker is moved on, so each
+        /// time of day finds people elsewhere. A fixed number of seconds could bring someone back to nearly the same spot.</summary>
         public float shift;
 
         /// <summary>Different people about for each time of day and weather; half of them stay in when it rains
         /// or after dark.</summary>
         public void SetMood(int mood, bool fewer)
         {
-            shift = mood * 53.7f;
+            shift = Mathf.Repeat(mood * 0.37f, 1f);
             for (int i = 0; i < all.Count; i++) all[i].active = !fewer || i % 2 == 0;
         }
 
@@ -442,7 +443,7 @@ namespace OctoDrive
             foreach (var w in all)
             {
                 if (w.stopped || !w.active) continue;
-                float d = time * w.speed + w.phase + shift * w.speed;
+                float d = time * w.speed + w.phase + shift * 2f * w.len;
                 float lap = Mathf.Repeat(d, 2f * w.len);
                 bool back = lap > w.len;
                 float along = back ? 2f * w.len - lap : lap;

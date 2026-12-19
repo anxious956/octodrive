@@ -114,8 +114,12 @@ namespace OctoDrive
                 if (!w.active) continue;
                 float swing = w.stopped ? 0f : Mathf.Sin(w.step / STRIDE * Mathf.PI * 2f);
                 f.root.SetPositionAndRotation(World.ToUnity(w.x, World.KERB + Mathf.Abs(swing) * 0.03f, w.z), World.Yaw(w.heading));
-                f.legL.localRotation = Quaternion.Euler(swing * 24f, 0, 0);
-                f.legR.localRotation = Quaternion.Euler(-swing * 24f, 0, 0);
+                // A walking stance even mid-stride (one foot a little ahead), and a slight sway from side to side,
+                // so no single frame catches someone standing to attention.
+                float stance = w.stopped ? 0f : 5f, sway = w.stopped ? 0f : Mathf.Cos(w.step / STRIDE * Mathf.PI * 2f) * 2f;
+                f.root.rotation *= Quaternion.Euler(0, 0, sway);
+                f.legL.localRotation = Quaternion.Euler(swing * 24f + stance, 0, 0);
+                f.legR.localRotation = Quaternion.Euler(-swing * 24f - stance, 0, 0);
                 f.armL.localRotation = Quaternion.Euler(-swing * 18f, 0, 0);
                 f.armR.localRotation = Quaternion.Euler(swing * 18f, 0, 0);
             }

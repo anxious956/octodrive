@@ -283,10 +283,11 @@ namespace OctoDrive.EditorTools
             float heading0 = Mathf.Atan2(target.x - start.x, target.y - start.y);
             float eta = (Vector2.Distance(start, target) - World.CAR_HALF_L) / V;
             float arrive = s.time + eta;
-            who.phase = Mathf.Repeat(along - arrive * who.speed - s.people.shift * who.speed, 2f * who.len);
+            who.phase = Mathf.Repeat(along - arrive * who.speed - s.people.shift * 2f * who.len, 2f * who.len);
             s.ego.Place(start.x, start.y, heading0, V);
             s.prevX = start.x; s.prevZ = start.y; s.prevHeading = heading0;
             int crashesBefore = s.crashes, overlap = 0, frame = 0;
+            float gap = -1f; bool shot = false;
             sim.cameraMode = OctoDriveSim.CameraMode.Chase;
             sim.Sync(true);
             for (int k = 0; k < 60 * 3; k++)
@@ -294,6 +295,25 @@ namespace OctoDrive.EditorTools
                 s.manualCommand = new Command { steer = 0f, accel = s.crashes > crashesBefore ? -0.4f : 0.5f };
                 s.Step(1f / 60f);
                 if (World.Overlap(s.ego.x, s.ego.z, s.ego.heading, s.egoHalfL, s.egoHalfW, who.x, who.z, 0f, Walkers.RADIUS, Walkers.RADIUS)) overlap++;
+                if (s.crashes > crashesBefore && !shot)
+                {
+                    // At the moment of contact: how far the person's centre is from the front of the car, measured
+                    // along the car (they touch at no more than the person's radius), then a side and a top view.
+                    float fx = Mathf.Sin(s.ego.heading), fz = Mathf.Cos(s.ego.heading);
+                    float ahead = (who.x - s.ego.x) * fx + (who.z - s.ego.z) * fz, side = (who.x - s.ego.x) * fz - (who.z - s.ego.z) * fx;
+                    gap = ahead - s.egoHalfL;
+                    Debug.Log($"OctoDrive person test: contact, person centre {gap:0.00} m ahead of the bumper, {side:0.00} m off the car's centre line (car half width {s.egoHalfW:0.00}, person radius {Walkers.RADIUS:0.00})");
+                    sim.cameraMode = OctoDriveSim.CameraMode.Orbit;
+                    sim.orbit = World.Yaw(s.ego.heading).eulerAngles.y - 90f;
+                    sim.Sync(true);
+                    Frame(sim, "drive/person-side.jpg", 0f);
+                    sim.cameraMode = OctoDriveSim.CameraMode.Top;
+                    sim.Sync(true);
+                    Frame(sim, "drive/person-top.jpg", 0f);
+                    sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+                    sim.Sync(true);
+                    shot = true;
+                }
                 if (k % 6 == 0) Frame(sim, $"drive/person_{frame++:00}.jpg", 1f / 10f);
             }
             float wx = who.x, wz = who.z;
