@@ -86,8 +86,16 @@ namespace OctoDrive
                 if (rb.size.x * rb.size.z < 0.05f) continue;
                 Solid(-rb.center.x, rb.center.z, rb.size.x, rb.size.z);
             }
-            // Work on copies of the pack's materials: changing the originals (night glow) wrote the changes
-            // back into the Asset Store files.
+            foreach (var copy in UseCopies(go))
+                if (copy.HasProperty("_EmissionMap") && copy.GetTexture("_EmissionMap") != null && !copy.name.Contains("interior")) modelGlow.Add(copy);
+            return true;
+        }
+
+        /// <summary>Points a model at copies of the pack's materials, so changes made here (night glow, leaf
+        /// tone) never get written back into the Asset Store files. Returns the copies it made new.</summary>
+        List<Material> UseCopies(GameObject go)
+        {
+            var made = new List<Material>();
             foreach (var r in go.GetComponentsInChildren<Renderer>())
             {
                 var mats = r.sharedMaterials;
@@ -95,13 +103,12 @@ namespace OctoDrive
                 {
                     var m = mats[k];
                     if (m == null) continue;
-                    if (!copies.TryGetValue(m, out var copy)) { copy = new Material(m) { name = m.name }; copies[m] = copy; }
+                    if (!copies.TryGetValue(m, out var copy)) { copy = new Material(m) { name = m.name }; copies[m] = copy; made.Add(copy); }
                     mats[k] = copy;
-                    if (copy.HasProperty("_EmissionMap") && copy.GetTexture("_EmissionMap") != null && !copy.name.Contains("interior")) modelGlow.Add(copy);
                 }
                 r.sharedMaterials = mats;
             }
-            return true;
+            return made;
         }
         GameObject root;
 
@@ -384,7 +391,19 @@ namespace OctoDrive
             {
                 var prefab = treePrefabs[Mathf.FloorToInt(rnd.Next() * treePrefabs.Length)];
                 float h = SizeOf(prefab).size.y;
-                Place(prefab, x, z, rnd.Next() * 360f, 8.5f * s / Mathf.Max(1f, h), y);
+                var tree = Place(prefab, x, z, rnd.Next() * 360f, 8.5f * s / Mathf.Max(1f, h), y);
+                // Leaf textures are pale yellow-green; in full sun they went neon. Darker, a little less yellow.
+                foreach (var m in UseCopies(tree))
+                {
+                    string n = m.name.ToLowerInvariant();
+                    if (!(n.Contains("lea") || n.Contains("foliage") || n.Contains("single") || n.Contains("spruce") || n.Contains("willow") || n.Contains("flower") || n.Contains("vegetation"))) continue;
+                    var tint = new Color(0.66f, 0.70f, 0.58f);
+                    const string LEAVES_COLOR = "Color_118e71b9c10c4eed91eea60a3ba568b1"; // the tree pack's "Leaves Color"
+                    if (m.HasProperty(LEAVES_COLOR)) m.SetColor(LEAVES_COLOR, m.GetColor(LEAVES_COLOR) * tint);
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);
+                    if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * tint);
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", Mathf.Min(m.GetFloat("_Smoothness"), 0.25f));
+                }
                 return;
             }
             var bark = Look.Get("Bark");
@@ -448,7 +467,7 @@ namespace OctoDrive
         static readonly Dictionary<string, Material> signs = new Dictionary<string, Material>();
         static Material signBack;
         /// <summary>Bare aluminium, for the backs of signs.</summary>
-        static Material SignBack => signBack != null ? signBack : signBack = Look.Solid("Sign back", new Color(0.55f, 0.57f, 0.6f), 0.45f, 0.7f);
+        static Material SignBack => signBack != null ? signBack : signBack = Look.Solid("Sign back", new Color(0.42f, 0.43f, 0.45f), 0.3f, 0.6f);
 
         /// <summary>A green street-name sign with white lettering and border.</summary>
         static Material StreetSign(string name)

@@ -113,6 +113,7 @@ namespace OctoDrive.EditorTools
                     sim.orbit = World.Yaw(s.ego.heading).eulerAngles.y - 90f;
                     sim.Sync(true);
                     Frame(sim, $"drive/kerb_{kerbFrame++:00}.jpg", 0f);
+                    Debug.Log($"OctoDrive kerb frame {kerbFrame - 1}: t {t - firstKerb:0.00} s, pitch {sim.bodyPitch:0.0} deg, roll {sim.bodyRoll:0.0} deg, speed {s.ego.v:0.0} m/s");
                     sim.cameraMode = OctoDriveSim.CameraMode.Chase;
                     sim.Sync(true);
                 }

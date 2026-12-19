@@ -24,7 +24,7 @@ namespace OctoDrive
             {
                 case Mood.Sunset: return new Preset
                 {
-                    sunAngles = new Vector3(11f, -128f, 0f), sun = new Color(1f, 0.60f, 0.34f), sunPower = 2.2f,
+                    sunAngles = new Vector3(7f, 12f, 0f), sun = new Color(1f, 0.58f, 0.30f), sunPower = 2.6f, // low, nearly down the streets: long light and shadows
                     skyTint = new Color(0.50f, 0.50f, 0.64f), skyExposure = 1.45f, atmosphere = 1.25f,
                     fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.2f, exposure = 0.2f,
                     windows = 0.35f, lamps = 3f, wet = 0f, lights = true,

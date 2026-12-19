@@ -225,6 +225,7 @@ namespace OctoDrive
             float jolt = since >= 0f && since < 0.3f ? Mathf.Sin(since * 40f) * (1f - since / 0.3f) * Mathf.Min(0.035f, sim.lastBumpSpeed * 0.004f) : 0f;
             egoPos += Vector3.up * ((front + rear) / 2 + jolt);
             egoRot *= Quaternion.Euler(pitch, 0f, roll);
+            bodyPitch = pitch; bodyRoll = roll;
             egoCar.transform.SetPositionAndRotation(egoPos, egoRot);
             var rig = egoCar.GetComponent<WheelRig>();
             if (rig != null) rig.Drive(e.v, e.steer, dt);
@@ -256,6 +257,20 @@ namespace OctoDrive
             }
         }
 
+        float camReach = 1f;
+        /// <summary>The body's tilt from the kerbs, in degrees (for tests).</summary>
+        [System.NonSerialized] public float bodyPitch, bodyRoll;
+
+        bool InsideWall(float x, float z, float pad)
+        {
+            foreach (var r in sim.obstacles)
+            {
+                if (r.width * r.height < 4f) continue; // posts and trunks don't block the view
+                if (x > r.xMin - pad && x < r.xMax + pad && z > r.yMin - pad && z < r.yMax + pad) return true;
+            }
+            return false;
+        }
+
         void PlaceCamera(bool snap, float dt)
         {
             if (mainCamera == null) return;
@@ -283,8 +298,24 @@ namespace OctoDrive
                     look = car + fwd * 10f + Vector3.up * 1.0f;
                     break;
             }
+            // Keep the following cameras out of walls: walk from the car out to the camera and stop short of
+            // the first building in the way; ease back out once the way is clear.
+            if (cameraMode == CameraMode.Chase || cameraMode == CameraMode.Low)
+            {
+                Vector3 from = car + Vector3.up * 1.2f;
+                float clear = 1f;
+                for (int i = 1; i <= 24; i++)
+                {
+                    float f = i / 24f;
+                    Vector3 p = Vector3.Lerp(from, pos, f);
+                    if (InsideWall(-p.x, p.z, 0.35f)) { clear = Mathf.Max(0.15f, (i - 1) / 24f); break; }
+                }
+                camReach = snap || dt <= 0f || clear < camReach ? clear : Mathf.MoveTowards(camReach, clear, dt * 0.8f);
+                pos = Vector3.Lerp(from, pos, camReach);
+            }
             var t = mainCamera.transform;
             if (snap || dt <= 0f) t.position = pos;
+            else if (camReach < 0.999f) { t.position = pos; camVel = Vector3.zero; } // pulled in: no lag that could carry it into the wall
             else t.position = Vector3.SmoothDamp(t.position, pos, ref camVel, 0.25f, Mathf.Infinity, dt); // explicit dt: the video recorder has no real frame time
             t.rotation = Quaternion.LookRotation(look - t.position, Vector3.up);
             // A short jolt after a crash, stronger for harder hits.

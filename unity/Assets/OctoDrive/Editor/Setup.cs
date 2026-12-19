@@ -129,7 +129,7 @@ namespace OctoDrive.EditorTools
         {
             string path = Settings + "/OctoDrive Look.asset";
             var existing = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
-            if (existing != null) return existing;
+            if (existing != null) { Grade(existing); return existing; }
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, path);
 
@@ -151,8 +151,25 @@ namespace OctoDrive.EditorTools
             var grain = profile.Add<FilmGrain>(true);
             grain.intensity.Override(0f); grain.active = false; // grain made everything look soft
             foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
+            Grade(profile);
             EditorUtility.SetDirty(profile);
             return profile;
+        }
+
+        /// <summary>Tone balance: shade lifted a little and cooled towards the blue sky that lights it,
+        /// highlights held back, less contrast. Sunlit and shaded road should both keep their texture.</summary>
+        static void Grade(VolumeProfile profile)
+        {
+            if (!profile.TryGet(out ShadowsMidtonesHighlights smh))
+            {
+                smh = profile.Add<ShadowsMidtonesHighlights>(true);
+                AssetDatabase.AddObjectToAsset(smh, profile);
+            }
+            smh.shadows.Override(new Vector4(0.93f, 0.98f, 1.12f, 0.07f));
+            smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.09f));
+            if (profile.TryGet(out ColorAdjustments color)) color.contrast.Override(6f);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
         }
 
         /// <summary>Hands the Asset Store models to the simulation, if those packs are in the project.</summary>

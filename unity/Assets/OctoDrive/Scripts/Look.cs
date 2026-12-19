@@ -251,7 +251,7 @@ namespace OctoDrive
                 {
                     float large = Fbm(x / 96f, y / 96f, 2);
                     float grain = Hash(x, y, 1);
-                    float v = 0.16f + large * 0.07f + (grain - 0.5f) * 0.06f + (grain > 0.985f ? 0.12f : 0f);
+                    float v = 0.105f + large * 0.05f + (grain - 0.5f) * 0.045f + (grain > 0.985f ? 0.09f : 0f); // mid grey in sun, not concrete
                     px[y * N + x] = new Color(v, v * 1.01f, v * 1.04f, 1f);
                 }
             t.SetPixels(px); t.Apply(true);
