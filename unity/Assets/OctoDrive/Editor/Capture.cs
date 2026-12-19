@@ -81,7 +81,7 @@ namespace OctoDrive.EditorTools
                     break;
                 }
             }
-            // The nearest hatchback in the traffic, close from the side, preferably in the sun: its wheels must be round.
+            // The nearest detailed traffic car, close from the side, preferably in the sun.
             {
                 sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
                 var car = sim.egoCar.transform.position;
@@ -104,7 +104,7 @@ namespace OctoDrive.EditorTools
                 }
                 for (int i = 0; i < sim.npcCars.Count; i++)
                 {
-                    if (i % 5 < 3) continue; // saloons
+                    if (sim.npcCars[i].GetComponent<LODGroup>() == null) continue; // the detailed traffic cars
                     var at0 = sim.npcCars[i].transform.position + Vector3.up;
                     bool lit = InSun(at0) && InSun(at0 + sim.npcCars[i].transform.forward * 1.8f) && InSun(at0 - sim.npcCars[i].transform.forward * 1.8f);
                     // Inside the city, not out on the grass at its edge.
@@ -129,7 +129,7 @@ namespace OctoDrive.EditorTools
                     aimed:
                     cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.8f - cam.position);
                     sim.weather.ReflectFrom(at); // the reflections otherwise show the test car's street
-                    RenderTo(sim, "13-hatch");
+                    RenderTo(sim, "13-traffic");
                 }
             }
             sim.mood = Mood.Day;

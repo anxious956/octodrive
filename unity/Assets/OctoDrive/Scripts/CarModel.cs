@@ -522,10 +522,10 @@ namespace OctoDrive
             }
         }
 
-        public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights)
+        public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights, string name = "Ego", string plate = "EsmerSugar")
         {
             brakeLights = new List<Renderer>();
-            var root = new GameObject("Ego");
+            var root = new GameObject(name);
             var inst = Object.Instantiate(model, root.transform);
             inst.name = model.name;
             inst.transform.localRotation = Quaternion.identity;
@@ -599,7 +599,7 @@ namespace OctoDrive
                 shade.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
                 shade.GetComponent<Renderer>().sharedMaterials = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Repeat(body, m.subMeshCount));
             }
-            AddPlates(root, inst, "EsmerSugar");
+            AddPlates(root, inst, plate);
             foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = LAYER;
             return root;
         }
@@ -623,6 +623,8 @@ namespace OctoDrive
         }
 
         static Font plateFont;
+        static readonly Dictionary<string, Material> plateMats = new Dictionary<string, Material>();
+        public static void ForgetPlates() { plateMats.Clear(); PlateMaterial = null; }
 
         /// <summary>The number plates' material; its glow (the plate lamp) is turned on with the headlights.</summary>
         public static Material PlateMaterial;
@@ -633,20 +635,22 @@ namespace OctoDrive
             plate.transform.SetParent(root.transform, false);
             plate.transform.localPosition = at;
             plate.transform.localRotation = Quaternion.Euler(0f, yaw, 0f); // +Z of the plate points out of the car
-            if (PlateMaterial == null)
+            if (!plateMats.TryGetValue(text, out var mat))
             {
                 // The plate is drawn once into a texture: one lit, depth-tested quad, so it takes light and
-                // shadow like the car and can never show through the body.
+                // shadow like the car and can never show through the body. One material per plate text.
                 var tex = PlateTexture(text);
-                PlateMaterial = Look.Solid("Number plate", Color.white, 0.45f);
+                mat = Look.Solid("Number plate", Color.white, 0.45f);
                 tex.mipMapBias = -0.8f; // stays legible when small
-                PlateMaterial.SetTexture("_BaseMap", tex);
-                PlateMaterial.EnableKeyword("_EMISSION");
-                PlateMaterial.SetTexture("_EmissionMap", tex);
-                PlateMaterial.SetColor("_EmissionColor", Color.black);
+                mat.SetTexture("_BaseMap", tex);
+                mat.EnableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", tex);
+                mat.SetColor("_EmissionColor", Color.black);
+                plateMats[text] = mat;
+                if (PlateMaterial == null) PlateMaterial = mat; // the ego's (built first), lit with its headlights
             }
             // Quads face -Z, so turn it round to face out.
-            var board = Look.Part(plate, Look.Quad, PlateMaterial, Vector3.zero, new Vector3(0.52f, 0.11f, 1f));
+            var board = Look.Part(plate, Look.Quad, mat, Vector3.zero, new Vector3(0.52f, 0.11f, 1f));
             board.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             board.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
         }
@@ -759,12 +763,19 @@ namespace OctoDrive
 
         /// <summary>Many panels of the downloaded model face into the car; flip every part whose faces
         /// mostly point inwards, so it is lit from the outside.</summary>
+        // One turned-out copy per mesh (null: the mesh is fine as it is), shared by every car built from the
+        // model: a copy per car put the model in graphics memory once a traffic car, and the card ran out.
+        static readonly Dictionary<Mesh, Mesh> turnedOut = new Dictionary<Mesh, Mesh>();
+
         static void TurnPanelsOut(GameObject car, Vector3 centre)
         {
             foreach (var mf in car.GetComponentsInChildren<MeshFilter>())
             {
                 var mesh = mf.sharedMesh;
-                if (mesh == null || !mesh.isReadable) continue;
+                if (mesh == null) continue;
+                if (turnedOut.TryGetValue(mesh, out var known)) { if (known != null) mf.sharedMesh = known; continue; }
+                turnedOut[mesh] = null;
+                if (!mesh.isReadable) continue;
                 var v = mesh.vertices; var tr = mf.transform;
                 long inward = 0, total = 0;
                 for (int sub = 0; sub < mesh.subMeshCount; sub++)
@@ -792,6 +803,8 @@ namespace OctoDrive
                 var tan = flipped.tangents;
                 for (int i = 0; i < tan.Length; i++) tan[i] = new Vector4(-tan[i].x, -tan[i].y, -tan[i].z, tan[i].w);
                 if (tan.Length > 0) flipped.tangents = tan;
+                flipped.UploadMeshData(false);
+                turnedOut[mesh] = flipped;
                 mf.sharedMesh = flipped;
             }
         }

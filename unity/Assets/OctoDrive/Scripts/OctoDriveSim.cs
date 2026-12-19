@@ -69,15 +69,45 @@ namespace OctoDrive
                                       : Look.Car("Ego", egoPaint, false, out egoBrakes);
             if (egoModel != null) { sim.egoHalfL = 2.47f; sim.egoHalfW = 0.95f; }
             egoCar.transform.SetParent(world.transform, false);
+            string[] plates = { "10 OD 274", "77 KR 518", "90 AB 133", "99 EH 806", "50 RT 462" };
             foreach (var n in sim.traffic.npcs)
             {
+                int i = npcCars.Count;
+                // The procedural body looks made up close to: two traffic cars in five are the detailed model,
+                // in the traffic's paint. Far off they fall back to the light body (a level of detail), which
+                // keeps the frame cheap: the model has many times the triangles.
+                bool detailed = egoModel != null && i % 5 < 2;
                 var car = Look.Car("Car", Look.Paints[n.paint], false, out var brakes);
-                car.transform.SetParent(world.transform, false);
-                // The parked cars' two silhouettes (saloon, hatchback), so the traffic is not a row of clones.
-                CarModel.Shape(car, npcCars.Count % 5 < 3 ? 0 : 1);
+                if (!detailed)
+                {
+                    car.transform.SetParent(world.transform, false);
+                    // The parked cars' two silhouettes (saloon, hatchback), so the traffic is not a row of clones.
+                    CarModel.Shape(car, i % 5 < 3 ? 0 : 1);
+                }
+                else
+                {
+                    var near = CarModel.FromModel(egoModel, egoModelScale, Look.Paints[n.paint], out var nearBrakes, "Car", plates[i % plates.Length]);
+                    near.transform.SetParent(world.transform, false);
+                    var farShadow = car.transform.Find("Contact shadow");
+                    if (farShadow != null) DestroyImmediate(farShadow.gameObject); // the model has its own
+                    car.name = "Far body";
+                    car.transform.SetParent(near.transform, false);
+                    var lod = near.AddComponent<LODGroup>();
+                    var nearR = new List<Renderer>(); var farR = new List<Renderer>();
+                    foreach (var r in near.GetComponentsInChildren<Renderer>())
+                    {
+                        if (r.name == "Contact shadow") continue;
+                        (r.transform.IsChildOf(car.transform) ? farR : nearR).Add(r);
+                    }
+                    lod.SetLODs(new[] { new LOD(0.045f, nearR.ToArray()), new LOD(0.002f, farR.ToArray()) });
+                    lod.RecalculateBounds();
+                    brakes.AddRange(nearBrakes);
+                    car = near;
+                }
                 npcCars.Add(car);
                 npcBrakes.Add(brakes);
             }
+            Debug.Log($"OctoDrive: {npcCars.Count} traffic cars, {npcCars.FindAll(c => c.GetComponent<LODGroup>() != null).Count} of them the detailed model");
 
             weather = new Weather(world.transform, city.streetLamps, egoCar, daySky, rainSky);
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
@@ -91,6 +121,7 @@ namespace OctoDrive
 
         void Clear()
         {
+            CarModel.ForgetPlates();
             if (world != null) DestroyImmediate(world);
             npcCars.Clear(); npcBrakes.Clear();
             if (display != null) display.Release();
@@ -242,6 +273,8 @@ namespace OctoDrive
                 float lead = Application.isPlaying ? (alpha - 1f) * c.v * DT : 0f;
                 npcCars[n].transform.SetPositionAndRotation(World.ToUnity(c.x + Mathf.Sin(c.heading) * lead, 0f, c.z + Mathf.Cos(c.heading) * lead), World.Yaw(c.heading));
                 SetBrakes(npcBrakes[n], c.braking);
+                var wheels = npcCars[n].GetComponent<WheelRig>();
+                if (wheels != null) wheels.Drive(c.v, 0f, dt);
             }
             city.UpdateSignals(sim.time);
             sim.people?.SetMood((int)mood, mood == Mood.Rain || mood == Mood.Night);
