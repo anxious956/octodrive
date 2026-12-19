@@ -424,7 +424,8 @@ namespace OctoDrive
                     float t = World.BLOCK / 2 - END;
                     for (int side = 0; side < 4; side++)
                     {
-                        int count = rnd.Next() < 0.3f ? 0 : rnd.Next() < 0.6f ? 1 : 2;
+                        float many = rnd.Next(); // about twice as many as before: the pavements looked empty
+                        int count = many < 0.1f ? 0 : many < 0.4f ? 1 : many < 0.78f ? 2 : 3;
                         for (int n = 0; n < count; n++)
                         {
                             float speed = 1.1f + rnd.Next() * 0.5f, phase = rnd.Next() * 200f, pick = rnd.Next();

@@ -1,4 +1,4 @@
-// Builds the city from the same layout as the web simulator (src/city.ts): a 6 x 6 grid of
+﻿// Builds the city from the same layout as the web simulator (src/city.ts): a 6 x 6 grid of
 // two-lane roads, blocks of buildings and parks, and a traffic light on every approach.
 // Static parts are merged into a few large meshes per material, so the city draws quickly.
 using System.Collections.Generic;
@@ -234,9 +234,15 @@ namespace OctoDrive
                             for (float p0 = a + 4f + furn.Next() * 14f; p0 < b - 6f; p0 += 15f + furn.Next() * 20f)
                             {
                                 if (furn.Next() < 0.45f) continue;
-                                float len = 1.4f + furn.Next() * 2.4f, wid = 0.9f + furn.Next() * 1.4f, off = lane + (furn.Next() - 0.5f) * 1.2f;
-                                Line(grime, axis, r, off, p0, p0 + len, wid, 0.031f);
-                                Line(grime, axis, r, off + (furn.Next() - 0.5f) * 0.2f, p0 + 0.15f, p0 + len - 0.2f, wid * 0.8f, 0.031f);
+                                // Dug out and filled: a sharp-edged rectangle a shade off the road around it,
+                                // with a dark sealed joint round the edge.
+                                float len = 2f + furn.Next() * 4f, wid = 1f + furn.Next() * 2f, off = lane + (furn.Next() - 0.5f) * 1f;
+                                var fill = furn.Next() < 0.6f ? PatchDark : PatchLight;
+                                Line(fill, axis, r, off, p0, p0 + len, wid, 0.008f);
+                                Line(Joint, axis, r, off - wid / 2f, p0, p0 + len, 0.035f, 0.009f);
+                                Line(Joint, axis, r, off + wid / 2f, p0, p0 + len, 0.035f, 0.009f);
+                                Line(Joint, axis, r, off, p0 - 0.0175f, p0 + 0.0175f, wid + 0.035f, 0.009f);
+                                Line(Joint, axis, r, off, p0 + len - 0.0175f, p0 + len + 0.0175f, wid + 0.035f, 0.009f);
                             }
                     }
                 }
@@ -293,7 +299,7 @@ namespace OctoDrive
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = pair.Key;
-                bool flat = pair.Key.name.StartsWith("Line") || pair.Key.name == "Grime" || pair.Key.name == "Asphalt" || pair.Key.name == "Ground";
+                bool flat = pair.Key.name.StartsWith("Line") || pair.Key.name.StartsWith("Patch") || pair.Key.name == "Manhole" || pair.Key.name == "Grime" || pair.Key.name == "Asphalt" || pair.Key.name == "Ground";
                 mr.shadowCastingMode = flat ? ShadowCastingMode.Off : ShadowCastingMode.On;
             }
             batches.Clear();
@@ -378,6 +384,19 @@ namespace OctoDrive
 
         Material manhole, bin, binLid, hydrant, parkSign;
         Material Manhole => manhole != null ? manhole : manhole = Look.Solid("Manhole", new Color(0.075f, 0.075f, 0.08f), 0.45f, 0.7f);
+        Material patchDark, patchLight, joint;
+        Material PatchDark => patchDark != null ? patchDark : patchDark = Patch("Patch dark", 0.72f, 0.42f);
+        Material PatchLight => patchLight != null ? patchLight : patchLight = Patch("Patch light", 1.12f, 0.3f);
+        Material Joint => joint != null ? joint : joint = Look.Solid("Patch joint", new Color(0.035f, 0.035f, 0.037f), 0.55f);
+
+        static Material Patch(string name, float shade, float smooth)
+        {
+            var m = new Material(Look.Get("Asphalt")) { name = name };
+            m.SetColor("_BaseColor", Color.white * shade);
+            m.SetFloat("_Smoothness", smooth);
+            m.SetTextureScale("_BaseMap", new Vector2(0.5f, 0.5f));
+            return m;
+        }
 
         /// <summary>Things on the pavement, every 8 to 15 m along each kerb: litter bins, a row of bollards, a
         /// parking sign, now and then a fire hydrant. Clear of the trees; solid for the cars.</summary>
@@ -423,10 +442,10 @@ namespace OctoDrive
                     }
                     else if (kind < 0.6f)
                     {
+                        if (!Free(alongX ? x - 1.4f : x, alongX ? z : z - 1.4f) || !Free(alongX ? x + 1.4f : x, alongX ? z : z + 1.4f)) continue; // three or none
                         for (int b = -1; b <= 1; b++)
                         {
                             float bx = alongX ? x + b * 1.4f : x, bz = alongX ? z : z + b * 1.4f;
-                            if (!Free(bx, bz)) continue;
                             Cyl(metal, bx, Y, bz, 0.07f, 0.9f); Cyl(metal, bx, Y + 0.9f, bz, 0.085f, 0.04f);
                             Solid(bx, bz, 0.2f, 0.2f);
                         }
@@ -450,8 +469,13 @@ namespace OctoDrive
                 }
         }
 
-        static readonly string[] ShopTitles = { "FIRIN", "KAFE 34", "ECZANE", "MARKET", "BERBER", "KIRTASİYE", "LOKANTA", "ÇİÇEKÇİ", "OPTİK", "TERZİ", "BÜFE", "KUAFÖR", "MANAV", "KASAP", "TEKNOSA", "BAKLAVA" };
-        static readonly Color[] SignColours = { new Color(0.10f, 0.28f, 0.16f), new Color(0.30f, 0.17f, 0.10f), new Color(0.12f, 0.12f, 0.14f) };
+        // Made-up or plain trade names only: no real brands.
+        static readonly string[] ShopTitles = { "FIRIN", "KAFE 34", "YILDIZ ECZANE", "DENÄ°Z MARKET", "ÅžÄ°MÅžEK BERBER", "KIRTASÄ°YE", "EV YEMEKLERÄ°", "LALE Ã‡Ä°Ã‡EKÃ‡Ä°", "ANKA OPTÄ°K", "TERZÄ°", "KÃ–ÅžE BÃœFE", "KUAFÃ–R", "MANAV", "KASAP", "BAKLAVA", "Ã–ZDEMÄ°R TEKSTÄ°L" };
+        static readonly Color[] SignColours =
+        {
+            new Color(0.10f, 0.28f, 0.16f), new Color(0.30f, 0.17f, 0.10f), new Color(0.12f, 0.12f, 0.14f), new Color(0.45f, 0.08f, 0.07f),
+            new Color(0.08f, 0.16f, 0.34f), new Color(0.86f, 0.84f, 0.78f), new Color(0.55f, 0.40f, 0.12f), new Color(0.20f, 0.10f, 0.22f),
+        };
         readonly Dictionary<string, Material> shopSigns = new Dictionary<string, Material>();
 
         /// <summary>A name on each open shop's sign band, where the facade texture had blocks for letters: the
@@ -476,8 +500,10 @@ namespace OctoDrive
                     int kind = k % 4;
                     if (kind == 3) continue;
                     string title = ShopTitles[Mathf.FloorToInt(furn.Next() * ShopTitles.Length)];
+                    int colour = Mathf.FloorToInt(furn.Next() * SignColours.Length);
+                    // Over the whole sign band below the cornice, letters two thirds of its height.
                     var at = o + Vector3.Lerp(a, b, (k + 0.5f) / bays) + n * 0.02f;
-                    Add(Look.Quad, ShopSign(title, kind), Matrix4x4.TRS(at, Quaternion.LookRotation(-n), new Vector3(bay * 0.6f, 0.36f, 1f)));
+                    Add(Look.Quad, ShopSign(title, colour), Matrix4x4.TRS(at, Quaternion.LookRotation(-n), new Vector3(bay * 0.88f, 0.5f, 1f)));
                 }
             }
         }
@@ -486,9 +512,14 @@ namespace OctoDrive
         {
             string key = title + kind;
             if (shopSigns.TryGetValue(key, out var m)) return m;
-            var ink = new Color(0.93f, 0.91f, 0.85f);
-            var tex = Labels.Render("Shop sign " + key, 4.8f, 0.36f, 1024, SignColours[kind], st => st.Text(title, 0f, -0.005f, 0.22f, ink));
-            var glow = Labels.Render("Shop sign glow " + key, 4.8f, 0.36f, 1024, Color.black, st => st.Text(title, 0f, -0.005f, 0.22f, Color.white));
+            var bg = SignColours[kind];
+            bool pale = bg.grayscale > 0.5f;
+            var ink = pale ? new Color(0.10f, 0.12f, 0.16f) : kind % 2 == 0 ? new Color(0.95f, 0.93f, 0.86f) : new Color(0.98f, 0.84f, 0.42f);
+            bool bold = kind % 3 != 1;
+            // Panels are about 7 m by 0.5 m: letters 0.33 m tall, as wide as the name needs, a margin kept.
+            float height = Mathf.Min(0.33f, 6.2f / Mathf.Max(1, title.Length) / 0.62f);
+            var tex = Labels.Render("Shop sign " + key, 7f, 0.5f, 1024, bg, st => st.Text(title, 0f, -0.01f, height, ink, bold));
+            var glow = Labels.Render("Shop sign glow " + key, 7f, 0.5f, 1024, Color.black, st => st.Text(title, 0f, -0.01f, height, pale ? Color.black : Color.white, bold));
             m = Look.Solid("Shop sign " + key, Color.white, 0.5f);
             m.SetTexture("_BaseMap", tex);
             m.EnableKeyword("_EMISSION");
@@ -641,7 +672,7 @@ namespace OctoDrive
             Solid(cx, cz, w - 0.5f, d - 0.5f);
             // Ground floor: shop windows under a sign band, set slightly back.
             Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get("Shop"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
-            ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP * 0.9f);
+            ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP - 0.51f);
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f); // cornice over the shops
 
             // Upper floors; tall buildings step back near the top.

@@ -56,7 +56,7 @@ Shader "OctoDrive/Blue Sky"
                 half3 c = DecodeHDR(texCUBE(_Tex, i.dir), _Tex_HDR);
                 c = c * _Tint.rgb * unity_ColorSpaceDouble.rgb * _Exposure;
                 float up = normalize(i.dir).y;
-                c *= lerp(half3(1, 1, 1), _Zenith.rgb, smoothstep(-0.02, 0.32, up));
+                c *= lerp(half3(1, 1, 1), _Zenith.rgb, smoothstep(0.07, 0.5, up));
                 return half4(c, 1);
             }
             ENDCG

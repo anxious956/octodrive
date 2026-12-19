@@ -278,6 +278,31 @@ namespace OctoDrive
             Debug.Log($"OctoDrive: camera sky on {cam.name}");
         }
 
+        UnityEngine.Light bounce;
+
+        /// <summary>Sunlight thrown back off the sunlit road and the facades across the street: a soft, shadowless
+        /// light travelling away from the sun and a little upwards, so walls and cars in the shade are no longer
+        /// flat and cold. Stands in for baked indirect light, which a city built at run time cannot have.</summary>
+        void Bounce(UnityEngine.Light sun, Mood mood, Preset p)
+        {
+            if (bounce == null)
+            {
+                var go = new GameObject("Bounce light");
+                go.transform.SetParent(sun.transform.parent, false);
+                bounce = go.AddComponent<UnityEngine.Light>();
+                bounce.type = LightType.Directional;
+                bounce.shadows = LightShadows.None;
+                RenderSettings.sun = sun; // the sun stays the main, shadowed light
+            }
+            var f = sun.transform.forward; f.y = 0f;
+            var dir = (-f.normalized + Vector3.up * 0.35f).normalized;
+            bounce.transform.rotation = Quaternion.LookRotation(dir);
+            float share = mood == Mood.Day ? 0.13f : mood == Mood.Sunset ? 0.11f : mood == Mood.Rain ? 0.05f : 0f;
+            bounce.intensity = p.sunPower * share;
+            bounce.color = Color.Lerp(p.sun, new Color(0.62f, 0.60f, 0.56f), 0.5f); // the sun's colour, greyed by the stone it came off
+            bounce.enabled = share > 0f;
+        }
+
         public void Apply(Mood mood, UnityEngine.Light sun)
         {
             if (mood == applied) return;
@@ -286,6 +311,7 @@ namespace OctoDrive
             if (sun != null)
             {
                 sun.transform.rotation = Quaternion.Euler(p.sunAngles);
+                Bounce(sun, mood, p);
                 sun.color = p.sun; sun.intensity = p.sunPower;
                 sun.shadowStrength = mood == Mood.Rain ? 0.6f : 1f;
             }
@@ -319,7 +345,8 @@ namespace OctoDrive
             {
                 // Strongest by day, where the photo's hills show; the procedural skies have no ground to hide.
                 float strength = mood == Mood.Day ? 0.92f : mood == Mood.Rain ? 0.9f : 0.5f;
-                var hc = p.fog; hc.a = strength;
+                // By day a soft grey-blue, as air makes far hills paler and greyer; the fog colour was too blue.
+                var hc = mood == Mood.Day ? new Color(0.70f, 0.75f, 0.80f) : p.fog; hc.a = strength;
                 haze.SetColor("_BaseColor", hc);
             }
             RenderSettings.ambientIntensity = p.ambient;
