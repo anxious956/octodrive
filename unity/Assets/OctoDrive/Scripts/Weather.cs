@@ -72,6 +72,7 @@ namespace OctoDrive
         /// <summary>The colour grading of the scene's volume: exposure is set per mood.</summary>
         public UnityEngine.Rendering.Universal.ColorAdjustments Grade;
         readonly Material photoSky, rainSky, proceduralSky;
+        Material haze; // a ring of air round the city that fades the far hills of the photo sky into the fog
         readonly Dictionary<Material, Color> modelGlow = new Dictionary<Material, Color>();
 
         /// <summary>Building-model materials whose windows should light up at night.</summary>
@@ -95,6 +96,7 @@ namespace OctoDrive
             // Copies: setting exposure and tint on the pack's own materials wrote into its files.
             this.photoSky = photoSky != null ? new Material(photoSky) : null;
             this.rainSky = rainSky != null ? new Material(rainSky) : this.photoSky;
+            BuildHaze(parent);
             proceduralSky = RenderSettings.skybox;
             lampSpots = new List<Vector3>();
             foreach (var l in lamps) lampSpots.Add(l.pos);
@@ -207,6 +209,49 @@ namespace OctoDrive
             if (cube != null) { cube.Release(); Object.DestroyImmediate(cube); }
         }
 
+        /// <summary>An open cylinder round the city, fog-coloured at the foot and clear above. The sky is a photo
+        /// at infinity, so scene fog never reaches its hills: they stood sharp and close behind the last street.</summary>
+        void BuildHaze(Transform parent)
+        {
+            const int SEG = 96; const float R = 560f, H = 170f, FOOT = -6f;
+            var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>();
+            for (int i = 0; i <= SEG; i++)
+            {
+                float a = i * Mathf.PI * 2f / SEG;
+                var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * R;
+                verts.Add(d + Vector3.up * FOOT); uvs.Add(new Vector2(i / (float)SEG, 0f));
+                verts.Add(d + Vector3.up * H); uvs.Add(new Vector2(i / (float)SEG, 1f));
+                if (i == SEG) break;
+                int b = i * 2;
+                tris.AddRange(new[] { b, b + 2, b + 1, b + 1, b + 2, b + 3 }); // faces inwards
+            }
+            var mesh = new Mesh { name = "Haze" };
+            mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetTriangles(tris, 0);
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * (R * 2.2f));
+            const int TH = 64;
+            var tex = new Texture2D(1, TH, TextureFormat.RGBA32, false) { name = "Haze", wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < TH; y++)
+            {
+                float v = (y + 0.5f) / TH, h = v * (H - FOOT) + FOOT; // height in metres
+                float a = h < 0f ? 1f : Mathf.Exp(-h / 75f); // thick on the ground, thin well above the hilltops
+                tex.SetPixel(0, y, new Color(1f, 1f, 1f, a));
+            }
+            tex.Apply();
+            haze = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Haze" };
+            haze.SetFloat("_Surface", 1f); haze.SetFloat("_Blend", 0f);
+            haze.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); haze.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            haze.SetFloat("_ZWrite", 0f);
+            haze.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            haze.renderQueue = (int)RenderQueue.Transparent - 50; // behind everything else see-through
+            haze.SetTexture("_BaseMap", tex);
+            var go = new GameObject("Haze", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = World.ToUnity(World.CITY / 2f, 0f, World.CITY / 2f);
+            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = haze; mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+        }
+
         public void Apply(Mood mood, UnityEngine.Light sun)
         {
             if (mood == applied) return;
@@ -241,6 +286,13 @@ namespace OctoDrive
             }
             RenderSettings.fogColor = p.fog;
             RenderSettings.fogDensity = p.fogDensity;
+            if (haze != null)
+            {
+                // Strongest by day, where the photo's hills show; the procedural skies have no ground to hide.
+                float strength = mood == Mood.Day ? 0.92f : mood == Mood.Rain ? 0.9f : 0.5f;
+                var hc = p.fog; hc.a = strength;
+                haze.SetColor("_BaseColor", hc);
+            }
             RenderSettings.ambientIntensity = p.ambient;
             if (mood == Mood.Day)
             {

@@ -240,15 +240,22 @@ namespace OctoDrive
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
                 for (int road = 0; road < World.N_ROADS; road++)
                     foreach (int dir in new[] { 1, -1 })
-                        for (int n = 0; n < perDirection; n++) Spawn(rnd, axis, road, dir, avoid);
+                        for (int n = 0; n < perDirection; n++) Spawn(rnd, axis, road, dir, avoid, World.LO + 10f, World.HI - 10f);
+            // Most of each road runs through empty outskirts, so the city itself looked deserted: two more
+            // cars per direction inside the city. Their own random stream keeps the first ones where they were.
+            var town = new Rng(9137);
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < World.N_ROADS; road++)
+                    foreach (int dir in new[] { 1, -1 })
+                        for (int n = 0; n < 2; n++) Spawn(town, axis, road, dir, avoid, -10f, World.CITY + 10f);
         }
 
-        void Spawn(Rng rnd, Axis axis, int road, int dir, IPose avoid)
+        void Spawn(Rng rnd, Axis axis, int road, int dir, IPose avoid, float from, float to)
         {
             for (int attempt = 0; attempt < 40; attempt++)
             {
                 int lane = rnd.Next() < 0.5f ? 0 : 1;
-                float s = World.LO + 10f + rnd.Next() * (World.HI - World.LO - 20f);
+                float s = from + rnd.Next() * (to - from);
                 bool free = true;
                 for (int k = 0; k < World.N_ROADS && free; k++)
                     if (Mathf.Abs(s - World.RoadPos(k)) < World.STOP_DIST + 4f) free = false;

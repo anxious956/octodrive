@@ -520,13 +520,18 @@ namespace OctoDrive
                     if (m.HasProperty(BARK)) // bark materials are named by tree (Birch, Chestnut, Spruce), so go by the shader
                     {
                         // The trunks went mustard in full sun: darker, greyer bark and moss.
-                        m.SetColor(BARK, m.GetColor(BARK) * new Color(0.62f, 0.60f, 0.56f));
+                        var barkTint = new Color(0.62f, 0.60f, 0.56f);
+                        if (n.Contains("chestnut")) barkTint *= 0.72f; // its bark texture is the palest, and shone gold
+                        m.SetColor(BARK, m.GetColor(BARK) * barkTint);
                         if (m.HasProperty(MOSS)) m.SetColor(MOSS, m.GetColor(MOSS) * new Color(0.55f, 0.58f, 0.50f));
                         continue;
                     }
-                    if (!(n.Contains("lea") || n.Contains("foliage") || n.Contains("single") || n.Contains("spruce") || n.Contains("willow") || n.Contains("flower") || n.Contains("vegetation"))) continue;
-                    var tint = new Color(0.45f, 0.50f, 0.32f);
                     const string LEAVES_COLOR = "Color_118e71b9c10c4eed91eea60a3ba568b1"; // the tree pack's "Leaves Color"
+                    // By shader as well as by name: the chestnut's leaves are just "Chestnut_1..3", and were missed.
+                    bool leafy = m.HasProperty(LEAVES_COLOR) || n.Contains("lea") || n.Contains("foliage") || n.Contains("single") || n.Contains("spruce") || n.Contains("willow") || n.Contains("flower") || n.Contains("vegetation");
+                    if (!leafy) continue;
+                    var tint = new Color(0.45f, 0.50f, 0.32f);
+                    if (n.StartsWith("chestnut")) tint *= 0.85f;
                     if (m.HasProperty(LEAVES_COLOR)) m.SetColor(LEAVES_COLOR, m.GetColor(LEAVES_COLOR) * tint);
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);
                     if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * tint);
