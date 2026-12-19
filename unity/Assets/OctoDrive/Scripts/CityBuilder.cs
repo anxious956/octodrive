@@ -272,9 +272,15 @@ namespace OctoDrive
                     float roll = rnd.Next();
                     if (roll < 0.14f)
                     {
-                        Slab(grass, cx, 0.17f, cz, BLOCK - 8f, 0.04f, BLOCK - 8f);
+                        // A park, or (drawn from a separate random stream, so the rest of the city stays put)
+                        // a surface car park.
+                        bool lot = parked.Next() < 0.6f;
+                        if (lot) CarPark(cx, cz); else Slab(grass, cx, 0.17f, cz, BLOCK - 8f, 0.04f, BLOCK - 8f);
                         for (int n = 0; n < 16; n++)
-                            trees.Add(new Vector3(cx + (rnd.Next() - 0.5f) * (BLOCK - 14f), 0.2f, cz + (rnd.Next() - 0.5f) * (BLOCK - 14f)));
+                        {
+                            var p = new Vector3(cx + (rnd.Next() - 0.5f) * (BLOCK - 14f), 0.2f, cz + (rnd.Next() - 0.5f) * (BLOCK - 14f));
+                            if (!lot) trees.Add(p);
+                        }
                     }
                     else if (roll < 0.70f && PlaceOffice(cx, cz)) { }
                     else if (roll < 0.36f)
@@ -289,11 +295,13 @@ namespace OctoDrive
                         {
                             Building(cx, cz - 13.5f, lng, shrt, Height(), roof);
                             Building(cx, cz + 13.5f, lng, shrt, Height(), roof);
+                            LaneParking(cx, cz, true, 27f - shrt);
                         }
                         else
                         {
                             Building(cx - 13.5f, cz, shrt, lng, Height(), roof);
                             Building(cx + 13.5f, cz, shrt, lng, Height(), roof);
+                            LaneParking(cx, cz, false, 27f - shrt);
                         }
                     }
                     else
@@ -312,6 +320,115 @@ namespace OctoDrive
                     }
                 }
             foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.8f + rnd.Next() * 0.5f); Solid(t.x, t.z, 0.5f, 0.5f); }
+        }
+
+        readonly Rng parked = new Rng(7781);
+        // What real car parks hold: mostly white, black, silver and grey, a few dark blues, reds and beiges.
+        static readonly Color[] ParkedPaints =
+        {
+            new Color(0.86f, 0.86f, 0.85f), new Color(0.86f, 0.86f, 0.85f), new Color(0.88f, 0.87f, 0.84f),
+            new Color(0.05f, 0.05f, 0.06f), new Color(0.06f, 0.06f, 0.07f), new Color(0.05f, 0.05f, 0.05f),
+            new Color(0.55f, 0.56f, 0.58f), new Color(0.60f, 0.61f, 0.62f), new Color(0.30f, 0.31f, 0.33f),
+            new Color(0.22f, 0.23f, 0.25f), new Color(0.08f, 0.12f, 0.26f), new Color(0.40f, 0.05f, 0.05f),
+            new Color(0.55f, 0.50f, 0.42f), new Color(0.14f, 0.22f, 0.18f),
+        };
+        public readonly List<GameObject> parkedCars = new List<GameObject>();
+        readonly Dictionary<int, GameObject> parkedTemplates = new Dictionary<int, GameObject>();
+
+        /// <summary>A parked car in simulator coordinates; solid to the driver.</summary>
+        void ParkedCar(float x, float z, float heading)
+        {
+            // One built car per paint, copied after that: copies share its meshes and materials. Building
+            // every parked car afresh ran the graphics card out of memory.
+            int paint = Mathf.FloorToInt(parked.Next() * ParkedPaints.Length) % ParkedPaints.Length;
+            GameObject car;
+            if (parkedTemplates.TryGetValue(paint, out var template)) car = Object.Instantiate(template, models);
+            else
+            {
+                car = Flatten(Look.Car("Parked car", ParkedPaints[paint], false, out _));
+                car.transform.SetParent(models, false);
+                parkedTemplates[paint] = car;
+            }
+            car.transform.SetPositionAndRotation(ToUnity(x, 0.17f, z), Quaternion.Euler(0f, -heading * Mathf.Rad2Deg, 0f));
+            parkedCars.Add(car);
+            bool alongZ = Mathf.Abs(Mathf.Cos(heading)) > 0.7f;
+            Solid(x, z, alongZ ? 1.9f : 4.5f, alongZ ? 4.5f : 1.9f);
+        }
+
+        /// <summary>Merges a car's ~30 parts into one renderer with one submesh per material. A parked car never
+        /// moves its wheels, and 150 cars of 30 parts each ran the graphics card out of memory.</summary>
+        static GameObject Flatten(GameObject car)
+        {
+            var byMat = new Dictionary<Material, List<CombineInstance>>();
+            var toLocal = car.transform.worldToLocalMatrix;
+            foreach (var mf in car.GetComponentsInChildren<MeshFilter>())
+            {
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (mr == null || mf.sharedMesh == null) continue;
+                var mats = mr.sharedMaterials;
+                for (int i = 0; i < mf.sharedMesh.subMeshCount && i < mats.Length; i++)
+                {
+                    if (mats[i] == null) continue;
+                    if (!byMat.TryGetValue(mats[i], out var list)) byMat[mats[i]] = list = new List<CombineInstance>();
+                    list.Add(new CombineInstance { mesh = mf.sharedMesh, subMeshIndex = i, transform = toLocal * mf.transform.localToWorldMatrix });
+                }
+            }
+            var parts = new List<CombineInstance>(); var order = new List<Material>();
+            foreach (var pair in byMat)
+            {
+                var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                m.CombineMeshes(pair.Value.ToArray(), true, true);
+                parts.Add(new CombineInstance { mesh = m, transform = Matrix4x4.identity });
+                order.Add(pair.Key);
+            }
+            var mesh = new Mesh { name = "Parked car", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.CombineMeshes(parts.ToArray(), false, false);
+            foreach (var part in parts) Object.DestroyImmediate(part.mesh);
+            var flat = new GameObject(car.name, typeof(MeshFilter), typeof(MeshRenderer));
+            flat.GetComponent<MeshFilter>().sharedMesh = mesh;
+            flat.GetComponent<MeshRenderer>().sharedMaterials = order.ToArray();
+            Object.DestroyImmediate(car);
+            return flat;
+        }
+
+        /// <summary>A surface car park filling a block: asphalt, painted bays in two double rows, most of them taken.</summary>
+        void CarPark(float cx, float cz)
+        {
+            var asphalt = Look.Get("Asphalt"); var white = Look.Get("LineWhite");
+            Slab(asphalt, cx, 0.17f, cz, BLOCK - 6f, 0.02f, BLOCK - 6f);
+            const float BAY = 2.7f, DEPTH = 5.2f;
+            foreach (float row in new[] { -12f, 12f })
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float zc = cz + row + side * DEPTH / 2;
+                    for (float x = -22f; x <= 22.01f; x += BAY)
+                    {
+                        Box(white, cx + x - BAY / 2, 0.19f, zc, 0.12f, 0.005f, DEPTH - 0.3f);
+                        if (x > 22f - BAY + 0.01f) Box(white, cx + x + BAY / 2, 0.19f, zc, 0.12f, 0.005f, DEPTH - 0.3f);
+                        if (parked.Next() < 0.68f)
+                        {
+                            // Nose in, facing the other row; a little off-centre and askew, as people park.
+                            float jx = (parked.Next() - 0.5f) * 0.35f, jz = (parked.Next() - 0.5f) * 0.3f;
+                            float h = (side > 0 ? 0f : Mathf.PI) + (parked.Next() - 0.5f) * 0.06f;
+                            ParkedCar(cx + x + jx, zc + jz, h);
+                        }
+                    }
+                    Box(white, cx, 0.19f, cz + row, 46f + BAY, 0.005f, 0.12f); // the line between back-to-back bays
+                }
+        }
+
+        /// <summary>A few cars parked along the service lane between two buildings of a block.</summary>
+        void LaneParking(float cx, float cz, bool alongX, float gap)
+        {
+            if (gap < 3.2f) return;
+            float side = (gap / 2f - 1.15f) * (parked.Next() < 0.5f ? -1f : 1f);
+            for (float t = -17f; t <= 17f; t += 6f)
+            {
+                if (parked.Next() < 0.45f) continue;
+                float jt = (parked.Next() - 0.5f) * 1.2f;
+                if (alongX) ParkedCar(cx + t + jt, cz + side, Mathf.PI / 2 * (parked.Next() < 0.5f ? 1f : -1f));
+                else ParkedCar(cx + side, cz + t + jt, parked.Next() < 0.5f ? 0f : Mathf.PI);
+            }
         }
 
         void Building(float cx, float cz, float w, float d, float h, Material roof)
@@ -397,7 +514,7 @@ namespace OctoDrive
                 {
                     string n = m.name.ToLowerInvariant();
                     if (!(n.Contains("lea") || n.Contains("foliage") || n.Contains("single") || n.Contains("spruce") || n.Contains("willow") || n.Contains("flower") || n.Contains("vegetation"))) continue;
-                    var tint = new Color(0.50f, 0.60f, 0.40f);
+                    var tint = new Color(0.50f, 0.55f, 0.38f);
                     const string LEAVES_COLOR = "Color_118e71b9c10c4eed91eea60a3ba568b1"; // the tree pack's "Leaves Color"
                     if (m.HasProperty(LEAVES_COLOR)) m.SetColor(LEAVES_COLOR, m.GetColor(LEAVES_COLOR) * tint);
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);

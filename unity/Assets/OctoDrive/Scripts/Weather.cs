@@ -231,6 +231,10 @@ namespace OctoDrive
                 sky.SetColor("_SkyTint", p.skyTint);
                 sky.SetFloat("_Exposure", p.skyExposure);
                 sky.SetFloat("_AtmosphereThickness", p.atmosphere);
+                // A visible sun on the horizon at sunset; a small one by night (the moon stands in).
+                if (sky.HasProperty("_SunSize")) sky.SetFloat("_SunSize", mood == Mood.Sunset ? 0.07f : 0.03f);
+                if (sky.HasProperty("_SunSizeConvergence")) sky.SetFloat("_SunSizeConvergence", mood == Mood.Sunset ? 2.5f : 5f);
+                if (sky.HasProperty("_SunDisk")) { sky.SetFloat("_SunDisk", 2f); sky.DisableKeyword("_SUNDISK_NONE"); sky.DisableKeyword("_SUNDISK_SIMPLE"); sky.EnableKeyword("_SUNDISK_HIGH_QUALITY"); }
             }
             RenderSettings.fogColor = p.fog;
             RenderSettings.fogDensity = p.fogDensity;

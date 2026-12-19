@@ -33,10 +33,42 @@ namespace OctoDrive.EditorTools
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "4-night");
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Sunset, "6-sunset");
             Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Rain, "7-rain");
+            // A street-level look at parked cars: the nearest car park or service lane to the start.
+            if (sim.city != null && sim.city.parkedCars.Count > 0)
+            {
+                var car = sim.egoCar.transform.position;
+                GameObject near = null; float best = float.MaxValue;
+                foreach (var p in sim.city.parkedCars)
+                {
+                    float d = (p.transform.position - car).sqrMagnitude;
+                    if (d < best) { best = d; near = p; }
+                }
+                sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                var at = near.transform.position;
+                var cam = sim.mainCamera.transform;
+                cam.position = at + near.transform.right * 11f + near.transform.forward * 9f + Vector3.up * 2.6f;
+                cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.6f - cam.position);
+                RenderTo(sim, "11-parked");
+            }
             sim.mood = Mood.Day;
             sim.Sync(true);
             File.Delete(Path.Combine("Captures", "0-warmup.png"));
             Debug.Log("OctoDrive capture finished: " + Path.GetFullPath("Captures"));
+        }
+
+        /// <summary>Renders the main camera where it stands, without the car's display.</summary>
+        static void RenderTo(OctoDriveSim sim, string name)
+        {
+            const int W = 1920, H = 1080;
+            var cam = sim.mainCamera;
+            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            cam.targetTexture = rt; cam.Render(); cam.targetTexture = null;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
+            RenderTexture.active = null;
+            File.WriteAllBytes(Path.Combine("Captures", name + ".png"), tex.EncodeToPNG());
+            Object.DestroyImmediate(tex); rt.Release(); Object.DestroyImmediate(rt);
         }
 
         static void Shot(OctoDriveSim sim, OctoDriveSim.CameraMode mode, Mood mood, string name)
@@ -69,7 +101,7 @@ namespace OctoDrive.EditorTools
             Object.DestroyImmediate(tex);
             main.Release();
             Object.DestroyImmediate(main);
-            Debug.Log($"OctoDrive capture: {name} ({sim.display.Status})");
+            Debug.Log($"OctoDrive capture: {name} ({sim.display.Status}) mem {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20} MB gfx {UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() >> 20} MB");
         }
 
         /// <summary>Drives the car by hand in a tight circle for a while, then straight on: it must stop at

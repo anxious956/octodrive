@@ -167,7 +167,15 @@ namespace OctoDrive.EditorTools
             }
             smh.shadows.Override(new Vector4(0.93f, 0.98f, 1.12f, 0.07f));
             smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.15f));
-            if (profile.TryGet(out ColorAdjustments color)) color.contrast.Override(6f);
+            if (profile.TryGet(out ColorAdjustments color)) { color.contrast.Override(16f); color.saturation.Override(16f); }
+            if (!profile.TryGet(out LiftGammaGain lgg))
+            {
+                lgg = profile.Add<LiftGammaGain>(true);
+                AssetDatabase.AddObjectToAsset(lgg, profile);
+            }
+            lgg.gain.Override(new Vector4(1.02f, 1f, 0.97f, 0f)); // a touch of warmth in the light
+            if (profile.TryGet(out Bloom bloom)) { bloom.threshold.Override(0.9f); bloom.intensity.Override(0.42f); }
+            if (profile.TryGet(out Vignette vig)) vig.intensity.Override(0.2f);
             // ACES crushed everything below ~5% to black; Neutral keeps the texture in the shade.
             if (profile.TryGet(out Tonemapping tone)) tone.mode.Override(TonemappingMode.Neutral);
             EditorUtility.SetDirty(profile);
