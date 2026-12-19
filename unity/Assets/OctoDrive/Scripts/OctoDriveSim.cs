@@ -73,10 +73,10 @@ namespace OctoDrive
             foreach (var n in sim.traffic.npcs)
             {
                 int i = npcCars.Count;
-                // The procedural body looks made up close to: two traffic cars in five are the detailed model,
+                // The procedural body looks made up close to: some traffic cars are the detailed model,
                 // in the traffic's paint. Far off they fall back to the light body (a level of detail), which
                 // keeps the frame cheap: the model has many times the triangles.
-                bool detailed = egoModel != null && i % 5 < 2;
+                bool detailed = egoModel != null && i % 7 == 0; // one in seven: more of one model in a street looked cloned
                 var car = Look.Car("Car", Look.Paints[n.paint], false, out var brakes);
                 if (!detailed)
                 {
@@ -234,6 +234,7 @@ namespace OctoDrive
         }
 
         Vector3 egoPos; Quaternion egoRot = Quaternion.identity;
+        float ridePitch, rideRoll, ridePitchV, rideRollV, lastHeading;
         readonly float[] wheelH = new float[4];
         float[] npcPrev = new float[0];
 
@@ -260,6 +261,20 @@ namespace OctoDrive
             float since = sim.time - sim.lastBump;
             float jolt = since >= 0f && since < 0.3f ? Mathf.Sin(since * 40f) * (1f - since / 0.3f) * Mathf.Min(0.035f, sim.lastBumpSpeed * 0.004f) : 0f;
             egoPos += Vector3.up * ((front + rear) / 2 + jolt);
+            // Weight transfer: the nose dips under braking and lifts when pulling away, the body leans out of a
+            // turn. A damped spring (about 1.5 Hz, damping 0.5), so it settles with a small overshoot.
+            if (snapCamera || dt <= 0f) { ridePitch = rideRoll = ridePitchV = rideRollV = 0f; lastHeading = hh; }
+            else
+            {
+                float yawRate = Mathf.DeltaAngle(lastHeading * Mathf.Rad2Deg, hh * Mathf.Rad2Deg) * Mathf.Deg2Rad / dt;
+                lastHeading = hh;
+                float wantPitch = Mathf.Clamp(-e.accel * 0.19f, -1f, 1.5f);           // braking at 8 m/s2: 1.5 degrees down
+                float wantRoll = Mathf.Clamp(-e.v * yawRate * 0.5f, -3f, 3f);         // 4 m/s2 sideways: 2 degrees
+                const float W = 9.4f, Z = 0.5f;
+                ridePitchV += (W * W * (wantPitch - ridePitch) - 2f * Z * W * ridePitchV) * dt; ridePitch += ridePitchV * dt;
+                rideRollV += (W * W * (wantRoll - rideRoll) - 2f * Z * W * rideRollV) * dt; rideRoll += rideRollV * dt;
+            }
+            pitch += ridePitch; roll += rideRoll;
             egoRot *= Quaternion.Euler(pitch, 0f, roll);
             bodyPitch = pitch; bodyRoll = roll;
             egoCar.transform.SetPositionAndRotation(egoPos, egoRot);
@@ -359,6 +374,15 @@ namespace OctoDrive
             else if (camReach < 0.999f) { t.position = pos; camVel = Vector3.zero; } // pulled in: no lag that could carry it into the wall
             else t.position = Vector3.SmoothDamp(t.position, pos, ref camVel, 0.25f, Mathf.Infinity, dt); // explicit dt: the video recorder has no real frame time
             t.rotation = Quaternion.LookRotation(look - t.position, Vector3.up);
+            // A hand-held feel on the following cameras: a slow, small wander that grows with speed, as a camera
+            // on a following car shakes over the road (a centimetre or two, a third of a degree).
+            if (cameraMode == CameraMode.Chase || cameraMode == CameraMode.Low)
+            {
+                float k = 0.35f + Mathf.Clamp01(Mathf.Abs(sim.ego.v) / 14f) * 0.65f, tt = sim.time;
+                float n1 = Mathf.PerlinNoise(tt * 1.7f, 0.3f) - 0.5f, n2 = Mathf.PerlinNoise(4.1f, tt * 2.3f) - 0.5f, n3 = Mathf.PerlinNoise(tt * 1.1f, 7.7f) - 0.5f;
+                t.position += (t.right * n1 + t.up * n2) * 0.03f * k;
+                t.rotation *= Quaternion.Euler(n2 * 0.6f * k, n3 * 0.6f * k, n1 * 0.4f * k);
+            }
             // A short jolt after a crash, stronger for harder hits.
             float since = sim.time - sim.lastCrash;
             if (since >= 0f && since < 0.7f)

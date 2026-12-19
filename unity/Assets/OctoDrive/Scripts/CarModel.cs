@@ -561,7 +561,7 @@ namespace OctoDrive
                 { "backwhitelight", Look.Solid("Reverse lamp", new Color(0.55f, 0.55f, 0.56f), 0.92f) },
                 { "tire", Look.Get("Tyre") },
                 { "rim", Look.Solid("Wheel", new Color(0.13f, 0.135f, 0.14f), 0.72f, 0.9f) },
-                { "brake", Look.Get("Caliper") },
+                { "brake", Look.Get(name == "Ego" ? "Caliper" : "Gloss black") }, // red calipers on every car looked fake
                 { "brakedisk", Look.Solid("Brake disc", new Color(0.32f, 0.32f, 0.33f), 0.55f, 0.9f) },
                 { "gray", Look.Solid("Dark grey", new Color(0.07f, 0.07f, 0.075f), 0.55f) },
             };

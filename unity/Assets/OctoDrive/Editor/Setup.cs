@@ -176,6 +176,21 @@ namespace OctoDrive.EditorTools
             lgg.gain.Override(new Vector4(1.02f, 1f, 0.97f, 0f)); // a touch of warmth in the light
             if (profile.TryGet(out Bloom bloom)) { bloom.threshold.Override(0.9f); bloom.intensity.Override(0.42f); }
             if (profile.TryGet(out Vignette vig)) vig.intensity.Override(0.2f);
+            // A real camera's marks: fine grain, a little lens fringing and barrel, bloom only on light
+            // sources, motion blur from the camera's own movement. A spotless picture read as a game.
+            T Get<T>() where T : VolumeComponent
+            {
+                if (!profile.TryGet(out T c)) { c = profile.Add<T>(true); AssetDatabase.AddObjectToAsset(c, profile); }
+                c.active = true;
+                return c;
+            }
+            var grain = Get<FilmGrain>();
+            grain.type.Override(FilmGrainLookup.Medium1); grain.intensity.Override(0.2f); grain.response.Override(0.8f);
+            Get<ChromaticAberration>().intensity.Override(0.08f);
+            Get<LensDistortion>().intensity.Override(-0.08f);
+            var blur = Get<MotionBlur>();
+            blur.mode.Override(MotionBlurMode.CameraOnly); blur.quality.Override(MotionBlurQuality.High); blur.intensity.Override(0.35f);
+            if (profile.TryGet(out Bloom bloomL)) { bloomL.threshold.Override(1.0f); bloomL.intensity.Override(0.3f); }
             // ACES crushed everything below ~5% to black; Neutral keeps the texture in the shade.
             if (profile.TryGet(out Tonemapping tone)) tone.mode.Override(TonemappingMode.Neutral);
             EditorUtility.SetDirty(profile);
