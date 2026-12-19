@@ -251,7 +251,8 @@ namespace OctoDrive
                 {
                     float large = Fbm(x / 96f, y / 96f, 2);
                     float grain = Hash(x, y, 1);
-                    float v = 0.105f + large * 0.05f + (grain - 0.5f) * 0.045f + (grain > 0.985f ? 0.09f : 0f); // mid grey in sun, not concrete
+                    // sRGB values: 0.27 is about 0.06 linear, real asphalt. The old 0.13-0.16 was 0.02 linear, darker than coal.
+                    float v = 0.23f + large * 0.06f + (grain - 0.5f) * 0.06f + (grain > 0.985f ? 0.10f : 0f);
                     px[y * N + x] = new Color(v, v * 1.01f, v * 1.04f, 1f);
                 }
             t.SetPixels(px); t.Apply(true);
@@ -399,13 +400,13 @@ namespace OctoDrive
                         else
                         {
                             // Clothes: a white room, a rail with a few garments, spot lights.
-                            room = Color.Lerp(new Color(0.70f, 0.69f, 0.67f), new Color(0.86f, 0.85f, 0.83f), wy);
+                            room = Color.Lerp(new Color(0.46f, 0.43f, 0.39f), new Color(0.58f, 0.55f, 0.50f), wy); // warm off-white, not a light box at night
                             if (Mathf.Abs(wy - 0.78f) < 0.008f && fx > 0.08f && fx < 0.62f) room = new Color(0.25f, 0.25f, 0.26f); // rail
                             int item = Mathf.FloorToInt((fx - 0.1f) / 0.07f);
                             float ix = 0.1f + item * 0.07f + 0.035f;
                             if (fx > 0.1f && fx < 0.6f && Hash(item, 3, 51) > 0.3f && Mathf.Abs(fx - ix) < 0.022f && wy > 0.38f && wy < 0.77f)
                                 room = Soft(Color.HSVToRGB(Hash(item, 3, 52), 0.25f, 0.25f + 0.5f * Hash(item, 3, 53)), 0.5f);
-                            if (wy > 0.95f && (bx % 64) > 26 && (bx % 64) < 38) room = new Color(1.5f, 1.5f, 1.45f);
+                            if (wy > 0.95f && (bx % 64) > 26 && (bx % 64) < 38) room = new Color(1.2f, 1.15f, 1.05f);
                         }
                         if (kind == 0 && wy > 0.93f && (bx % 48) > 12 && (bx % 48) < 36) room = new Color(1.5f, 1.48f, 1.4f); // ceiling lights
                         room *= 0.88f + 0.12f * Fbm(x / 40f, y / 40f, 31);

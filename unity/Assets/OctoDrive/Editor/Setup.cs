@@ -166,8 +166,10 @@ namespace OctoDrive.EditorTools
                 AssetDatabase.AddObjectToAsset(smh, profile);
             }
             smh.shadows.Override(new Vector4(0.93f, 0.98f, 1.12f, 0.07f));
-            smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.09f));
+            smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.15f));
             if (profile.TryGet(out ColorAdjustments color)) color.contrast.Override(6f);
+            // ACES crushed everything below ~5% to black; Neutral keeps the texture in the shade.
+            if (profile.TryGet(out Tonemapping tone)) tone.mode.Override(TonemappingMode.Neutral);
             EditorUtility.SetDirty(profile);
             AssetDatabase.SaveAssets();
         }

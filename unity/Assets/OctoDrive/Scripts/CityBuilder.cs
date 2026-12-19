@@ -397,7 +397,7 @@ namespace OctoDrive
                 {
                     string n = m.name.ToLowerInvariant();
                     if (!(n.Contains("lea") || n.Contains("foliage") || n.Contains("single") || n.Contains("spruce") || n.Contains("willow") || n.Contains("flower") || n.Contains("vegetation"))) continue;
-                    var tint = new Color(0.66f, 0.70f, 0.58f);
+                    var tint = new Color(0.50f, 0.60f, 0.40f);
                     const string LEAVES_COLOR = "Color_118e71b9c10c4eed91eea60a3ba568b1"; // the tree pack's "Leaves Color"
                     if (m.HasProperty(LEAVES_COLOR)) m.SetColor(LEAVES_COLOR, m.GetColor(LEAVES_COLOR) * tint);
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);

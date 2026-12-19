@@ -24,16 +24,16 @@ namespace OctoDrive
             {
                 case Mood.Sunset: return new Preset
                 {
-                    sunAngles = new Vector3(7f, 12f, 0f), sun = new Color(1f, 0.58f, 0.30f), sunPower = 2.6f, // low, nearly down the streets: long light and shadows
+                    sunAngles = new Vector3(7f, -168f, 0f), sun = new Color(1f, 0.58f, 0.30f), sunPower = 2.6f, // low, nearly down the streets: long light and shadows
                     skyTint = new Color(0.50f, 0.50f, 0.64f), skyExposure = 1.45f, atmosphere = 1.25f,
-                    fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.2f, exposure = 0.2f,
+                    fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.2f, exposure = -0.1f,
                     windows = 0.35f, lamps = 3f, wet = 0f, lights = true,
                 };
                 case Mood.Rain: return new Preset
                 {
                     sunAngles = new Vector3(55f, -30f, 0f), sun = new Color(0.78f, 0.82f, 0.90f), sunPower = 0.3f,
                     skyTint = new Color(0.40f, 0.42f, 0.45f), skyExposure = 0.45f, atmosphere = 1.6f,
-                    fog = new Color(0.40f, 0.43f, 0.47f), fogDensity = 0.011f, ambient = 0.9f, exposure = 0.25f,
+                    fog = new Color(0.40f, 0.43f, 0.47f), fogDensity = 0.011f, ambient = 0.9f, exposure = -0.05f,
                     windows = 0.45f, lamps = 4f, wet = 1f, rain = true, lights = true,
                 };
                 case Mood.Night: return new Preset
@@ -41,7 +41,7 @@ namespace OctoDrive
                     // Moonlit: a soft blue key light and enough sky light to read the street.
                     sunAngles = new Vector3(40f, -38f, 0f), sun = new Color(0.55f, 0.66f, 1f), sunPower = 0.38f,
                     skyTint = new Color(0.30f, 0.36f, 0.52f), skyExposure = 0.22f, atmosphere = 1f,
-                    fog = new Color(0.07f, 0.09f, 0.15f), fogDensity = 0.0032f, ambient = 1.0f, exposure = 0.15f,
+                    fog = new Color(0.07f, 0.09f, 0.15f), fogDensity = 0.0032f, ambient = 1.0f, exposure = -0.3f,
                     windows = 0.9f, lamps = 8f, wet = 0.35f, lights = true,
                 };
                 default: return new Preset
@@ -49,7 +49,7 @@ namespace OctoDrive
                     // A clear-day sun 40 degrees up, across the streets: sunlit to shade about 3 to 1.
                     sunAngles = new Vector3(40f, -22f, 0f), sun = new Color(1f, 0.95f, 0.86f), sunPower = 2.7f,
                     skyTint = new Color(0.52f, 0.60f, 0.72f), skyExposure = 1.15f, atmosphere = 1.05f,
-                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.1f, exposure = 0.15f,
+                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.1f, exposure = -0.45f,
                     windows = 0.002f, lamps = 0.5f, wet = 0f,
                 };
             }
@@ -235,6 +235,16 @@ namespace OctoDrive
             RenderSettings.fogColor = p.fog;
             RenderSettings.fogDensity = p.fogDensity;
             RenderSettings.ambientIntensity = p.ambient;
+            if (mood == Mood.Day)
+            {
+                // The grey photo sky gave the shade almost no light: shaded asphalt came out black, ten times
+                // darker than sunlit. A clear sky's blue fill from above, warm bounce from the street below.
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = new Color(0.56f, 0.63f, 0.76f) * 1.25f;
+                RenderSettings.ambientEquatorColor = new Color(0.52f, 0.55f, 0.60f) * 1.15f;
+                RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.9f;
+            }
+            else RenderSettings.ambientMode = AmbientMode.Skybox;
             if (Grade != null) Grade.postExposure.Override(p.exposure);
             if (CarModel.PlateMaterial != null)
                 CarModel.PlateMaterial.SetColor("_EmissionColor", p.lights ? new Color(0.26f, 0.26f, 0.25f) : Color.black); // plate lamp
@@ -256,7 +266,7 @@ namespace OctoDrive
             var asphalt = Look.Get("Asphalt");
             asphalt.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.55f, 0.56f, 0.58f), p.wet));
             asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.04f, 0.86f, p.wet)); // dry asphalt is rough: no glitter, no sheen
-            asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.15f, 0.18f, p.wet)); // water fills the grain: calmer reflections
+            asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.04f, 0.18f, p.wet)); // dry: a flat matte surface, the ripples read as water
             var pavement = Look.Get("Concrete");
             pavement.SetColor("_BaseColor", Color.Lerp(new Color(0.8f, 0.8f, 0.8f), new Color(0.55f, 0.55f, 0.57f), p.wet)); // pale slabs burn out in full sun
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));

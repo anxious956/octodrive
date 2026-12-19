@@ -119,6 +119,20 @@ namespace OctoDrive.EditorTools
                 }
                 if (k % 10 == 0) Frame(sim, $"drive/f_{frame++:000}.jpg", 1f / 6f);
             }
+            // The chase camera with a building right behind the car: it must stay out of the wall.
+            if (s.crashes > 0)
+            {
+                s.ego.Place(firstX, firstZ, firstH + Mathf.PI, 0f);
+                s.prevX = firstX; s.prevZ = firstZ; s.prevHeading = firstH + Mathf.PI;
+                sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+                sim.Sync(true);
+                for (int k = 0; k < 90; k++)
+                {
+                    s.manualCommand = new Command { steer = 0f, accel = k < 60 ? 1.5f : -2f };
+                    s.Step(1f / 60f);
+                    if (k % 10 == 0) Frame(sim, $"drive/wall_{k / 10}.jpg", 1f / 6f);
+                }
+            }
             // Back to the first crash, with the solid boxes nearby drawn in (the one hit in yellow).
             if (s.crashes > 0)
             {
