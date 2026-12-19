@@ -237,7 +237,7 @@ namespace OctoDrive
                                 // Dug out and filled: a sharp-edged rectangle a shade off the road around it,
                                 // with a dark sealed joint round the edge.
                                 float len = 2f + furn.Next() * 4f, wid = 1f + furn.Next() * 2f, off = lane + (furn.Next() - 0.5f) * 1f;
-                                var fill = furn.Next() < 0.6f ? PatchDark : PatchLight;
+                                var fill = furn.Next() < 0.8f ? PatchDark : PatchLight;
                                 Line(fill, axis, r, off, p0, p0 + len, wid, 0.008f);
                                 Line(Joint, axis, r, off - wid / 2f, p0, p0 + len, 0.035f, 0.009f);
                                 Line(Joint, axis, r, off + wid / 2f, p0, p0 + len, 0.035f, 0.009f);
@@ -386,7 +386,7 @@ namespace OctoDrive
         Material Manhole => manhole != null ? manhole : manhole = Look.Solid("Manhole", new Color(0.075f, 0.075f, 0.08f), 0.45f, 0.7f);
         Material patchDark, patchLight, joint;
         Material PatchDark => patchDark != null ? patchDark : patchDark = Patch("Patch dark", 0.72f, 0.42f);
-        Material PatchLight => patchLight != null ? patchLight : patchLight = Patch("Patch light", 1.12f, 0.3f);
+        Material PatchLight => patchLight != null ? patchLight : patchLight = Patch("Patch light", 1.04f, 0.32f); // only a shade lighter: at +12% they read as concrete slabs
         Material Joint => joint != null ? joint : joint = Look.Solid("Patch joint", new Color(0.035f, 0.035f, 0.037f), 0.55f);
 
         static Material Patch(string name, float shade, float smooth)
@@ -470,7 +470,7 @@ namespace OctoDrive
         }
 
         // Made-up or plain trade names only: no real brands.
-        static readonly string[] ShopTitles = { "FIRIN", "KAFE 34", "YILDIZ ECZANE", "DENÄ°Z MARKET", "ÅžÄ°MÅžEK BERBER", "KIRTASÄ°YE", "EV YEMEKLERÄ°", "LALE Ã‡Ä°Ã‡EKÃ‡Ä°", "ANKA OPTÄ°K", "TERZÄ°", "KÃ–ÅžE BÃœFE", "KUAFÃ–R", "MANAV", "KASAP", "BAKLAVA", "Ã–ZDEMÄ°R TEKSTÄ°L" };
+        public static readonly string[] ShopTitles = { "FIRIN", "KAFE 34", "YILDIZ ECZANE", "DENİZ MARKET", "ŞİMŞEK BERBER", "KIRTASİYE", "EV YEMEKLERİ", "LALE ÇİÇEKÇİ", "ANKA OPTİK", "TERZİ", "KÖŞE BÜFE", "KUAFÖR", "MANAV", "KASAP", "BAKLAVA", "ÖZDEMİR TEKSTİL", "DOĞAN ŞARKÜTERİ", "GÜNEŞ ÇAY OCAĞI" };
         static readonly Color[] SignColours =
         {
             new Color(0.10f, 0.28f, 0.16f), new Color(0.30f, 0.17f, 0.10f), new Color(0.12f, 0.12f, 0.14f), new Color(0.45f, 0.08f, 0.07f),

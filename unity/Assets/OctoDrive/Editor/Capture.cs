@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 // Renders still pictures of the scene without opening the editor window:
 // Unity.exe -batchmode -projectPath ... -executeMethod OctoDrive.EditorTools.Capture.Run -quit
 // Pictures go to the project's Captures folder.
@@ -19,6 +19,7 @@ namespace OctoDrive.EditorTools
             var sim = Object.FindAnyObjectByType<OctoDriveSim>();
             sim.Init();
             Directory.CreateDirectory("Captures");
+            SignSheet();
 
             sim.Advance(14f);
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "0-warmup"); // the first frame has no colour grading yet
@@ -154,12 +155,31 @@ namespace OctoDrive.EditorTools
         }
 
         /// <summary>Renders the main camera where it stands, without the car's display.</summary>
+        /// <summary>Every shop name, drawn as the signs draw them: proof that Ş, İ, Ğ, Ü, Ö and Ç come out right.</summary>
+        static void SignSheet()
+        {
+            var names = CityBuilder.ShopTitles;
+            float row = 0.42f, h = row * names.Length;
+            var tex = Labels.Render("Sign sheet", 7f, h, 1400, new Color(0.10f, 0.28f, 0.16f), st =>
+            {
+                for (int i = 0; i < names.Length; i++) st.Text(names[i], 0f, h / 2f - row * (i + 0.5f), 0.28f, new Color(0.95f, 0.93f, 0.86f));
+            });
+            File.WriteAllBytes(Path.Combine("Captures", "signs.png"), tex.EncodeToPNG());
+        }
+
         static void RenderTo(OctoDriveSim sim, string name)
         {
             const int W = 1920, H = 1080;
             var cam = sim.mainCamera;
             var rt = ShotTarget();
+            // Until there is a real person model, nobody stands within 6 m of a still camera: up close the
+            // figures read as mannequins.
+            var hidden = new List<GameObject>();
+            if (sim.people != null)
+                foreach (var f in sim.people.Figures)
+                    if (f.gameObject.activeSelf && Vector3.Distance(f.position, cam.transform.position) < 6f) { f.gameObject.SetActive(false); hidden.Add(f.gameObject); }
             cam.targetTexture = rt; cam.Render(); cam.targetTexture = null;
+            foreach (var g in hidden) g.SetActive(true);
             RenderTexture.active = rt;
             var tex = ShotPixels();
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();

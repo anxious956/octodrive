@@ -1,4 +1,4 @@
-// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
+﻿// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
 // reflection cube map taken near the car so paint and wet roads reflect the city around them.
 using System.Collections.Generic;
 using UnityEngine;
@@ -278,7 +278,7 @@ namespace OctoDrive
             Debug.Log($"OctoDrive: camera sky on {cam.name}");
         }
 
-        UnityEngine.Light bounce;
+        UnityEngine.Light bounce, groundBounce;
 
         /// <summary>Sunlight thrown back off the sunlit road and the facades across the street: a soft, shadowless
         /// light travelling away from the sun and a little upwards, so walls and cars in the shade are no longer
@@ -293,14 +293,24 @@ namespace OctoDrive
                 bounce.type = LightType.Directional;
                 bounce.shadows = LightShadows.None;
                 RenderSettings.sun = sun; // the sun stays the main, shadowed light
+                var g2 = new GameObject("Ground bounce light");
+                g2.transform.SetParent(sun.transform.parent, false);
+                groundBounce = g2.AddComponent<UnityEngine.Light>();
+                groundBounce.type = LightType.Directional;
+                groundBounce.shadows = LightShadows.None;
             }
             var f = sun.transform.forward; f.y = 0f;
             var dir = (-f.normalized + Vector3.up * 0.35f).normalized;
             bounce.transform.rotation = Quaternion.LookRotation(dir);
-            float share = mood == Mood.Day ? 0.13f : mood == Mood.Sunset ? 0.11f : mood == Mood.Rain ? 0.05f : 0f;
+            float share = mood == Mood.Day ? 0.22f : mood == Mood.Sunset ? 0.17f : mood == Mood.Rain ? 0.06f : 0f;
             bounce.intensity = p.sunPower * share;
             bounce.color = Color.Lerp(p.sun, new Color(0.62f, 0.60f, 0.56f), 0.5f); // the sun's colour, greyed by the stone it came off
             bounce.enabled = share > 0f;
+            // And straight up off the sunlit road: warm grey, onto the undersides of eaves, cars and leaves.
+            groundBounce.transform.rotation = Quaternion.LookRotation(Vector3.up, Vector3.forward);
+            groundBounce.intensity = p.sunPower * share * 0.36f;
+            groundBounce.color = Color.Lerp(p.sun, new Color(0.58f, 0.55f, 0.50f), 0.6f);
+            groundBounce.enabled = share > 0f;
         }
 
         public void Apply(Mood mood, UnityEngine.Light sun)
