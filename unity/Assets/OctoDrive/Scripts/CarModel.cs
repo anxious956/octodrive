@@ -445,21 +445,31 @@ namespace OctoDrive
             return body;
         }
 
-        /// <summary>The three silhouettes made from the one body: saloon, short hatchback, tall SUV.</summary>
-        public static readonly Vector3[] Silhouettes = { Vector3.one, new Vector3(0.98f, 1.05f, 0.84f), new Vector3(1.06f, 1.24f, 1.02f) };
+        /// <summary>The three silhouettes made from the one body: saloon, short hatchback, and a crossover.
+        /// Stretching the saloon 1.24 times upwards made a balloon, not an SUV; the crossover is only a little
+        /// taller, sits higher off the ground on bigger wheels.</summary>
+        public static readonly Vector3[] Silhouettes = { Vector3.one, new Vector3(0.98f, 1.05f, 0.84f), new Vector3(1.04f, 1.10f, 1.05f) };
+        static readonly float[] Lift = { 0f, 0f, 0.11f };
+        static readonly float[] WheelSize = { 1f, 0.89f, 1.10f };
 
-        /// <summary>Stretches a built car's body but keeps its wheels round: an uneven scale made them ovals.
-        /// Each wheel gets the smaller of the height and length scales (a touch more), and sits on the ground.</summary>
-        public static void Shape(GameObject car, Vector3 scale)
+        /// <summary>Gives a built car one of the silhouettes, keeping its wheels round (an uneven scale made them
+        /// ovals) and on the ground, and lifting the body clear of them by the silhouette's ride height.</summary>
+        public static void Shape(GameObject car, int kind)
         {
+            var scale = Silhouettes[kind];
             car.transform.localScale = scale;
-            if (scale == Vector3.one) return;
-            float c = Mathf.Min(scale.y, scale.z) * 1.03f;
+            if (kind == 0) return;
+            float c = WheelSize[kind], lift = Lift[kind];
             foreach (Transform t in car.transform)
             {
-                if (t.name != "Wheel") continue;
-                t.localScale = new Vector3(c / scale.x, c / scale.y, c / scale.z);
-                var p = t.localPosition; p.y = WHEEL_R * c / scale.y; t.localPosition = p;
+                var p = t.localPosition;
+                if (t.name == "Wheel")
+                {
+                    t.localScale = new Vector3(c / scale.x, c / scale.y, c / scale.z);
+                    p.y = WHEEL_R * c / scale.y;
+                }
+                else p.y += lift / scale.y;
+                t.localPosition = p;
             }
         }
 

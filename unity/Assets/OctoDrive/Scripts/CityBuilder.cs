@@ -352,7 +352,7 @@ namespace OctoDrive
             else
             {
                 var built = Look.Car("Parked car", ParkedPaints[paint], false, out _);
-                CarModel.Shape(built, CarModel.Silhouettes[shape]); // shaped before merging, so the wheels stay round
+                CarModel.Shape(built, shape); // shaped before merging, so the wheels stay round
                 car = Flatten(built);
                 car.transform.SetParent(models, false);
                 parkedTemplates[key] = car;

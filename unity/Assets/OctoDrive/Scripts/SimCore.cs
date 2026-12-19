@@ -221,12 +221,23 @@ namespace OctoDrive
         public float x, z, heading;
         public float X => x; public float Z => z; public float Heading => heading; public float V => v;
         public bool braking;
+        /// <summary>A lane change under way: the lane it left and how far across it is (1 = done), and how
+        /// long it has stood behind something that does not move.</summary>
+        public int laneFrom = -1; public float laneT = 1f, waited;
+        public const float CHANGE_TIME = 3f;
 
         public void Place()
         {
-            float r = World.RoadPos(road), off = World.LANE_OFFSETS[lane];
-            if (axis == Axis.NS) { x = r - dir * off; z = s; heading = dir > 0 ? 0f : Mathf.PI; }
-            else { x = s; z = r + dir * off; heading = dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2; }
+            float r = World.RoadPos(road), off = World.LANE_OFFSETS[lane], dOff = 0f;
+            if (laneT < 1f && laneFrom >= 0)
+            {
+                float a = World.LANE_OFFSETS[laneFrom], b = off, t = laneT;
+                off = Mathf.Lerp(a, b, t * t * (3f - 2f * t));
+                dOff = (b - a) * 6f * t * (1f - t) / CHANGE_TIME; // sideways speed, to turn the car into the move
+            }
+            float vv = Mathf.Max(v, 3f);
+            if (axis == Axis.NS) { x = r - dir * off; z = s; heading = Mathf.Atan2(-dir * dOff, dir * vv); }
+            else { x = s; z = r + dir * off; heading = Mathf.Atan2(dir * vv, dir * dOff); }
         }
     }
 
@@ -296,11 +307,29 @@ namespace OctoDrive
                 const float EGO_L = World.CAR_HALF_L + 0.25f, EGO_W = World.CAR_HALF_W;
                 float reachAlong = EGO_L * Mathf.Abs(Mathf.Cos(rel)) + EGO_W * Mathf.Abs(Mathf.Sin(rel));
                 float reachAcross = EGO_L * Mathf.Abs(Mathf.Sin(rel)) + EGO_W * Mathf.Abs(Mathf.Cos(rel));
-                if (ahead + reachAlong > 0f && ahead < 45f && Mathf.Abs(side) < World.CAR_HALF_W + reachAcross + 0.3f)
+                bool egoBlocks = false;
+                // (Not while going round it: the free lane was checked before starting.)
+                if (n.laneT >= 1f && ahead + reachAlong > 0f && ahead < 45f && Mathf.Abs(side) < World.CAR_HALF_W + reachAcross + 0.3f)
                 {
                     float egoSpeed = Mathf.Max(0f, ego.V * Mathf.Cos(rel));
                     acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, ahead - reachAlong - World.CAR_HALF_L, n.v - egoSpeed));
+                    egoBlocks = ahead < 25f && Mathf.Abs(ego.V) < 0.5f;
                 }
+                // Held up behind a car that is not moving: after a few seconds, go round it in the other lane
+                // when that lane is free and the stopped car does not reach into it too.
+                n.waited = egoBlocks && n.v < 0.5f ? n.waited + dt : 0f;
+                if (n.waited > 5f && n.laneT >= 1f)
+                {
+                    int other = 1 - n.lane;
+                    float shiftLat = (World.LANE_OFFSETS[other] - World.LANE_OFFSETS[n.lane]) * (n.axis == Axis.NS ? -n.dir : n.dir);
+                    float ox = n.axis == Axis.NS ? n.x + shiftLat : n.x, oz = n.axis == Axis.NS ? n.z : n.z + shiftLat;
+                    float oside = -(ego.X - ox) * cos + (ego.Z - oz) * sin;
+                    bool free = Mathf.Abs(oside) > World.CAR_HALF_W + reachAcross + 0.5f;
+                    foreach (var o in npcs)
+                        if (o != n && o.axis == n.axis && o.road == n.road && o.dir == n.dir && o.lane == other && (o.s - n.s) * n.dir > -14f && (o.s - n.s) * n.dir < 30f) free = false;
+                    if (free) { n.laneFrom = n.lane; n.lane = other; n.laneT = 0f; n.waited = 0f; }
+                }
+                if (n.laneT < 1f) n.laneT = Mathf.Min(1f, n.laneT + dt / Npc.CHANGE_TIME);
                 float dist = float.PositiveInfinity; int cross = -1;
                 for (int k = 0; k < World.N_ROADS; k++)
                 {

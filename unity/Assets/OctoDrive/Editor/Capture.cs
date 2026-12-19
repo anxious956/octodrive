@@ -263,6 +263,67 @@ namespace OctoDrive.EditorTools
             PersonTest(sim);
         }
 
+        /// <summary>With the car still standing nose-in at the kerb and its tail in the lane, a traffic car comes up
+        /// that lane: it must stop behind, wait, then go round in the other lane, and never touch the car.</summary>
+        static void QueueTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            float tx = s.ego.x - Mathf.Sin(s.ego.heading) * s.egoHalfL, tz = s.ego.z - Mathf.Cos(s.ego.heading) * s.egoHalfL;
+            // The lane the tail stands in, and a car 40 m back up it.
+            Npc car = null; float best = float.MaxValue;
+            var probe = new Npc();
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < World.N_ROADS; road++)
+                    foreach (int dir in new[] { 1, -1 })
+                        for (int lane = 0; lane < 2; lane++)
+                        {
+                            probe.axis = axis; probe.road = road; probe.dir = dir; probe.lane = lane; probe.s = axis == Axis.NS ? tz : tx;
+                            probe.Place();
+                            float d = Vector2.Distance(new Vector2(probe.x, probe.z), new Vector2(tx, tz));
+                            if (d < best) { best = d; car = new Npc { axis = axis, road = road, dir = dir, lane = lane }; }
+                        }
+            Debug.Log($"OctoDrive queue test: tail {best:0.00} m from the centre of lane {car?.lane} of road {car?.road} ({car?.axis}, dir {car?.dir}); ego at ({s.ego.x:0.0}, {s.ego.z:0.0}) heading {s.ego.heading * Mathf.Rad2Deg:0}");
+            if (car == null || best > 2.5f) { Debug.Log($"OctoDrive queue test: the tail is not in a lane ({best:0.0} m)"); return; }
+            // Take the traffic car nearest to that spot and put it there, clearing anything else close by.
+            var n = s.traffic.npcs[0];
+            float along = car.axis == Axis.NS ? tz : tx;
+            n.axis = car.axis; n.road = car.road; n.dir = car.dir; n.lane = car.lane; n.laneT = 1f; n.laneFrom = -1; n.waited = 0f;
+            n.s = along - car.dir * 40f; n.v = 9f; n.vmax = 11f; n.Place();
+            foreach (var o in s.traffic.npcs)
+                if (o != n && Vector2.Distance(new Vector2(o.x, o.z), new Vector2(tx, tz)) < 70f) { o.s += 400f * o.dir; o.Place(); }
+            int crashes = s.crashes, frame = 0; float closest = float.MaxValue, stoppedFor = 0f; bool changed = false;
+            // Held still: a braking command on a stopped car drives it backwards.
+            s.ego.v = 0f;
+            for (int k = 0; k < 60 * 26; k++)
+            {
+                s.manualCommand = new Command { steer = 0f, accel = 0f };
+                s.ego.v = 0f; s.ego.accel = 0f;
+                s.Step(1f / 60f);
+                closest = Mathf.Min(closest, Vector2.Distance(new Vector2(n.x, n.z), new Vector2(tx, tz)));
+                if (n.v < 0.3f) stoppedFor += 1f / 60f;
+                if (n.laneFrom >= 0) changed = true;
+                if (k % 60 == 0)
+                {
+                    float hx = Mathf.Sin(n.heading), hz = Mathf.Cos(n.heading);
+                    float ah = (s.ego.x - n.x) * hx + (s.ego.z - n.z) * hz, sd = -(s.ego.x - n.x) * hz + (s.ego.z - n.z) * hx;
+                    Debug.Log($"OctoDrive queue {k / 60f:0.0}s: car v {n.v:0.0} lane {n.lane} t {n.laneT:0.00} waited {n.waited:0.0}; ego ahead {ah:0.0} side {sd:0.0} heading diff {Mathf.DeltaAngle(n.heading * Mathf.Rad2Deg, s.ego.heading * Mathf.Rad2Deg):0} ego v {s.ego.v:0.00}; crashes {s.crashes - crashes} last {s.lastCrashWhat}");
+                }
+                if (k % 120 == 0)
+                {
+                    // From above, between the two cars.
+                    sim.cameraMode = OctoDriveSim.CameraMode.Top;
+                    sim.Sync(true);
+                    var mid = (World.ToUnity(n.x, 0f, n.z) + sim.egoCar.transform.position) / 2f;
+                    var cam = sim.mainCamera.transform;
+                    var up = World.ToUnity(Mathf.Sin(n.heading), 0f, Mathf.Cos(n.heading));
+                    cam.position = mid + Vector3.up * 30f;
+                    cam.rotation = Quaternion.LookRotation(Vector3.down, up);
+                    Frame(sim, $"drive/queue_{frame++:00}.jpg", 0f, false);
+                }
+            }
+            Debug.Log($"OctoDrive queue test: crashes {s.crashes - crashes}, closest {closest:0.0} m from the stopped car's tail, stood still {stoppedFor:0.0} s, went round {changed}, now {n.v:0.0} m/s");
+        }
+
         /// <summary>Is the straight line from the eye to a point clear of the solid things near the ground
         /// (trunks, posts, walls)? Checked in simulator space, with half a metre to spare.</summary>
         static bool InView(Simulation s, Vector3 eye, Vector3 at)
@@ -387,6 +448,7 @@ namespace OctoDrive.EditorTools
             }
             bool still = Mathf.Abs(who.x - wx) < 0.01f && Mathf.Abs(who.z - wz) < 0.01f;
             Debug.Log($"OctoDrive person test: crashes with the person {personHits}, other crashes {others.Count} ({string.Join(", ", others)}), frames overlapping the person {overlap}, person stopped {who.stopped} and still {still}");
+            QueueTest(sim);
         }
 
 
