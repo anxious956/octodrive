@@ -65,6 +65,21 @@ namespace OctoDrive
         RenderTexture cube;
         float probeAge = 99f;
         readonly Material photoSky, proceduralSky;
+        readonly Dictionary<Material, Color> modelGlow = new Dictionary<Material, Color>();
+
+        /// <summary>Building-model materials whose windows should light up at night.</summary>
+        public void AddGlow(IEnumerable<Material> materials)
+        {
+            foreach (var m in materials)
+                if (!modelGlow.ContainsKey(m)) modelGlow[m] = m.GetColor("_EmissionColor");
+            applied = (Mood)(-1);
+        }
+
+        /// <summary>Moves the rain on by dt; play mode does this by itself, the video recorder calls it.</summary>
+        public void StepEffects(float dt)
+        {
+            if (rain.isPlaying || rain.particleCount > 0) rain.Simulate(dt, true, false);
+        }
         Mood applied = (Mood)(-1);
         public Mood Current => applied;
 
@@ -180,6 +195,12 @@ namespace OctoDrive
             DynamicGI.UpdateEnvironment();
 
             foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * p.windows);
+            foreach (var pair in modelGlow)
+            {
+                pair.Key.EnableKeyword("_EMISSION");
+                pair.Key.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                pair.Key.SetColor("_EmissionColor", pair.Value * p.windows * 1.3f);
+            }
             Look.Get("LampOn").SetColor("_EmissionColor", new Color(1f, 0.85f, 0.6f) * p.lamps);
             Look.Get("Headlight").SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * (p.lights ? 10f : 1.5f));
 
@@ -193,7 +214,7 @@ namespace OctoDrive
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : 110f; }
             foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 320f; }
-            if (p.rain) rain.Play(); else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             probeAge = 99f;
         }
 
@@ -206,7 +227,6 @@ namespace OctoDrive
                 for (int i = 0; i < streetLights.Count; i++) streetLights[i].transform.position = lampSpots[i];
             }
             rain.transform.position = camera + Vector3.up * 18f;
-            if (now && rain.isPlaying) rain.Simulate(2f, true, true);
 
             probeAge += dt;
             if (now || probeAge > 0.5f)

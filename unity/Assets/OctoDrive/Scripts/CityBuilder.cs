@@ -31,6 +31,8 @@ namespace OctoDrive
         public GameObject[] treePrefabs = new GameObject[0];
         readonly Dictionary<GameObject, Bounds> sizes = new Dictionary<GameObject, Bounds>();
         Transform models;
+        /// <summary>Materials of the building models that have a night-glow texture.</summary>
+        public readonly HashSet<Material> modelGlow = new HashSet<Material>();
 
         Bounds SizeOf(GameObject prefab)
         {
@@ -69,7 +71,10 @@ namespace OctoDrive
             bool turn = rnd.Next() < 0.5f && size.z <= room && size.x <= room;
             float yaw = (turn ? 90f : 0f) + (rnd.Next() < 0.5f ? 180f : 0f);
             float scale = Mathf.Min(1f, room / Mathf.Max(size.x, size.z));
-            Place(prefab, cx, cz, yaw, scale);
+            var go = Place(prefab, cx, cz, yaw, scale);
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && m.HasProperty("_EmissionMap") && m.GetTexture("_EmissionMap") != null) modelGlow.Add(m);
             return true;
         }
         GameObject root;

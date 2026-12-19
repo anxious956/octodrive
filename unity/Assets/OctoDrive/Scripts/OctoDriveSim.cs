@@ -67,6 +67,7 @@ namespace OctoDrive
             }
 
             weather = new Weather(world.transform, city.streetLamps, egoCar, daySky);
+            weather.AddGlow(city.modelGlow);
             display = new CarDisplay();
             display.Build(world.transform, sim);
             if (mainCamera == null) mainCamera = Camera.main;
@@ -157,7 +158,7 @@ namespace OctoDrive
             }
             var t = mainCamera.transform;
             if (snap || dt <= 0f) t.position = pos;
-            else t.position = Vector3.SmoothDamp(t.position, pos, ref camVel, 0.25f);
+            else t.position = Vector3.SmoothDamp(t.position, pos, ref camVel, 0.25f, Mathf.Infinity, dt); // explicit dt: the video recorder has no real frame time
             t.rotation = Quaternion.LookRotation(look - t.position, Vector3.up);
         }
 
