@@ -65,6 +65,7 @@ namespace OctoDrive
         public RenderTexture cube;
         float probeAge = 99f;
         int probeFace;
+        Material tailGlow;
         /// <summary>The colour grading of the scene's volume: exposure is set per mood.</summary>
         public UnityEngine.Rendering.Universal.ColorAdjustments Grade;
         readonly Material photoSky, proceduralSky;
@@ -119,6 +120,35 @@ namespace OctoDrive
                 light.shadows = LightShadows.None;
                 headlights.Add(light);
             }
+
+            // Red glow of the tail lamps on the road behind: an additive patch, brightest when wet. (Two red
+            // point lights did this first, but turned the whole Forward+ picture cyan.)
+            tailGlow = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Tail glow" };
+            tailGlow.SetFloat("_Surface", 1f); tailGlow.SetFloat("_Blend", 2f);
+            tailGlow.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); tailGlow.SetFloat("_DstBlend", (float)BlendMode.One);
+            tailGlow.SetFloat("_ZWrite", 0f);
+            tailGlow.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            tailGlow.renderQueue = (int)RenderQueue.Transparent;
+            const int G = 64;
+            var glowTex = new Texture2D(G, G, TextureFormat.RGBA32, true) { name = "Tail glow", wrapMode = TextureWrapMode.Clamp };
+            var gp = new Color[G * G];
+            for (int y = 0; y < G; y++)
+                for (int x = 0; x < G; x++)
+                {
+                    float u = (x + 0.5f) / G * 2f - 1f, v = (y + 0.5f) / G * 2f - 1f;
+                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(u * u * 1.6f + v * v));
+                    gp[y * G + x] = new Color(1f, 1f, 1f, a * a);
+                }
+            glowTex.SetPixels(gp); glowTex.Apply(true);
+            tailGlow.SetTexture("_BaseMap", glowTex);
+            var patch = new GameObject("Tail glow", typeof(MeshFilter), typeof(MeshRenderer));
+            patch.transform.SetParent(egoCar.transform, false);
+            patch.transform.localPosition = new Vector3(0f, 0.02f, -3.1f);
+            patch.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            patch.transform.localScale = new Vector3(2.4f, 2.2f, 1f);
+            patch.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
+            var pr2 = patch.GetComponent<MeshRenderer>();
+            pr2.sharedMaterial = tailGlow; pr2.shadowCastingMode = ShadowCastingMode.Off; pr2.receiveShadows = false;
 
             // Rain: falling streaks in a box that follows the camera.
             var rainGo = new GameObject("Rain");
@@ -218,14 +248,15 @@ namespace OctoDrive
             // Wet roads are darker and shine like a mirror.
             var asphalt = Look.Get("Asphalt");
             asphalt.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.55f, 0.56f, 0.58f), p.wet));
-            asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.2f, 0.86f, p.wet)); // dry asphalt is rough: no glitter
-            asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.22f, 0.18f, p.wet)); // water fills the grain: calmer reflections
+            asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.12f, 0.86f, p.wet)); // dry asphalt is rough: no glitter
+            asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.15f, 0.18f, p.wet)); // water fills the grain: calmer reflections
             var pavement = Look.Get("Concrete");
             pavement.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.62f, 0.62f, 0.64f), p.wet));
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
             foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 420f; }
+            tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, !p.lights ? 0f : p.wet > 0.5f ? 0.55f : 0.18f));
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             probeAge = 99f;
         }

@@ -28,23 +28,6 @@ namespace OctoDrive
 
         public static float RoadPos(int k) => k * PITCH;
 
-        /// <summary>Kerb-to-building margin: the pavement a car may drive onto before it hits a building lot.</summary>
-        public const float PAVEMENT = 3.2f;
-
-        /// <summary>True inside a city block's building lot (everything but its pavement).</summary>
-        public static bool Solid(float x, float z)
-        {
-            float half = BLOCK / 2 - PAVEMENT;
-            for (int i = 0; i < N_ROADS - 1; i++)
-            {
-                float cx = RoadPos(i) + HALF + BLOCK / 2;
-                if (Mathf.Abs(x - cx) >= half) continue;
-                for (int j = 0; j < N_ROADS - 1; j++)
-                    if (Mathf.Abs(z - (RoadPos(j) + HALF + BLOCK / 2)) < half) return true;
-            }
-            return false;
-        }
-
         /// <summary>Do two cars (centre, heading, half length, half width) overlap? Separating-axis test.</summary>
         public static bool Overlap(float ax, float az, float ah, float al, float aw, float bx, float bz, float bh, float bl, float bw)
         {
@@ -361,6 +344,24 @@ namespace OctoDrive
         public string lastCrashWhat = "";
         /// <summary>Half length and width of the car being driven (the detailed model is a little longer).</summary>
         public float egoHalfL = World.CAR_HALF_L, egoHalfW = World.CAR_HALF_W;
+        /// <summary>Solid things in the city (building walls, tree trunks, posts) as simulator-space
+        /// rectangles: x, z of the low corner and their sizes. Filled in by the city builder.</summary>
+        public readonly List<Rect> obstacles = new List<Rect>();
+        /// <summary>How hard the last crash was, in m/s.</summary>
+        public float lastCrashSpeed;
+
+        /// <summary>Does a car at (x, z, heading) touch a solid thing? Name of what it touches, or null.</summary>
+        public string Blocked(float x, float z, float heading)
+        {
+            float reach = egoHalfL + 1f;
+            foreach (var r in obstacles)
+            {
+                if (x + reach < r.xMin || x - reach > r.xMax || z + reach < r.yMin || z - reach > r.yMax) continue;
+                if (World.Overlap(x, z, heading, egoHalfL, egoHalfW, r.center.x, r.center.y, 0f, r.height / 2f, r.width / 2f))
+                    return r.width * r.height > 4f ? "a building" : "a post";
+            }
+            return null;
+        }
         /// <summary>The car's pose before the last step, for smooth drawing between steps.</summary>
         public float prevX, prevZ, prevHeading;
         readonly Rng rnd;
@@ -411,11 +412,7 @@ namespace OctoDrive
         /// <summary>Stops the car where it was if it has run into a building lot or another car.</summary>
         void Collide()
         {
-            string what = null;
-            float f = egoHalfL * 0.95f, w = egoHalfW * 0.95f;
-            float sin = Mathf.Sin(ego.heading), cos = Mathf.Cos(ego.heading);
-            foreach (var (a, b) in new[] { (f, w), (f, -w), (-f, w), (-f, -w), (f, 0f), (-f, 0f), (0f, w), (0f, -w) })
-                if (World.Solid(ego.x + sin * a + cos * b, ego.z + cos * a - sin * b)) { what = "a building"; break; }
+            string what = Blocked(ego.x, ego.z, ego.heading);
             if (what == null)
                 foreach (var n in traffic.npcs)
                     if (World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, World.CAR_HALF_L, World.CAR_HALF_W))
@@ -425,11 +422,16 @@ namespace OctoDrive
                         break;
                     }
             if (what == null) return;
-            // Back to the last free pose, stopped dead.
+            // Back to the last free pose, then a small rebound away from what was hit.
             ego.x = prevX; ego.z = prevZ; ego.heading = prevHeading;
+            float hit = ego.v;
             // Count real impacts, not every step spent pushing against a wall.
-            if (Mathf.Abs(ego.v) > 1.5f) { crashes++; lastCrash = time; lastCrashWhat = what; }
-            ego.v = 0f; ego.accel = 0f;
+            if (Mathf.Abs(hit) > 1.5f) { crashes++; lastCrash = time; lastCrashWhat = what; lastCrashSpeed = Mathf.Abs(hit); }
+            float back = Mathf.Clamp(hit * 0.04f, -0.3f, 0.3f);
+            float bx = ego.x - Mathf.Sin(ego.heading) * back, bz = ego.z - Mathf.Cos(ego.heading) * back;
+            if (Mathf.Abs(back) > 0.01f && Blocked(bx, bz, ego.heading) == null) { ego.x = bx; ego.z = bz; }
+            ego.v = Mathf.Abs(hit) > 1.5f ? -0.2f * hit : 0f;
+            ego.accel = 0f;
         }
 
         /// <summary>Moves the car to a random free spot on a random lane, as src/pilot.ts does.</summary>

@@ -59,6 +59,7 @@ namespace OctoDrive
             world.transform.SetParent(transform, false);
             city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs };
             city.Build(world.transform);
+            sim.obstacles.AddRange(city.obstacles);
 
             var egoPaint = new Color(0.40f, 0.41f, 0.43f); // selenite grey metallic
             egoCar = egoModel != null ? CarModel.FromModel(egoModel, egoModelScale, egoPaint, out egoBrakes)
@@ -218,6 +219,13 @@ namespace OctoDrive
             if (snap || dt <= 0f) t.position = pos;
             else t.position = Vector3.SmoothDamp(t.position, pos, ref camVel, 0.25f, Mathf.Infinity, dt); // explicit dt: the video recorder has no real frame time
             t.rotation = Quaternion.LookRotation(look - t.position, Vector3.up);
+            // A short jolt after a crash, stronger for harder hits.
+            float since = sim.time - sim.lastCrash;
+            if (since >= 0f && since < 0.45f)
+            {
+                float amp = Mathf.Min(0.35f, sim.lastCrashSpeed * 0.025f) * (1f - since / 0.45f);
+                t.position += new Vector3(Mathf.Sin(sim.time * 67f), Mathf.Sin(sim.time * 53f + 1f) * 0.6f, Mathf.Sin(sim.time * 61f + 2f)) * amp;
+            }
         }
 
         void OnGUI()

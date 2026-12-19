@@ -21,6 +21,9 @@ namespace OctoDrive
         public readonly List<SignalLamps> signals = new List<SignalLamps>();
         public readonly List<Material> facades = new List<Material>();
         public readonly List<Light2Pos> streetLamps = new List<Light2Pos>();
+        /// <summary>Solid footprints (simulator x, z), for crashes.</summary>
+        public readonly List<Rect> obstacles = new List<Rect>();
+        void Solid(float cx, float cz, float w, float d) => obstacles.Add(new Rect(cx - w / 2, cz - d / 2, w, d));
         public struct Light2Pos { public Vector3 pos; }
 
         readonly Dictionary<Material, List<CombineInstance>> batches = new Dictionary<Material, List<CombineInstance>>();
@@ -72,6 +75,14 @@ namespace OctoDrive
             float yaw = (turn ? 90f : 0f) + (rnd.Next() < 0.5f ? 180f : 0f);
             float scale = Mathf.Min(1f, room / Mathf.Max(size.x, size.z));
             var go = Place(prefab, cx, cz, yaw, scale);
+            // The walls: everything that stands on the ground (awnings and signs higher up overhang the pavement).
+            bool any = false; Bounds foot = default;
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                if (r.bounds.min.y > 1.5f) continue;
+                if (!any) { foot = r.bounds; any = true; } else foot.Encapsulate(r.bounds);
+            }
+            if (any) Solid(-foot.center.x, foot.center.z, foot.size.x, foot.size.z);
             foreach (var r in go.GetComponentsInChildren<Renderer>())
                 foreach (var m in r.sharedMaterials)
                 {
@@ -79,6 +90,8 @@ namespace OctoDrive
                     // Shop interiors glow with their own picture, so they show through the glass.
                     if (m.name.Contains("interior") && m.GetTexture("_EmissionMap") == null) { m.SetTexture("_EmissionMap", m.GetTexture("_BaseMap")); m.SetColor("_EmissionColor", Color.white); }
                     if (m.GetTexture("_EmissionMap") != null) modelGlow.Add(m);
+                    // The shop glass was nearly opaque and dark: thin it so the lit interior shows.
+                    if (m.name.Contains("windows") && m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.75f, 0.8f, 0.85f, 0.4f));
                 }
             return true;
         }
@@ -283,7 +296,7 @@ namespace OctoDrive
                         trees.Add(new Vector3(cx - e, 0.17f, cz + t)); trees.Add(new Vector3(cx + e, 0.17f, cz + t));
                     }
                 }
-            foreach (var t in trees) Tree(t.x, t.y, t.z, 0.8f + rnd.Next() * 0.5f);
+            foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.8f + rnd.Next() * 0.5f); Solid(t.x, t.z, 0.5f, 0.5f); }
         }
 
         void Building(float cx, float cz, float w, float d, float h, Material roof)
@@ -293,6 +306,7 @@ namespace OctoDrive
             var facade = tower ? Look.Get("Tower") : facades[Mathf.FloorToInt(rnd.Next() * facades.Count)];
             var trim = Look.Get("Trim");
 
+            Solid(cx, cz, w - 0.5f, d - 0.5f);
             // Ground floor: shop windows under a sign band, set slightly back.
             Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 8f, SHOP, 0f), Look.Get("Shop"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f); // cornice over the shops
@@ -412,6 +426,7 @@ namespace OctoDrive
                                 float pz = axis == Axis.NS ? s : r + side * (HALF + 0.8f);
                                 float ax = axis == Axis.NS ? -side : 0, az = axis == Axis.NS ? 0 : -side;
                                 Box(metal, px, 0f, pz, 0.16f, 8f, 0.16f);
+                                Solid(px, pz, 0.3f, 0.3f);
                                 Box(metal, px + ax * 1.1f, 7.9f, pz + az * 1.1f, axis == Axis.NS ? 2.2f : 0.12f, 0.1f, axis == Axis.NS ? 0.12f : 2.2f);
                                 Box(lamp, px + ax * 2.1f, 7.78f, pz + az * 2.1f, axis == Axis.NS ? 0.7f : 0.3f, 0.12f, axis == Axis.NS ? 0.3f : 0.7f);
                                 streetLamps.Add(new Light2Pos { pos = ToUnity(px + ax * 2.1f, 7.6f, pz + az * 2.1f) });
@@ -443,16 +458,18 @@ namespace OctoDrive
         void BuildSkyline(float mid)
         {
             var r = new Rng(4242);
-            var mat = Look.Solid("Skyline", new Color(0.36f, 0.39f, 0.44f), 0.25f);
             for (int side = 0; side < 4; side++)
-                for (float t = -600f; t < 600f; t += 22f + r.Next() * 30f)
+                for (float t = -680f; t < 680f; t += 26f + r.Next() * 34f)
                 {
-                    float depth = 470f + r.Next() * 110f;
-                    float w = 22f + r.Next() * 40f, d = 22f + r.Next() * 40f;
-                    float h = 20f + r.Next() * r.Next() * 150f;
+                    float depth = 560f + r.Next() * 140f;
+                    float w = 24f + r.Next() * 36f, d = 24f + r.Next() * 36f;
+                    float h = 16f + r.Next() * r.Next() * 95f;
                     float x = side < 2 ? mid + (side == 0 ? depth : -depth) : mid + t;
                     float z = side < 2 ? mid + t : mid + (side == 2 ? depth : -depth);
-                    Box(mat, x, 0f, z, w, h, d);
+                    // Windowed facades like the city's own; fog fades them into the haze.
+                    var facade = h > 50f ? Look.Get("Tower") : facades[Mathf.FloorToInt(r.Next() * facades.Count)];
+                    Add(FacadeBox(w, h, d, 16f, 14f, 0f), facade, Matrix4x4.Translate(ToUnity(x, 0f, z)));
+                    Box(Look.Get("Roof"), x, h, z, w, 0.4f, d);
                 }
         }
 
@@ -475,12 +492,14 @@ namespace OctoDrive
                             // Post on the near-right corner.
                             float px = x - dx * c + rx * c, pz = z - dz * c + rz * c;
                             Box(dark, px, 0f, pz, 0.18f, 5.6f, 0.18f);
+                            Solid(px, pz, 0.3f, 0.3f);
                             Box(dark, px, 4.4f, pz, 0.4f, 1.2f, 0.3f);
                             for (int n = 0; n < 3; n++) lamps[n].Add((px - dx * 0.17f, 5.38f - n * 0.38f, pz - dz * 0.17f, 0.14f));
 
                             // Mast on the far-right corner with an arm and two big heads over the lanes.
                             float mx = x + dx * far + rx * c, mz = z + dz * far + rz * c;
                             Box(dark, mx, 0f, mz, 0.3f, 8f, 0.3f);
+                            Solid(mx, mz, 0.4f, 0.4f);
                             float armLen = c + 1f;
                             float ax = x + dx * far + rx * (c - armLen / 2 + 0.5f), az = z + dz * far + rz * (c - armLen / 2 + 0.5f);
                             Box(dark, ax, 7.78f, az, Mathf.Abs(rx) > 0.5f ? armLen + 1f : 0.16f, 0.16f, Mathf.Abs(rz) > 0.5f ? armLen + 1f : 0.16f);

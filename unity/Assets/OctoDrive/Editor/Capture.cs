@@ -86,17 +86,26 @@ namespace OctoDrive.EditorTools
             sim.cameraMode = OctoDriveSim.CameraMode.Chase;
             sim.mood = Mood.Day;
             sim.Sync(true);
-            int inside = 0;
-            for (int k = 0; k < 60 * 40; k++)
+            Frame(sim, "drive/warmup.jpg", 0f); // the first frame has no colour grading yet
+            File.Delete("Captures/drive/warmup.jpg");
+            int inside = 0, frame = 0;
+            float crashAt = -1f;
+            for (int k = 0; k < 60 * 20; k++)
             {
-                // Drive into whatever is ahead for 30 s, then back up for 10 s.
-                bool back = k >= 60 * 30;
-                s.manualCommand = back ? new Command { steer = 0f, accel = -3f, reverse = true } : new Command { steer = k < 60 * 6 ? 0.25f : 0f, accel = 4.5f };
+                // Turn into the nearest building, back away from it a second after the crash, then drive on.
+                float t = k / 60f;
+                if (crashAt < 0f && s.crashes > 0) crashAt = t;
+                Command cmd;
+                if (crashAt < 0f) cmd = new Command { steer = t < 6f ? 0.25f : 0f, accel = 4.5f };
+                else if (t < crashAt + 1f) cmd = new Command { steer = 0f, accel = -0.4f };
+                else if (t < crashAt + 3.5f) cmd = new Command { steer = -0.3f, accel = -3f, reverse = true };
+                else cmd = new Command { steer = 0.2f, accel = 3f };
+                s.manualCommand = cmd;
                 s.Step(1f / 60f);
-                if (World.Solid(s.ego.x, s.ego.z)) inside++;
-                if (k % 10 == 0 && k < 60 * 34) Frame(sim, $"drive/f_{k / 10:000}.jpg", 1f / 6f);
+                if (s.Blocked(s.ego.x, s.ego.z, s.ego.heading) != null) inside++;
+                if (k % 10 == 0) Frame(sim, $"drive/f_{frame++:000}.jpg", 1f / 6f);
             }
-            Debug.Log($"OctoDrive crash test: crashes {s.crashes} (last: {s.lastCrashWhat}), frames inside a lot {inside}, car at ({s.ego.x:0.0}, {s.ego.z:0.0}) speed {s.ego.v:0.0}");
+            Debug.Log($"OctoDrive crash test: crashes {s.crashes} (last: {s.lastCrashWhat}), frames overlapping something {inside}, first crash at {crashAt:0.0} s, car at ({s.ego.x:0.0}, {s.ego.z:0.0}) speed {s.ego.v:0.0}");
         }
 
 
