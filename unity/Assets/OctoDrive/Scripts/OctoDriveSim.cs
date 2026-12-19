@@ -115,7 +115,7 @@ namespace OctoDrive
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade)) weather.Grade = grade;
             weather.AddGlow(city.modelGlow);
-            weather.trafficCars = new List<GameObject>(npcCars);
+            weather.trafficCars = new List<Npc>(sim.traffic.npcs);
             display = new CarDisplay();
             display.Build(world.transform, sim);
             if (mainCamera == null) mainCamera = Camera.main;

@@ -55,6 +55,8 @@ namespace OctoDrive
             }
         }
 
+        /// <summary>Copies of the asphalt (patches) that should get wet with it.</summary>
+        public static readonly List<Material> RoadCopies = new List<Material>();
         static readonly string[] Glowing = { "Facade0", "Facade1", "Facade2", "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Shop2" };
         const int STREET_LIGHTS = 28;
 
@@ -62,7 +64,7 @@ namespace OctoDrive
         readonly List<UnityEngine.Light> headlights = new List<UnityEngine.Light>();
         // Headlights for the traffic cars nearest the camera (a few lights, moved from car to car).
         readonly List<UnityEngine.Light> carLights = new List<UnityEngine.Light>();
-        public List<GameObject> trafficCars;
+        public List<Npc> trafficCars;
         const int CAR_LIGHTS = 8;
         readonly List<Vector3> lampSpots;
         ParticleSystem rain;
@@ -375,7 +377,7 @@ namespace OctoDrive
                 // By day a soft grey-blue, as air makes far hills paler and greyer; the fog colour was too blue.
                 var hc = mood == Mood.Day ? new Color(0.70f, 0.75f, 0.80f) : p.fog; hc.a = strength;
                 // A city's night horizon glows orange-grey with its own light, fading up into the dark blue.
-                if (mood == Mood.Night) { hc = new Color(0.30f, 0.22f, 0.18f); hc.a = 0.9f; }
+                if (mood == Mood.Night) { hc = new Color(0.62f, 0.44f, 0.32f); hc.a = 1f; }
                 haze.SetColor("_BaseColor", hc);
             }
             RenderSettings.ambientIntensity = p.ambient;
@@ -426,12 +428,13 @@ namespace OctoDrive
             asphalt.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.55f, 0.56f, 0.58f), p.wet));
             asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.04f, 0.86f, p.wet)); // dry asphalt is rough: no glitter, no sheen
             asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.04f, 0.18f, p.wet)); // dry: a flat matte surface, the ripples read as water
+            foreach (var m in RoadCopies) if (m != null) m.SetFloat("_Smoothness", Mathf.Lerp(0.06f, 0.82f, p.wet));
             var pavement = Look.Get("Concrete");
             pavement.SetColor("_BaseColor", Color.Lerp(new Color(0.8f, 0.8f, 0.8f), new Color(0.55f, 0.55f, 0.57f), p.wet)); // pale slabs burn out in full sun
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
-            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 420f; }
+            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 110f; } // at 420 (and 200) the back of a car 8 m ahead burned white-blue
             tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, p.lights && p.wet > 0.5f ? 0.38f : 0f));
             foreach (var st in streaks) st.t.gameObject.SetActive(p.lights && p.wet > 0.5f);
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -458,13 +461,16 @@ namespace OctoDrive
             rain.transform.position = camera + Vector3.up * 18f;
             if (trafficCars != null && carLights[0].enabled)
             {
-                trafficCars.Sort((a, b) => (a.transform.position - camera).sqrMagnitude.CompareTo((b.transform.position - camera).sqrMagnitude));
+                trafficCars.Sort((a, b) => (World.ToUnity(a.x, 0f, a.z) - camera).sqrMagnitude.CompareTo((World.ToUnity(b.x, 0f, b.z) - camera).sqrMagnitude));
                 for (int i = 0; i < carLights.Count; i++)
                 {
                     var tc = i < trafficCars.Count ? trafficCars[i] : null;
-                    bool on = tc != null && tc.activeInHierarchy;
+                    bool on = tc != null;
                     carLights[i].gameObject.SetActive(on);
-                    if (on) carLights[i].transform.SetPositionAndRotation(tc.transform.TransformPoint(new Vector3(0f, 0.66f, 2.1f)), tc.transform.rotation * Quaternion.Euler(5f, 0f, 0f));
+                    // From the car's pose in the simulator: the detailed model's own transform is not nose-forward.
+                    if (on) carLights[i].transform.SetPositionAndRotation(
+                        World.ToUnity(tc.x + Mathf.Sin(tc.heading) * 2.2f, 0.66f, tc.z + Mathf.Cos(tc.heading) * 2.2f),
+                        World.Yaw(tc.heading) * Quaternion.Euler(5f, 0f, 0f));
                 }
             }
 

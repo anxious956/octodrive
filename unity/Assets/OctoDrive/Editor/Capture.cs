@@ -581,6 +581,65 @@ namespace OctoDrive.EditorTools
 
         /// <summary>The autopilot at 10 m/s towards a mid-block zebra where someone is about to cross: it should
         /// stop short, wait until they are off the road, and drive on. Chase frames drive/zebra_XX.</summary>
+        /// <summary>At night: a traffic car turns left at a junction while another comes the other way; it should
+        /// wait for the gap, then turn. The ego car follows the turner and stops behind it (close tail lamps).
+        /// Chase frames drive/left_XX.</summary>
+        static void TurnTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            const int ROAD = 2, K = 3;
+            float J = World.RoadPos(K);
+            var npcs = s.traffic.npcs;
+            // Out of the way: everything near this junction.
+            foreach (var o in npcs)
+            {
+                o.turning = false; o.turn = 0; o.plannedFor = -1;
+                if (Vector2.Distance(new Vector2(o.x, o.z), new Vector2(World.RoadPos(ROAD), J)) < 120f) { o.s += 400f * o.dir; o.Place(); }
+            }
+            var a = npcs[0]; var b = npcs[1];
+            a.axis = Axis.NS; a.road = ROAD; a.dir = 1; a.lane = 0; a.laneT = 1f; a.laneFrom = -1; a.s = J - 36f; a.v = 8f; a.vmax = 11f;
+            a.plannedFor = K; a.turn = -1; a.turnWait = 0f; a.Place();
+            b.axis = Axis.NS; b.road = ROAD; b.dir = -1; b.lane = 0; b.laneT = 1f; b.laneFrom = -1; b.s = J + 75f; b.v = 10f; b.vmax = 11f;
+            b.plannedFor = K; b.turn = 0; b.Place();
+            // The light at this junction just turned green for this road.
+            float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
+            s.time = half + 2f * half * 20f;
+            s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 0 };
+            var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 0, s = J - 52f };
+            lane.Place();
+            s.ego.Place(lane.x, lane.z, lane.heading, 8f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            s.manual = false;
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.mood = Mood.Night;
+            sim.Sync(true);
+            int crashes = s.crashes, turns = s.traffic.turnsDone, frame = 0;
+            float waited = 0f, gapAtGo = float.NaN, closest = float.MaxValue, took = 0f, tailGap = float.MaxValue, arrived = float.NaN, ttcThen = float.NaN, began = float.NaN;
+            bool turned = false;
+            for (int k = 0; k < 60 * 25; k++)
+            {
+                bool before = a.turning;
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                if (!a.turning && a.turn < 0 && a.v < 1f) waited += 1f / 60f;
+                float entryLeft = (J - World.HALF - a.s);
+                float ttcB = (b.s - J) * -b.dir < -World.HALF ? float.PositiveInfinity : ((b.s - J) + World.HALF) / Mathf.Max(0.1f, b.v);
+                if (float.IsNaN(arrived) && !a.turning && entryLeft < 4f) { arrived = k / 60f; ttcThen = ttcB; }
+                if (float.IsNaN(began) && a.turning) began = k / 60f;
+                if (!before && a.turning) gapAtGo = (b.s - J) * b.dir < -World.HALF ? float.PositiveInfinity : ((J - b.s) * b.dir + World.HALF) / Mathf.Max(0.1f, b.v);
+                if (a.turning) took += 1f / 60f;
+                closest = Mathf.Min(closest, Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z)));
+                if (a.turn < 0 && !a.turning) tailGap = Mathf.Min(tailGap, Vector2.Distance(new Vector2(a.x, a.z), new Vector2(s.ego.x, s.ego.z)));
+                if (a.axis == Axis.EW) turned = true; // this car, not any other in the city
+                if (k % 50 == 0 && frame < 12) Frame(sim, $"drive/left_{frame++:00}.jpg", 0f, false);
+                if (turned && frame >= 12) break;
+            }
+            Debug.Log($"OctoDrive turn test: the left-turner reached the junction at {arrived:0.0} s with the oncoming car {ttcThen:0.0} s off, began turning at {began:0.0} s");
+            Debug.Log($"OctoDrive turn test: the left-turner waited {waited:0.0} s (under 1 m/s) for the oncoming car, turned in {took:0.0} s, closest to the oncoming car {closest:0.0} m, ego {tailGap:0.0} m behind it at most, turned {turned}, ego crashes {s.crashes - crashes}, left waits in all {s.traffic.leftWaits}");
+            sim.mood = Mood.Day;
+            s.manual = true;
+        }
+
         static void ZebraTest(OctoDriveSim sim)
         {
             var s = sim.sim;
@@ -603,7 +662,7 @@ namespace OctoDrive.EditorTools
             sim.Sync(true);
             int crashes = s.crashes, frame = 0;
             float closest = float.MaxValue, stoppedAt = float.NaN, waited = 0f, stepped = float.NaN;
-            bool wentOn = false;
+            bool wentOn = false, closeShot = false;
             for (int k = 0; k < 60 * 30; k++)
             {
                 s.Step(1f / 60f);
@@ -615,8 +674,19 @@ namespace OctoDrive.EditorTools
                 if (s.ego.v < 0.1f) { waited += 1f / 60f; if (float.IsNaN(stoppedAt)) stoppedAt = front; }
                 if (!float.IsNaN(stoppedAt) && s.ego.z > zp + 5f) { wentOn = true; }
                 if (k % 90 == 0 && frame < 12) Frame(sim, $"drive/zebra_{frame++:00}.jpg", 0f, false);
+                // One close look when the person is in the middle of the road, from just behind the stopped car.
+                if (!closeShot && who.OnCrossing && Mathf.Abs(who.x - World.RoadPos(ROAD)) < 1.5f)
+                {
+                    closeShot = true;
+                    var cam = sim.mainCamera.transform;
+                    cam.position = World.ToUnity(s.ego.x - 1.2f, 2.1f, s.ego.z - 3.5f);
+                    cam.LookAt(World.ToUnity(who.x, 1.0f, who.z));
+                    Frame(sim, "drive/zebra_close.jpg", 0f, false);
+                    sim.Sync(true);
+                }
                 if (wentOn && frame >= 12) break;
             }
+            TurnTest(sim);
             Debug.Log($"OctoDrive zebra test: the person stepped out with the car {stepped:0.0} m off, the car stopped {stoppedAt:0.0} m short of the zebra, waited {waited:0.0} s, came within {closest:0.0} m of the person, crashes {s.crashes - crashes}, drove on {wentOn}");
             s.manual = true;
         }

@@ -276,6 +276,16 @@ namespace OctoDrive
                         float r = RoadPos(k), zp = ZebraPos(zs);
                         for (float o = -HALF + 1; o <= HALF - 1 + 1e-4f; o += 1f)
                             if (axis == Axis.NS) Paint(white, r + o, zp, 0.5f, ZEBRA_W); else Paint(white, zp, r + o, ZEBRA_W, 0.5f);
+                        // A blue "pedestrian crossing" sign on a post at each end, facing the traffic that comes to it.
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            float across = r + side * (HALF + 0.55f), along = zp - side * (ZEBRA_W / 2f + 0.6f);
+                            float px = axis == Axis.NS ? across : along, pz = axis == Axis.NS ? along : across;
+                            Box(Look.Get("Metal"), px, 0.17f, pz, 0.07f, 2.6f, 0.07f);
+                            Solid(px, pz, 0.2f, 0.2f);
+                            float yaw = axis == Axis.NS ? 0f : 90f;
+                            Box(ZebraSign, px, 2.05f, pz, axis == Axis.NS ? 0.62f : 0.03f, 0.62f, axis == Axis.NS ? 0.03f : 0.62f);
+                        }
                     }
 
             // Crosswalks and stop lines
@@ -416,9 +426,41 @@ namespace OctoDrive
         Material manhole, bin, binLid, hydrant, parkSign;
         Material Manhole => manhole != null ? manhole : manhole = Look.Solid("Manhole", new Color(0.075f, 0.075f, 0.08f), 0.45f, 0.7f);
         Material patchDark, patchLight, joint;
-        Material PatchDark => patchDark != null ? patchDark : patchDark = Patch("Patch dark", 0.72f, 0.42f);
-        Material PatchLight => patchLight != null ? patchLight : patchLight = Patch("Patch light", 1.04f, 0.32f); // only a shade lighter: at +12% they read as concrete slabs
-        Material Joint => joint != null ? joint : joint = Look.Solid("Patch joint", new Color(0.075f, 0.075f, 0.078f), 0.5f); // a seal a little darker than the road, not a black frame
+        // As matte as the asphalt round them: at 0.3-0.4 the low sunset sun glanced off them as yellow slabs.
+        Material PatchDark => patchDark != null ? patchDark : patchDark = Patch("Patch dark", 0.72f, 0.08f);
+        Material PatchLight => patchLight != null ? patchLight : patchLight = Patch("Patch light", 1.04f, 0.05f); // only a shade lighter: at +12% they read as concrete slabs
+        Material Joint => joint != null ? joint : joint = Look.Solid("Patch joint", new Color(0.075f, 0.075f, 0.078f), 0.2f); // a seal a little darker than the road, not a black frame
+
+        Material zebraSign;
+        Material ZebraSign
+        {
+            get
+            {
+                if (zebraSign != null) return zebraSign;
+                var blue = new Color(0.05f, 0.30f, 0.66f);
+                var tex = Labels.Render("Zebra sign", 0.62f, 0.62f, 256, blue, st =>
+                {
+                    st.Rect(0f, 0f, 0.56f, 0.56f, Color.white);
+                    st.Rect(0f, 0f, 0.52f, 0.52f, blue);
+                    // A white triangle (stacked strips) with a black walking figure on stripes.
+                    for (int i = 0; i < 24; i++)
+                    {
+                        float y = -0.18f + i * 0.0175f, w = 0.46f * (1f - i / 24f);
+                        st.Rect(0f, y, w, 0.019f, Color.white);
+                    }
+                    var ink = new Color(0.05f, 0.05f, 0.06f);
+                    for (int i = 0; i < 4; i++) st.Rect(-0.12f + i * 0.08f, -0.165f, 0.045f, 0.02f, ink); // the zebra
+                    st.Rect(0.01f, 0.115f, 0.035f, 0.035f, ink);           // head
+                    st.Rect(0.0f, 0.045f, 0.03f, 0.09f, ink);              // body
+                    st.Rect(-0.03f, -0.035f, 0.022f, 0.08f, ink);          // back leg
+                    st.Rect(0.035f, -0.035f, 0.022f, 0.08f, ink);          // front leg
+                    st.Rect(0.035f, 0.06f, 0.06f, 0.018f, ink);            // arm
+                });
+                zebraSign = Look.Solid("Zebra sign", Color.white, 0.4f);
+                zebraSign.SetTexture("_BaseMap", tex);
+                return zebraSign;
+            }
+        }
 
         static Material Patch(string name, float shade, float smooth)
         {
@@ -426,6 +468,7 @@ namespace OctoDrive
             m.SetColor("_BaseColor", Color.white * shade);
             m.SetFloat("_Smoothness", smooth);
             m.SetTextureScale("_BaseMap", new Vector2(0.5f, 0.5f));
+            Weather.RoadCopies.Add(m); // wet in the rain like the rest of the road
             return m;
         }
 

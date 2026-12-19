@@ -250,6 +250,11 @@ namespace OctoDrive
         /// long it has stood behind something that does not move.</summary>
         public int laneFrom = -1; public float laneT = 1f, waited;
         public const float CHANGE_TIME = 3f;
+        /// <summary>A turn at the next junction: +1 right (from the kerb lane), -1 left (from the inner lane,
+        /// after a gap in the oncoming traffic), 0 straight on; `plannedFor` is that junction. While `turning`
+        /// the car follows a curve p0 - pc - p2 (u from 0 to 1) onto road `plannedFor` of the other axis.</summary>
+        public int turn, plannedFor = -1; public bool turning;
+        public UnityEngine.Vector2 p0, pc, p2; public float u, turnLen, turnWait;
 
         public void Place()
         {
@@ -309,11 +314,111 @@ namespace OctoDrive
         }
 
         public Walkers people;
+        readonly Rng turnRng = new Rng(3301);
+        /// <summary>Turns finished, and left turns that waited for oncoming traffic (for tests).</summary>
+        public int turnsDone, leftWaits;
+
+        static Vector2 Forward(Npc n) => n.axis == Axis.NS ? new Vector2(0f, n.dir) : new Vector2(n.dir, 0f);
+
+        /// <summary>Is there a gap to turn left across: no oncoming car (or the ego car) reaching the junction
+        /// within 4 s, none standing in it.</summary>
+        bool LeftClear(Npc n, int k, IPose ego)
+        {
+            float J = World.RoadPos(k);
+            bool Threat(float d, float v)
+            {
+                if (d < -(World.HALF + World.CAR_HALF_L)) return false; // gone through
+                if (v < 0.5f) return d < World.HALF + 1f;             // standing in the junction
+                return (d + World.HALF) / v < 4f;
+            }
+            foreach (var o in npcs)
+            {
+                if (o == n || o.turning || o.axis != n.axis || o.road != n.road || o.dir != -n.dir) continue;
+                if (Threat((J - o.s) * o.dir, o.v)) return false;
+            }
+            float across = n.axis == Axis.NS ? ego.X : ego.Z, along = n.axis == Axis.NS ? ego.Z : ego.X;
+            float dirAlong = n.axis == Axis.NS ? Mathf.Cos(ego.Heading) : Mathf.Sin(ego.Heading);
+            if (Mathf.Abs(across - World.RoadPos(n.road)) < World.HALF && dirAlong * -n.dir > 0.7f && Threat((J - along) * -n.dir, Mathf.Abs(ego.V))) return false;
+            return true;
+        }
+
+        /// <summary>The lane the turn ends in: free from 15 m before the end of the curve to 8 m past it?</summary>
+        bool ExitFree(Npc n)
+        {
+            Axis na = n.axis == Axis.NS ? Axis.EW : Axis.NS;
+            var f = Forward(n); var right = new Vector2(-f.y, f.x); var nf = n.turn > 0 ? right : -right;
+            int nd = na == Axis.NS ? (nf.y > 0 ? 1 : -1) : (nf.x > 0 ? 1 : -1);
+            float exit = World.RoadPos(n.road) + nd * (World.HALF + (n.turn > 0 ? 2f : 0f));
+            foreach (var o in npcs)
+                if (o != n && o.axis == na && o.road == n.plannedFor && o.dir == nd && o.lane == 0 && (o.s - exit) * nd > -15f && (o.s - exit) * nd < 8f) return false;
+            return true;
+        }
+
+        void BeginTurn(Npc n)
+        {
+            int k = n.plannedFor;
+            var f = Forward(n); var right = new Vector2(-f.y, f.x); var nf = n.turn > 0 ? right : -right;
+            Axis na = n.axis == Axis.NS ? Axis.EW : Axis.NS;
+            int nd = na == Axis.NS ? (nf.y > 0 ? 1 : -1) : (nf.x > 0 ? 1 : -1);
+            float oldOff = World.LANE_OFFSETS[n.lane], newOff = World.LANE_OFFSETS[0];
+            float rOld = World.RoadPos(n.road), rNew = World.RoadPos(k), e = n.turn > 0 ? 2f : 0f;
+            // Where the two lane lines cross, and the ends of the curve on each, just outside the junction.
+            if (n.axis == Axis.NS)
+            {
+                n.pc = new Vector2(rOld - n.dir * oldOff, rNew + nd * newOff);
+                n.p0 = new Vector2(n.pc.x, rNew - n.dir * (World.HALF + e));
+                n.p2 = new Vector2(rOld + nd * (World.HALF + e), n.pc.y);
+            }
+            else
+            {
+                n.pc = new Vector2(rNew - nd * newOff, rOld + n.dir * oldOff);
+                n.p0 = new Vector2(rNew - n.dir * (World.HALF + e), n.pc.y);
+                n.p2 = new Vector2(n.pc.x, rOld + nd * (World.HALF + e));
+            }
+            n.turnLen = 0f; var prev = n.p0;
+            for (int i = 1; i <= 16; i++) { var p = Bezier(n, i / 16f); n.turnLen += Vector2.Distance(prev, p); prev = p; }
+            n.u = 0f; n.turning = true;
+        }
+
+        static Vector2 Bezier(Npc n, float u) => (1 - u) * (1 - u) * n.p0 + 2 * u * (1 - u) * n.pc + u * u * n.p2;
+
+        void StepTurn(Npc n, float dt, IPose ego)
+        {
+            float acc = Idm.Follow(n.v, n.turn > 0 ? 5f : 6.5f, float.PositiveInfinity, 0f);
+            float sin = Mathf.Sin(n.heading), cos = Mathf.Cos(n.heading);
+            bool Blocks(IPose p)
+            {
+                float dx = p.X - n.x, dz = p.Z - n.z, ahead = dx * sin + dz * cos, side = -dx * cos + dz * sin;
+                return ahead > 0f && ahead < 2f * World.CAR_HALF_L + 2.5f && Mathf.Abs(side) < 2.2f;
+            }
+            if (Blocks(ego)) acc = -6f;
+            foreach (var o in npcs) if (o != n && Blocks(o)) acc = -6f;
+            n.v = Mathf.Max(0f, n.v + acc * dt);
+            n.braking = acc < -0.4f || n.v < 0.3f;
+            n.u += n.v * dt / Mathf.Max(1f, n.turnLen);
+            if (n.u >= 1f)
+            {
+                Axis na = n.axis == Axis.NS ? Axis.EW : Axis.NS;
+                var d = n.p2 - n.pc;
+                n.road = n.plannedFor; n.axis = na;
+                n.dir = na == Axis.NS ? (d.y > 0 ? 1 : -1) : (d.x > 0 ? 1 : -1);
+                n.lane = 0; n.laneFrom = -1; n.laneT = 1f;
+                n.s = na == Axis.NS ? n.p2.y : n.p2.x;
+                n.turning = false; n.turn = 0; n.plannedFor = -1; turnsDone++;
+                n.Place();
+                return;
+            }
+            var pos = Bezier(n, n.u);
+            var tangent = 2f * (1f - n.u) * (n.pc - n.p0) + 2f * n.u * (n.p2 - n.pc);
+            n.x = pos.x; n.z = pos.y; n.heading = Mathf.Atan2(tangent.x, tangent.y);
+            n.s = n.axis == Axis.NS ? pos.y : pos.x; // followers in the old lane still see it until it is gone
+        }
 
         public void Update(float dt, float t, IPose ego)
         {
             foreach (var n in npcs)
             {
+                if (n.turning) { StepTurn(n, dt, ego); continue; }
                 float acc = Idm.Follow(n.v, n.vmax, float.PositiveInfinity, 0f);
                 foreach (var o in npcs)
                 {
@@ -357,6 +462,33 @@ namespace OctoDrive
                     if (free) { n.laneFrom = n.lane; n.lane = other; n.laneT = 0f; n.waited = 0f; }
                 }
                 if (n.laneT < 1f) n.laneT = Mathf.Min(1f, n.laneT + dt / Npc.CHANGE_TIME);
+                // Turning: decided once per junction, 45 m out; right from the kerb lane, left from the inner one.
+                if (n.laneT >= 1f)
+                    for (int k = 0; k < World.N_ROADS; k++)
+                    {
+                        float toJunction = (World.RoadPos(k) - n.s) * n.dir;
+                        if (toJunction < World.HALF + 6f || toJunction > 45f || k == n.plannedFor) continue;
+                        n.plannedFor = k;
+                        float pick = turnRng.Next();
+                        n.turn = n.lane == 1 && pick < 0.25f ? 1 : n.lane == 0 && pick < 0.2f ? -1 : 0;
+                        n.turnWait = 0f;
+                    }
+                if (n.turn != 0 && n.plannedFor >= 0)
+                {
+                    float entry = (World.RoadPos(n.plannedFor) - n.dir * (World.HALF + (n.turn > 0 ? 2f : 0f)) - n.s) * n.dir;
+                    if (entry < -1f || n.laneT < 1f) n.turn = 0; // overshot, or changed lanes: straight on
+                    else
+                    {
+                        if (entry < 30f) acc = Mathf.Min(acc, Idm.Follow(n.v, n.turn > 0 ? 5f : 6.5f, float.PositiveInfinity, 0f));
+                        bool clear = (n.turn > 0 || LeftClear(n, n.plannedFor, ego)) && ExitFree(n);
+                        if (!clear && entry < 25f)
+                        {
+                            acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, entry + 2f, n.v));
+                            if (n.v < 0.3f) { if (n.turnWait == 0f && n.turn < 0) leftWaits++; n.turnWait += dt; }
+                        }
+                        if (clear && entry < 0.4f) { BeginTurn(n); continue; }
+                    }
+                }
                 float dist = float.PositiveInfinity; int cross = -1;
                 for (int k = 0; k < World.N_ROADS; k++)
                 {
