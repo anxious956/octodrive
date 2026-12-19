@@ -55,7 +55,7 @@ namespace OctoDrive
             }
         }
 
-        static readonly string[] Glowing = { "Facade0", "Facade1", "Facade2", "Facade3", "Facade4", "Facade5", "Tower", "Shop" };
+        static readonly string[] Glowing = { "Facade0", "Facade1", "Facade2", "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Shop2" };
         const int STREET_LIGHTS = 28;
 
         readonly List<UnityEngine.Light> streetLights = new List<UnityEngine.Light>();
@@ -377,7 +377,7 @@ namespace OctoDrive
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = cube;
 
-            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name == "Shop" ? Mathf.Max(0.26f, p.windows * 0.9f) : p.windows)); // shops are lit by day too
+            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name.StartsWith("Shop") ? Mathf.Max(0.26f, p.windows * 0.9f) : p.windows)); // shops are lit by day too
             foreach (var pair in modelGlow)
             {
                 pair.Key.EnableKeyword("_EMISSION");

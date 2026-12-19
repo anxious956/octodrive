@@ -1,4 +1,4 @@
-// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
+﻿// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
 // line with -executeMethod OctoDrive.EditorTools.Setup.Run. It creates the URP pipeline with
 // realistic settings, the post-processing profile, the materials and the main scene.
 using System.IO;
@@ -187,7 +187,7 @@ namespace OctoDrive.EditorTools
             }
             var grain = Get<FilmGrain>();
             grain.type.Override(FilmGrainLookup.Medium1); grain.intensity.Override(0.2f); grain.response.Override(0.8f);
-            Get<ChromaticAberration>().intensity.Override(0.03f); // 0.08 fringed every window grid
+            Get<ChromaticAberration>().intensity.Override(0f); // even 0.03 drew rainbow fringes on window grids near the frame edge
             Get<LensDistortion>().intensity.Override(-0.08f);
             var blur = Get<MotionBlur>();
             blur.mode.Override(MotionBlurMode.CameraOnly); blur.quality.Override(MotionBlurQuality.High); blur.intensity.Override(0.35f);

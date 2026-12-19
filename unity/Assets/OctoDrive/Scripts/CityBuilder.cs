@@ -239,10 +239,23 @@ namespace OctoDrive
                                 float len = 2f + furn.Next() * 4f, wid = 1f + furn.Next() * 2f, off = lane + (furn.Next() - 0.5f) * 1f;
                                 var fill = furn.Next() < 0.8f ? PatchDark : PatchLight;
                                 Line(fill, axis, r, off, p0, p0 + len, wid, 0.008f);
-                                Line(Joint, axis, r, off - wid / 2f, p0, p0 + len, 0.035f, 0.009f);
-                                Line(Joint, axis, r, off + wid / 2f, p0, p0 + len, 0.035f, 0.009f);
-                                Line(Joint, axis, r, off, p0 - 0.0175f, p0 + 0.0175f, wid + 0.035f, 0.009f);
-                                Line(Joint, axis, r, off, p0 + len - 0.0175f, p0 + len + 0.0175f, wid + 0.035f, 0.009f);
+                                // The joint: broken, half to four fifths of each edge in one or two runs, of uneven width.
+                                void Run(bool along, float edge, float from, float to)
+                                {
+                                    float keep = 0.5f + furn.Next() * 0.3f, span = to - from;
+                                    int runs = furn.Next() < 0.5f ? 1 : 2;
+                                    for (int q = 0; q < runs; q++)
+                                    {
+                                        float part = span * keep / runs, start = from + q * span / runs + furn.Next() * (span / runs - part);
+                                        float jw = 0.035f * (0.6f + furn.Next() * 0.8f);
+                                        if (along) Line(Joint, axis, r, edge, start, start + part, jw, 0.009f);
+                                        else Line(Joint, axis, r, (start + part / 2f), edge - jw / 2f, edge + jw / 2f, part, 0.009f);
+                                    }
+                                }
+                                Run(true, off - wid / 2f, p0, p0 + len);
+                                Run(true, off + wid / 2f, p0, p0 + len);
+                                Run(false, p0, off - wid / 2f, off + wid / 2f);
+                                Run(false, p0 + len, off - wid / 2f, off + wid / 2f);
                             }
                     }
                 }
@@ -387,7 +400,7 @@ namespace OctoDrive
         Material patchDark, patchLight, joint;
         Material PatchDark => patchDark != null ? patchDark : patchDark = Patch("Patch dark", 0.72f, 0.42f);
         Material PatchLight => patchLight != null ? patchLight : patchLight = Patch("Patch light", 1.04f, 0.32f); // only a shade lighter: at +12% they read as concrete slabs
-        Material Joint => joint != null ? joint : joint = Look.Solid("Patch joint", new Color(0.035f, 0.035f, 0.037f), 0.55f);
+        Material Joint => joint != null ? joint : joint = Look.Solid("Patch joint", new Color(0.075f, 0.075f, 0.078f), 0.5f); // a seal a little darker than the road, not a black frame
 
         static Material Patch(string name, float shade, float smooth)
         {
@@ -480,7 +493,19 @@ namespace OctoDrive
 
         /// <summary>A name on each open shop's sign band, where the facade texture had blocks for letters: the
         /// texture's 8 m bays, the fourth of every four shut behind a shutter and left without one.</summary>
-        void ShopNames(float cx, float cz, float w, float d, float y)
+        // Names that fit what is behind the glass, by the kinds in Look.ShopKinds.
+        static readonly string[][] TitlesByKind =
+        {
+            new[] { "DENİZ MARKET", "MANAV", "KÖŞE BÜFE", "KASAP", "LALE ÇİÇEKÇİ" },
+            new[] { "KAFE 34", "GÜNEŞ ÇAY OCAĞI", "EV YEMEKLERİ", "BAKLAVA" },
+            new[] { "ÖZDEMİR TEKSTİL", "TERZİ" },
+            new string[0],
+            new[] { "YILDIZ ECZANE", "ANKA OPTİK", "KIRTASİYE" },
+            new[] { "FIRIN", "DOĞAN ŞARKÜTERİ", "BAKLAVA" },
+            new[] { "ŞİMŞEK BERBER", "KUAFÖR" },
+        };
+
+        void ShopNames(float cx, float cz, float w, float d, float y, int variant)
         {
             float hx = w / 2f, hz = d / 2f;
             var o = ToUnity(cx, y, cz);
@@ -497,9 +522,10 @@ namespace OctoDrive
                 float bay = len / bays;
                 for (int k = 0; k < bays; k++)
                 {
-                    int kind = k % 4;
+                    int kind = Look.ShopKinds[variant][k % 4];
                     if (kind == 3) continue;
-                    string title = ShopTitles[Mathf.FloorToInt(furn.Next() * ShopTitles.Length)];
+                    var choice = TitlesByKind[kind];
+                    string title = choice[Mathf.FloorToInt(furn.Next() * choice.Length)];
                     int colour = Mathf.FloorToInt(furn.Next() * SignColours.Length);
                     // Over the whole sign band below the cornice, letters two thirds of its height.
                     var at = o + Vector3.Lerp(a, b, (k + 0.5f) / bays) + n * 0.02f;
@@ -671,8 +697,9 @@ namespace OctoDrive
 
             Solid(cx, cz, w - 0.5f, d - 0.5f);
             // Ground floor: shop windows under a sign band, set slightly back.
-            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get("Shop"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
-            ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP - 0.51f);
+            int shops = furn.Next() < 0.5f ? 0 : 1; // which row of shops: grocer, cafe, clothes or chemist, bakery, barber
+            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get(shops == 0 ? "Shop" : "Shop2"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
+            ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP - 0.51f, shops);
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f); // cornice over the shops
 
             // Upper floors; tall buildings step back near the top.
@@ -765,6 +792,10 @@ namespace OctoDrive
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);
                     if (m.HasProperty("_Color")) m.SetColor("_Color", m.GetColor("_Color") * tint);
                     if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", Mathf.Min(m.GetFloat("_Smoothness"), 0.25f));
+                    // The pack's leaf "Ambient Occlusion" is 0.5: crowns in the shade went black. Leaves let light
+                    // through, so a shaded crown is dark green: much less occlusion.
+                    const string LEAF_AO = "Vector1_682f99ec21134f4fae0c96f53991898e";
+                    if (m.HasProperty(LEAF_AO)) m.SetFloat(LEAF_AO, 0.9f);
                 }
                 return;
             }

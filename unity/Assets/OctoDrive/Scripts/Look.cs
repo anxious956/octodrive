@@ -46,7 +46,7 @@ namespace OctoDrive
         public static readonly string[] All =
         {
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
-            "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
+            "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
             "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
@@ -73,7 +73,8 @@ namespace OctoDrive
                 case "Facade4": return Facade(name, new Color(0.78f, 0.70f, 0.56f), new Color(0.14f, 0.18f, 0.22f), 15);
                 case "Facade5": return Facade(name, new Color(0.42f, 0.20f, 0.16f), new Color(0.10f, 0.13f, 0.16f), 16);
                 case "Tower": { var t = Tex3(name, TowerTex()); t.SetTexture("_OcclusionMap", t.GetTexture("_MetallicGlossMap")); t.EnableKeyword("_OCCLUSIONMAP"); return t; }
-                case "Shop": return Tex3(name, ShopTex());
+                case "Shop": return Tex3(name, ShopTex(0));
+                case "Shop2": return Tex3(name, ShopTex(1));
                 case "Trim": return Solid(name, new Color(0.58f, 0.57f, 0.55f), 0.25f);
                 case "Leaves2": return Surface(name, NoiseTex(new Color(0.20f, 0.28f, 0.08f), new Color(0.42f, 0.48f, 0.18f), 22), null, 0.12f, 0f, Vector2.one);
                 case "Roof": return Solid(name, new Color(0.33f, 0.34f, 0.35f), 0.1f);
@@ -389,7 +390,11 @@ namespace OctoDrive
         /// <summary>One shopfront, 8 m wide and 4.6 m tall: base, big windows, door, sign band.</summary>
         /// <summary>Four shop fronts side by side (32 m of street): a grocer, a cafe, a clothes shop and one
         /// shut behind its shutter. Colour, gloss (smoothness in alpha) and the glow of the lit interior.</summary>
-        static (Texture2D, Texture2D, Texture2D) ShopTex()
+        /// <summary>What is behind each of the four bays of a shop texture: variant 0 a grocer, a cafe, a clothes
+        /// shop; variant 1 a chemist, a bakery, a barber. The fourth bay is shut behind its shutter in both.</summary>
+        public static readonly int[][] ShopKinds = { new[] { 0, 1, 2, 3 }, new[] { 4, 5, 6, 3 } };
+
+        static (Texture2D, Texture2D, Texture2D) ShopTex(int variant)
         {
             const int BAY = 512, W = BAY * 4, H = 512;
             Texture2D Make(string n, bool linear)
@@ -405,7 +410,7 @@ namespace OctoDrive
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                 {
-                    int kind = x / BAY, bx = x % BAY;
+                    int slot = x / BAY, kind = ShopKinds[variant][slot], bx = x % BAY;
                     float fx = bx / (float)BAY, fy = y / (float)H;
                     Color c; float metal = 0f, smooth = 0.2f; Color glowC = Color.black;
                     bool door = fx > 0.70f && fx < 0.86f && fy > 0.05f && fy < 0.70f;
@@ -414,7 +419,7 @@ namespace OctoDrive
                     if (fy >= 0.80f)
                     {
                         // Sign band with blocky light "letters".
-                        var sc = signs[kind];
+                        var sc = signs[slot];
                         bool letter = kind != 3 && fy > 0.86f && fy < 0.94f && fx > 0.22f && fx < 0.78f && (bx / 22) % 2 == 0 && Hash(bx / 22, kind, 9) > 0.2f;
                         c = letter ? new Color(0.92f, 0.90f, 0.84f) : sc; smooth = 0.5f;
                         glowC = letter ? new Color(1f, 0.95f, 0.8f) * 1.3f : Color.black;
@@ -457,6 +462,54 @@ namespace OctoDrive
                                 if (dx * dx + dy * dy < 0.012f) room = new Color(1.6f, 1.25f, 0.8f);                      // pendant lamp
                                 if (Mathf.Abs(fx - tx) < 0.002f && wy > 0.82f) room = new Color(0.1f, 0.1f, 0.1f);          // its cord
                             }
+                        }
+                        else if (kind == 4)
+                        {
+                            // Chemist: a bright white room, white shelves of small pale boxes, a green counter.
+                            room = Color.Lerp(new Color(0.80f, 0.81f, 0.80f), new Color(0.92f, 0.93f, 0.92f), wy);
+                            int shelf = Mathf.FloorToInt(wy * 7f); float inShelf = wy * 7f - shelf;
+                            if (shelf >= 2 && shelf <= 5 && !door)
+                            {
+                                if (inShelf < 0.07f) room = new Color(0.70f, 0.71f, 0.70f);
+                                else if (inShelf < 0.6f)
+                                {
+                                    int item = bx / 6; float h = Hash(item, shelf, 61);
+                                    if (h > 0.2f && (bx % 6) > 0) room = Soft(Color.HSVToRGB(Hash(item / 4, shelf, 62), 0.18f, 0.75f + 0.2f * h), 0.5f);
+                                }
+                            }
+                            if (wy < 0.26f && fx > 0.12f && fx < 0.58f) room = new Color(0.18f, 0.38f, 0.26f); // counter
+                            if (wy > 0.94f && (bx % 40) > 8 && (bx % 40) < 32) room = new Color(1.6f, 1.6f, 1.55f);
+                        }
+                        else if (kind == 5)
+                        {
+                            // Bakery: warm tiled wall, racks of loaves, a lit glass display counter.
+                            room = Color.Lerp(new Color(0.62f, 0.52f, 0.40f), new Color(0.74f, 0.64f, 0.50f), wy);
+                            if (((bx / 14) + Mathf.FloorToInt(wy * 30f)) % 2 == 0) room *= 0.94f; // tiles
+                            int rack = Mathf.FloorToInt(wy * 6f); float inRack = wy * 6f - rack;
+                            if (rack >= 3 && rack <= 4 && !door && inRack > 0.15f && inRack < 0.65f)
+                            {
+                                float lx = Mathf.Repeat(bx / 16f, 1f) - 0.5f, ly = (inRack - 0.4f) * 3f;
+                                if (lx * lx * 3f + ly * ly < 0.18f && Hash(bx / 16, rack, 71) > 0.2f) room = Color.Lerp(new Color(0.55f, 0.32f, 0.12f), new Color(0.78f, 0.55f, 0.25f), Hash(bx / 16, rack, 72));
+                            }
+                            if (wy < 0.34f && fx > 0.06f && fx < 0.64f)
+                            {
+                                room = new Color(0.95f, 0.85f, 0.65f) * 1.1f; // lit display
+                                if (wy > 0.12f && wy < 0.24f && Mathf.Repeat(bx / 11f, 1f) < 0.7f) room = new Color(0.70f, 0.45f, 0.18f);
+                                if (wy < 0.1f) room = new Color(0.25f, 0.18f, 0.12f);
+                            }
+                        }
+                        else if (kind == 6)
+                        {
+                            // Barber: pale grey walls, a row of mirrors over black chairs, bright lights.
+                            room = Color.Lerp(new Color(0.55f, 0.56f, 0.57f), new Color(0.66f, 0.67f, 0.68f), wy);
+                            for (int t = 0; t < 4; t++)
+                            {
+                                float tx = 0.12f + t * 0.14f;
+                                if (Mathf.Abs(fx - tx) < 0.045f && wy > 0.48f && wy < 0.86f) room = new Color(0.72f, 0.78f, 0.82f) * (0.9f + 0.2f * wy); // mirror
+                                if (Mathf.Abs(fx - tx) < 0.035f && wy > 0.12f && wy < 0.42f) room = new Color(0.06f, 0.06f, 0.07f);                       // chair
+                            }
+                            if (wy < 0.1f && ((bx / 12) + (y / 12)) % 2 == 0) room = new Color(0.2f, 0.2f, 0.21f); // chequered floor
+                            if (wy > 0.95f && (bx % 56) > 16 && (bx % 56) < 40) room = new Color(1.5f, 1.5f, 1.45f);
                         }
                         else
                         {
