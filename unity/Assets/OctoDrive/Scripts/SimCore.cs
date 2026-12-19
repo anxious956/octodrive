@@ -28,6 +28,19 @@ namespace OctoDrive
 
         public static float RoadPos(int k) => k * PITCH;
 
+        /// <summary>Height of the ground: the pavement of a city block is a kerb's height above the road.</summary>
+        public const float KERB = 0.17f;
+        public static float Ground(float x, float z)
+        {
+            for (int i = 0; i < N_ROADS - 1; i++)
+            {
+                if (Mathf.Abs(x - (RoadPos(i) + HALF + BLOCK / 2)) >= BLOCK / 2) continue;
+                for (int j = 0; j < N_ROADS - 1; j++)
+                    if (Mathf.Abs(z - (RoadPos(j) + HALF + BLOCK / 2)) < BLOCK / 2) return KERB;
+            }
+            return 0f;
+        }
+
         /// <summary>Do two cars (centre, heading, half length, half width) overlap? Separating-axis test.</summary>
         public static bool Overlap(float ax, float az, float ah, float al, float aw, float bx, float bz, float bh, float bl, float bw)
         {
@@ -349,6 +362,9 @@ namespace OctoDrive
         public readonly List<Rect> obstacles = new List<Rect>();
         /// <summary>How hard the last crash was, in m/s.</summary>
         public float lastCrashSpeed;
+        /// <summary>When a wheel last went over a kerb, and how fast.</summary>
+        public float lastBump = -99f, lastBumpSpeed;
+        bool[] kerbWheel = new bool[4];
 
         /// <summary>Does a car at (x, z, heading) touch a solid thing? Name of what it touches, or null.</summary>
         public string Blocked(float x, float z, float heading)
@@ -394,6 +410,7 @@ namespace OctoDrive
             ego.Update(dt, lastCommand);
             traffic.Update(dt, time, ego);
             Collide();
+            Kerbs();
 
             var stop = route.NextStop(route.Along(ego.x, ego.z), -2f);
             if (stop.cross >= 0 && stop.dist < 0f && stop.dist > -2f && route.LightAt(stop.cross, time) == Light.Red)
@@ -407,6 +424,21 @@ namespace OctoDrive
         {
             ego.Place(x, z, h, speed);
             prevX = x; prevZ = z; prevHeading = h;
+        }
+
+        /// <summary>Wheels going up or down a kerb jolt the car and cost it some speed.</summary>
+        void Kerbs()
+        {
+            float sin = Mathf.Sin(ego.heading), cos = Mathf.Cos(ego.heading);
+            int k = 0; bool bump = false;
+            foreach (var (a, b) in new[] { (1.45f, 0.8f), (1.45f, -0.8f), (-1.45f, 0.8f), (-1.45f, -0.8f) })
+            {
+                bool up = World.Ground(ego.x + sin * a + cos * b, ego.z + cos * a - sin * b) > 0f;
+                if (up != kerbWheel[k]) bump = true;
+                kerbWheel[k++] = up;
+            }
+            if (!bump || Mathf.Abs(ego.v) < 0.5f) return;
+            if (time - lastBump > 0.15f) { lastBumpSpeed = Mathf.Abs(ego.v); lastBump = time; ego.v *= 0.88f; }
         }
 
         /// <summary>Stops the car where it was if it has run into a building lot or another car.</summary>

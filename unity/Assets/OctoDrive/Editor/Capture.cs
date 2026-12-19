@@ -109,6 +109,8 @@ namespace OctoDrive.EditorTools
         }
 
 
+        static Texture2D crashLabel;
+
         /// <summary>One small chase-camera frame of a drive, for judging motion and crashes.</summary>
         static void Frame(OctoDriveSim sim, string name, float dt)
         {
@@ -119,6 +121,21 @@ namespace OctoDrive.EditorTools
             sim.mainCamera.Render();
             sim.mainCamera.targetTexture = null;
             RenderTexture.active = rt;
+            // What the player sees on screen after a crash: a red edge and the word, drawn into the frame.
+            float since = sim.sim.time - sim.sim.lastCrash;
+            if (since >= 0f && since < 1f)
+            {
+                if (crashLabel == null)
+                    crashLabel = Labels.Render("Crash", 3f, 0.6f, 600, new Color(0f, 0f, 0f, 0f), st => st.Text("CRASH!", 0f, 0f, 0.42f, new Color(1f, 0.25f, 0.2f)));
+                GL.PushMatrix();
+                GL.LoadPixelMatrix(0, W, H, 0);
+                var edge = new Color(1f, 0f, 0f, 0.45f * (1f - since));
+                float e = H * 0.06f;
+                foreach (var r in new[] { new Rect(0, 0, W, e), new Rect(0, H - e, W, e), new Rect(0, 0, e, H), new Rect(W - e, 0, e, H) })
+                    Graphics.DrawTexture(r, Texture2D.whiteTexture, new Rect(0, 0, 1, 1), 0, 0, 0, 0, edge);
+                Graphics.DrawTexture(new Rect(W / 2 - 300, H * 0.2f, 600, 120), crashLabel);
+                GL.PopMatrix();
+            }
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
             tex.Apply();

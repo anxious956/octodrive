@@ -17,6 +17,29 @@ namespace OctoDrive.EditorTools
 
         public const string EgoCar = "Assets/Cars/E63/E63s.fbx";
 
+        /// <summary>Lists each office model's parts near the ground (shop fronts), to Captures/shops.txt.</summary>
+        public static void ShopReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var guid in AssetDatabase.FindAssets("t:Prefab", new[] { Buildings }))
+            {
+                var path = AssetDatabase.GUIDToAssetPath(guid);
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                var inst = Object.Instantiate(go);
+                sb.AppendLine("== " + path);
+                foreach (var r in inst.GetComponentsInChildren<Renderer>())
+                {
+                    var b = r.bounds;
+                    if (b.min.y > 6f) continue;
+                    var mats = string.Join(",", System.Linq.Enumerable.Select(r.sharedMaterials, m => m == null ? "null" : m.name + "[" + m.shader.name + "]"));
+                    sb.AppendLine($"  {r.name} min {b.min} max {b.max} mats {mats}");
+                }
+                Object.DestroyImmediate(inst);
+            }
+            System.IO.Directory.CreateDirectory("Captures");
+            System.IO.File.WriteAllText("Captures/shops.txt", sb.ToString());
+        }
+
         /// <summary>Writes the downloaded car's size, parts and materials to Captures/car-model.txt.</summary>
         public static void CarReport()
         {

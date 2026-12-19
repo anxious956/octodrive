@@ -36,6 +36,7 @@ namespace OctoDrive
         Transform models;
         /// <summary>Materials of the building models that have a night-glow texture.</summary>
         public readonly HashSet<Material> modelGlow = new HashSet<Material>();
+        readonly Dictionary<Material, Material> copies = new Dictionary<Material, Material>();
 
         Bounds SizeOf(GameObject prefab)
         {
@@ -83,16 +84,21 @@ namespace OctoDrive
                 if (!any) { foot = r.bounds; any = true; } else foot.Encapsulate(r.bounds);
             }
             if (any) Solid(-foot.center.x, foot.center.z, foot.size.x, foot.size.z);
+            // Work on copies of the pack's materials: changing the originals (night glow) wrote the changes
+            // back into the Asset Store files.
             foreach (var r in go.GetComponentsInChildren<Renderer>())
-                foreach (var m in r.sharedMaterials)
+            {
+                var mats = r.sharedMaterials;
+                for (int k = 0; k < mats.Length; k++)
                 {
-                    if (m == null || !m.HasProperty("_EmissionMap")) continue;
-                    // Shop interiors glow with their own picture, so they show through the glass.
-                    if (m.name.Contains("interior") && m.GetTexture("_EmissionMap") == null) { m.SetTexture("_EmissionMap", m.GetTexture("_BaseMap")); m.SetColor("_EmissionColor", Color.white); }
-                    if (m.GetTexture("_EmissionMap") != null) modelGlow.Add(m);
-                    // The shop glass was nearly opaque and dark: thin it so the lit interior shows.
-                    if (m.name.Contains("windows") && m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.75f, 0.8f, 0.85f, 0.4f));
+                    var m = mats[k];
+                    if (m == null) continue;
+                    if (!copies.TryGetValue(m, out var copy)) { copy = new Material(m) { name = m.name }; copies[m] = copy; }
+                    mats[k] = copy;
+                    if (copy.HasProperty("_EmissionMap") && copy.GetTexture("_EmissionMap") != null && !copy.name.Contains("interior")) modelGlow.Add(copy);
                 }
+                r.sharedMaterials = mats;
+            }
             return true;
         }
         GameObject root;
@@ -438,6 +444,9 @@ namespace OctoDrive
         static readonly string[] NsNames = { "1st Ave", "2nd Ave", "3rd Ave", "4th Ave", "5th Ave", "6th Ave" };
         static readonly string[] EwNames = { "Oak St", "Elm St", "Pine St", "Maple St", "Cedar St", "Birch St" };
         static readonly Dictionary<string, Material> signs = new Dictionary<string, Material>();
+        static Material signBack;
+        /// <summary>Bare aluminium, for the backs of signs.</summary>
+        static Material SignBack => signBack != null ? signBack : signBack = Look.Solid("Sign back", new Color(0.55f, 0.57f, 0.6f), 0.45f, 0.7f);
 
         /// <summary>A green street-name sign with white lettering and border.</summary>
         static Material StreetSign(string name)
@@ -516,7 +525,7 @@ namespace OctoDrive
                             string street = axis == Axis.NS ? EwNames[j] : NsNames[i];
                             float sx2 = x + dx * far + rx * 3.5f, sz2 = z + dz * far + rz * 3.5f;
                             Add(Look.Quad, StreetSign(street), Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2) + Facing(-dx, -dz) * new Vector3(0, 0, 0.02f), Facing(dx, dz), new Vector3(1.7f, 0.42f, 1f)));
-                            Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2), Facing(dx, dz), new Vector3(1.72f, 0.44f, 0.02f)));
+                            Add(Look.Cube, SignBack, Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2), Facing(dx, dz), new Vector3(1.72f, 0.44f, 0.02f)));
 
                             var sig = new SignalLamps { i = i, j = j, axis = axis };
                             sig.red = LampGroup(lamps[0], -dx, -dz, "Red");

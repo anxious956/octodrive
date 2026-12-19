@@ -147,6 +147,7 @@ namespace OctoDrive
         }
 
         Vector3 egoPos; Quaternion egoRot = Quaternion.identity;
+        readonly float[] wheelH = new float[4];
         float[] npcPrev = new float[0];
 
         public void Sync(bool snapCamera, float dt = 0f)
@@ -157,6 +158,22 @@ namespace OctoDrive
             float hx = Mathf.Lerp(sim.prevX, e.x, alpha), hz = Mathf.Lerp(sim.prevZ, e.z, alpha);
             float hh = sim.prevHeading + Mathf.DeltaAngle(sim.prevHeading * Mathf.Rad2Deg, e.heading * Mathf.Rad2Deg) * Mathf.Deg2Rad * alpha;
             egoPos = World.ToUnity(hx, 0f, hz); egoRot = World.Yaw(hh);
+            // Ride: each wheel's ground height (the pavement is a kerb up), eased so the body rises over it.
+            float sinH = Mathf.Sin(hh), cosH = Mathf.Cos(hh);
+            int w = 0;
+            foreach (var (fa, fb) in new[] { (1.45f, 0.8f), (1.45f, -0.8f), (-1.45f, 0.8f), (-1.45f, -0.8f) })
+            {
+                float g = World.Ground(hx + sinH * fa + cosH * fb, hz + cosH * fa - sinH * fb);
+                wheelH[w] = dt <= 0f ? g : Mathf.MoveTowards(wheelH[w], g, dt * 1.6f);
+                w++;
+            }
+            float front = (wheelH[0] + wheelH[1]) / 2, rear = (wheelH[2] + wheelH[3]) / 2;
+            float left = (wheelH[0] + wheelH[2]) / 2, right = (wheelH[1] + wheelH[3]) / 2; // sim b > 0 is the car's left
+            float pitch = -Mathf.Atan2(front - rear, 2.9f) * Mathf.Rad2Deg, roll = Mathf.Atan2(right - left, 1.6f) * Mathf.Rad2Deg;
+            float since = sim.time - sim.lastBump;
+            float jolt = since >= 0f && since < 0.3f ? Mathf.Sin(since * 40f) * (1f - since / 0.3f) * Mathf.Min(0.035f, sim.lastBumpSpeed * 0.004f) : 0f;
+            egoPos += Vector3.up * ((front + rear) / 2 + jolt);
+            egoRot *= Quaternion.Euler(pitch, 0f, roll);
             egoCar.transform.SetPositionAndRotation(egoPos, egoRot);
             var rig = egoCar.GetComponent<WheelRig>();
             if (rig != null) rig.Drive(e.v, e.steer, dt);
@@ -221,9 +238,9 @@ namespace OctoDrive
             t.rotation = Quaternion.LookRotation(look - t.position, Vector3.up);
             // A short jolt after a crash, stronger for harder hits.
             float since = sim.time - sim.lastCrash;
-            if (since >= 0f && since < 0.45f)
+            if (since >= 0f && since < 0.7f)
             {
-                float amp = Mathf.Min(0.35f, sim.lastCrashSpeed * 0.025f) * (1f - since / 0.45f);
+                float amp = Mathf.Min(0.5f, sim.lastCrashSpeed * 0.04f) * (1f - since / 0.7f);
                 t.position += new Vector3(Mathf.Sin(sim.time * 67f), Mathf.Sin(sim.time * 53f + 1f) * 0.6f, Mathf.Sin(sim.time * 61f + 2f)) * amp;
             }
         }
@@ -235,6 +252,18 @@ namespace OctoDrive
             var e = sim.ego;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 15 };
             style.normal.textColor = Color.white;
+            if (sim.time - sim.lastCrash < 0.5f)
+            {
+                // A red flash at the screen's edges.
+                var old = GUI.color;
+                GUI.color = new Color(1f, 0f, 0f, 0.45f * (1f - (sim.time - sim.lastCrash) / 0.5f));
+                float edge = Screen.height * 0.06f;
+                GUI.DrawTexture(new Rect(0, 0, Screen.width, edge), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(0, Screen.height - edge, Screen.width, edge), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(0, 0, edge, Screen.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(Screen.width - edge, 0, edge, Screen.height), Texture2D.whiteTexture);
+                GUI.color = old;
+            }
             if (sim.time - sim.lastCrash < 2f)
             {
                 var big = new GUIStyle(style) { fontSize = 46, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };

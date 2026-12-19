@@ -66,6 +66,8 @@ namespace OctoDrive
         float probeAge = 99f;
         int probeFace;
         Material tailGlow;
+        readonly List<(Transform t, Vector3 at)> streaks = new List<(Transform, Vector3)>();
+        GameObject egoCar;
         /// <summary>The colour grading of the scene's volume: exposure is set per mood.</summary>
         public UnityEngine.Rendering.Universal.ColorAdjustments Grade;
         readonly Material photoSky, proceduralSky;
@@ -121,34 +123,36 @@ namespace OctoDrive
                 headlights.Add(light);
             }
 
-            // Red glow of the tail lamps on the road behind: an additive patch, brightest when wet. (Two red
-            // point lights did this first, but turned the whole Forward+ picture cyan.)
-            tailGlow = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Tail glow" };
+            // Tail lamps mirrored in a wet road: a narrow streak from under each lamp towards the camera.
+            tailGlow = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Tail streak" };
             tailGlow.SetFloat("_Surface", 1f); tailGlow.SetFloat("_Blend", 2f);
             tailGlow.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); tailGlow.SetFloat("_DstBlend", (float)BlendMode.One);
             tailGlow.SetFloat("_ZWrite", 0f);
             tailGlow.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             tailGlow.renderQueue = (int)RenderQueue.Transparent;
-            const int G = 64;
-            var glowTex = new Texture2D(G, G, TextureFormat.RGBA32, true) { name = "Tail glow", wrapMode = TextureWrapMode.Clamp };
-            var gp = new Color[G * G];
-            for (int y = 0; y < G; y++)
-                for (int x = 0; x < G; x++)
+            const int GW = 32, GH = 128;
+            var glowTex = new Texture2D(GW, GH, TextureFormat.RGBA32, true) { name = "Tail streak", wrapMode = TextureWrapMode.Clamp };
+            var gp = new Color[GW * GH];
+            for (int y = 0; y < GH; y++)
+                for (int x = 0; x < GW; x++)
                 {
-                    float u = (x + 0.5f) / G * 2f - 1f, v = (y + 0.5f) / G * 2f - 1f;
-                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(u * u * 1.6f + v * v));
-                    gp[y * G + x] = new Color(1f, 1f, 1f, a * a);
+                    float u = (x + 0.5f) / GW * 2f - 1f, v = (y + 0.5f) / GH; // v = 0 under the lamp
+                    float across = Mathf.Clamp01(1f - u * u);
+                    float along = Mathf.Pow(1f - v, 1.6f) * Mathf.Clamp01(v * 12f);
+                    gp[y * GW + x] = new Color(1f, 1f, 1f, across * across * along);
                 }
             glowTex.SetPixels(gp); glowTex.Apply(true);
             tailGlow.SetTexture("_BaseMap", glowTex);
-            var patch = new GameObject("Tail glow", typeof(MeshFilter), typeof(MeshRenderer));
-            patch.transform.SetParent(egoCar.transform, false);
-            patch.transform.localPosition = new Vector3(0f, 0.02f, -3.1f);
-            patch.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            patch.transform.localScale = new Vector3(2.4f, 2.2f, 1f);
-            patch.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
-            var pr2 = patch.GetComponent<MeshRenderer>();
-            pr2.sharedMaterial = tailGlow; pr2.shadowCastingMode = ShadowCastingMode.Off; pr2.receiveShadows = false;
+            foreach (float sx in new[] { -0.66f, 0.66f })
+            {
+                var streak = new GameObject("Tail streak", typeof(MeshFilter), typeof(MeshRenderer));
+                streak.transform.SetParent(parent, false);
+                streak.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
+                var sr = streak.GetComponent<MeshRenderer>();
+                sr.sharedMaterial = tailGlow; sr.shadowCastingMode = ShadowCastingMode.Off; sr.receiveShadows = false;
+                streaks.Add((streak.transform, new Vector3(sx, 0f, -2.42f)));
+            }
+            this.egoCar = egoCar;
 
             // Rain: falling streaks in a box that follows the camera.
             var rainGo = new GameObject("Rain");
@@ -233,14 +237,12 @@ namespace OctoDrive
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = cube;
 
-            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * p.windows);
+            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name == "Shop" ? Mathf.Max(0.35f, p.windows * 0.9f) : p.windows)); // shops are lit by day too
             foreach (var pair in modelGlow)
             {
                 pair.Key.EnableKeyword("_EMISSION");
                 pair.Key.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-                // Shop interiors behind the ground-floor glass are lit by day too; unlit they read as black holes.
-                float glow = pair.Key.name.Contains("interior") ? Mathf.Max(p.windows * 1.3f, 0.45f) : p.windows * 1.3f;
-                pair.Key.SetColor("_EmissionColor", pair.Value * glow);
+                pair.Key.SetColor("_EmissionColor", pair.Value * p.windows * 1.3f);
             }
             Look.Get("LampOn").SetColor("_EmissionColor", new Color(1f, 0.85f, 0.6f) * p.lamps);
             Look.Get("Headlight").SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * (p.lights ? 10f : 1.5f));
@@ -256,7 +258,8 @@ namespace OctoDrive
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
             foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 420f; }
-            tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, !p.lights ? 0f : p.wet > 0.5f ? 0.55f : 0.18f));
+            tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, p.lights && p.wet > 0.5f ? 0.8f : 0f));
+            foreach (var st in streaks) st.t.gameObject.SetActive(p.lights && p.wet > 0.5f);
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             probeAge = 99f;
         }
@@ -270,6 +273,18 @@ namespace OctoDrive
                 for (int i = 0; i < streetLights.Count; i++) streetLights[i].transform.position = lampSpots[i];
             }
             rain.transform.position = camera + Vector3.up * 18f;
+
+            // Point each tail-lamp streak from under its lamp towards the camera, as a reflection runs.
+            foreach (var st in streaks)
+            {
+                if (!st.t.gameObject.activeSelf) continue;
+                Vector3 foot = egoCar.transform.TransformPoint(st.at); foot.y = 0.02f;
+                Vector3 to = camera - foot; to.y = 0f;
+                float len = Mathf.Clamp(to.magnitude * 0.45f, 1.5f, 4.5f);
+                if (to.sqrMagnitude < 0.01f) continue;
+                st.t.SetPositionAndRotation(foot + to.normalized * (len / 2f), Quaternion.LookRotation(to) * Quaternion.Euler(90f, 0f, 0f));
+                st.t.localScale = new Vector3(0.42f, len, 1f);
+            }
 
             // Reflections: all six faces at once only when asked; otherwise one face a frame, so there is
             // never one heavy frame (that caused a stutter twice a second).

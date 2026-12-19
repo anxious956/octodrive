@@ -544,6 +544,7 @@ namespace OctoDrive
                 // shadow like the car and can never show through the body.
                 var tex = PlateTexture(text);
                 PlateMaterial = Look.Solid("Number plate", Color.white, 0.45f);
+                tex.mipMapBias = -0.8f; // stays legible when small
                 PlateMaterial.SetTexture("_BaseMap", tex);
                 PlateMaterial.EnableKeyword("_EMISSION");
                 PlateMaterial.SetTexture("_EmissionMap", tex);
@@ -559,7 +560,7 @@ namespace OctoDrive
         static Texture2D PlateTexture(string text)
         {
             var ink = new Color(0.04f, 0.04f, 0.05f);
-            return Labels.Render("Number plate", 0.52f, 0.11f, 1040, ink, s =>
+            return Labels.Render("Number plate", 0.52f, 0.11f, 2048, ink, s =>
             {
                 s.Rect(0f, 0f, 0.508f, 0.098f, new Color(0.95f, 0.95f, 0.93f));
                 s.Rect(-0.226f, 0.016f, 0.046f, 0.023f, Color.white, AzerbaijanFlag());

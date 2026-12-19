@@ -349,10 +349,25 @@ namespace OctoDrive
                     }
                     else if (window || door)
                     {
-                        float inside = Fbm(x / 40f, y / 40f, 31);
-                        c = new Color(0.07f, 0.09f, 0.11f) + new Color(0.03f, 0.025f, 0.02f) * inside;
-                        metal = 0.3f; smooth = 0.95f;
-                        glowC = new Color(1f, 0.84f, 0.62f) * (0.55f + 0.35f * (1f - fy) + Hash(x / 128, 0, 12) * 0.15f);
+                        // A lit shop seen through the glass: back wall, shelves of goods, a row of ceiling lights.
+                        float wy = (fy - 0.12f) / 0.58f; // 0 at the sill, 1 at the top of the glass
+                        Color room = Color.Lerp(new Color(0.62f, 0.56f, 0.48f), new Color(0.80f, 0.76f, 0.70f), wy) * (0.85f + 0.15f * Fbm(x / 40f, y / 40f, 31));
+                        int shelf = Mathf.FloorToInt(wy * 6f);
+                        float inShelf = wy * 6f - shelf;
+                        if (shelf >= 1 && shelf <= 4 && !door)
+                        {
+                            if (inShelf < 0.08f) room = new Color(0.25f, 0.22f, 0.2f);          // shelf board
+                            else if (inShelf < 0.75f)
+                            {
+                                int item = x / 9;
+                                float h = Hash(item, shelf, 44);
+                                if (h > 0.18f && (x % 9) > 0) room = Color.HSVToRGB(Hash(item / 3, shelf, 45), 0.35f + 0.4f * h, 0.45f + 0.45f * Hash(item, shelf, 46));
+                            }
+                        }
+                        if (wy > 0.93f && (x % 48) > 12 && (x % 48) < 36) room = new Color(1.6f, 1.55f, 1.4f); // ceiling lights
+                        c = room * 0.22f;
+                        metal = 0.1f; smooth = 0.95f;
+                        glowC = room * 0.85f;
                         if (window && (Mathf.Abs(fx - 0.36f) < 0.006f)) { c = new Color(0.15f, 0.15f, 0.16f); glowC = Color.black; }
                     }
                     else if (frame || (fy >= 0.74f && fy < 0.80f)) { c = new Color(0.13f, 0.13f, 0.14f); metal = 0.7f; smooth = 0.55f; }
