@@ -1,4 +1,4 @@
-// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
+﻿// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
 // line with -executeMethod OctoDrive.EditorTools.Setup.Run. It creates the URP pipeline with
 // realistic settings, the post-processing profile, the materials and the main scene.
 using System.IO;
@@ -55,7 +55,7 @@ namespace OctoDrive.EditorTools
             AssetDatabase.AddObjectToAsset(ssao, renderer);
             renderer.rendererFeatures.Add(ssao);
             var ssaoSo = new SerializedObject(ssao);
-            Set(ssaoSo, "m_Settings.Intensity", 1.6f);
+            Set(ssaoSo, "m_Settings.Intensity", 1.0f);
             Set(ssaoSo, "m_Settings.Radius", 0.4f);
             Set(ssaoSo, "m_Settings.DirectLightingStrength", 0.4f);
             ssaoSo.ApplyModifiedPropertiesWithoutUndo();
@@ -148,7 +148,7 @@ namespace OctoDrive.EditorTools
             vignette.intensity.Override(0.22f);
             vignette.smoothness.Override(0.45f);
             var grain = profile.Add<FilmGrain>(true);
-            grain.intensity.Override(0.12f);
+            grain.intensity.Override(0f); grain.active = false; // grain made everything look soft
             foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
             EditorUtility.SetDirty(profile);
             return profile;
@@ -174,6 +174,7 @@ namespace OctoDrive.EditorTools
             sim.buildingPrefabs = buildings.ToArray();
             sim.treePrefabs = trees.ToArray();
             sim.daySky = AssetDatabase.LoadAssetAtPath<Material>(AssetPacks.Sky);
+            sim.egoModel = AssetDatabase.LoadAssetAtPath<GameObject>(AssetPacks.EgoCar);
             Debug.Log($"OctoDrive setup: {buildings.Count} building models, {trees.Count} tree models, photo sky {(sim.daySky != null ? "yes" : "no")}.");
         }
 

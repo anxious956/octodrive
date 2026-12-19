@@ -34,3 +34,7 @@
 /Assets/Realistic Tree.meta
 /Assets/UnityTechnologies/
 /Assets/UnityTechnologies.meta
+
+# Downloaded car model (CGTrader, royalty free, 85 MB): keep it out of git
+/Assets/Cars/
+/Assets/Cars.meta

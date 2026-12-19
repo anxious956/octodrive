@@ -105,7 +105,7 @@ namespace OctoDrive
             {
                 var go = new GameObject("Headlight");
                 go.transform.SetParent(egoCar.transform, false);
-                go.transform.localPosition = new Vector3(sx, 0.72f, 2.2f);
+                go.transform.localPosition = new Vector3(sx, 0.70f, 2.45f);
                 go.transform.localRotation = Quaternion.Euler(6f, sx * 4f, 0f);
                 var light = go.AddComponent<UnityEngine.Light>();
                 light.type = LightType.Spot;

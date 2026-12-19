@@ -15,6 +15,44 @@ namespace OctoDrive.EditorTools
         public const string Trees = "Assets/Realistic Tree/Prefabs/URP";
         public const string Sky = "Assets/UnityTechnologies/UnityHDRI/Seaside/SeasideWhiteBalanced.mat";
 
+        public const string EgoCar = "Assets/Cars/E63/E63s.fbx";
+
+        /// <summary>Writes the downloaded car's size, parts and materials to Captures/car-model.txt.</summary>
+        public static void CarReport()
+        {
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(EgoCar);
+            var sb = new System.Text.StringBuilder();
+            if (go == null) { sb.AppendLine("not found"); }
+            else
+            {
+                var inst = Object.Instantiate(go);
+                var b = new Bounds(); bool first = true; long tris = 0;
+                var mats = new Dictionary<string, int>();
+                foreach (var r in inst.GetComponentsInChildren<Renderer>())
+                {
+                    if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf != null && mf.sharedMesh != null) tris += mf.sharedMesh.triangles.LongLength / 3;
+                    foreach (var m in r.sharedMaterials) { string n = m == null ? "null" : m.name; mats[n] = mats.TryGetValue(n, out int c) ? c + 1 : 1; }
+                }
+                sb.AppendLine($"bounds centre {b.center} size {b.size}  triangles {tris}  renderers {inst.GetComponentsInChildren<Renderer>().Length}");
+                sb.AppendLine("root scale " + inst.transform.localScale + " rot " + inst.transform.rotation.eulerAngles);
+                foreach (var kv in mats) sb.AppendLine($"material {kv.Key} x{kv.Value}");
+                void Walk(Transform t, int depth)
+                {
+                    if (depth > 3) return;
+                    var r = t.GetComponent<Renderer>();
+                    sb.AppendLine(new string(' ', depth * 2) + t.name + (r != null ? $"  [{r.bounds.center} {r.bounds.size}]" : ""));
+                    foreach (Transform c in t) Walk(c, depth + 1);
+                }
+                Walk(inst.transform, 0);
+                Object.DestroyImmediate(inst);
+            }
+            Directory.CreateDirectory("Captures");
+            File.WriteAllText("Captures/car-model.txt", sb.ToString());
+            Debug.Log("OctoDrive car report written");
+        }
+
         [MenuItem("OctoDrive/Convert asset packs to URP")]
         public static void Convert()
         {

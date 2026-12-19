@@ -422,5 +422,84 @@ namespace OctoDrive
             }
             return root;
         }
+
+        // ------------------------------------------------------------ a downloaded, detailed car model
+
+        /// <summary>Builds a car from a detailed model (scaled to real size, centred, facing +Z), giving
+        /// each part a proper material by the name the modeller used. Returns the tail-light renderers.</summary>
+        public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights)
+        {
+            brakeLights = new List<Renderer>();
+            var root = new GameObject("Ego");
+            var inst = Object.Instantiate(model, root.transform);
+            inst.name = model.name;
+            inst.transform.localRotation = Quaternion.identity;
+            inst.transform.localScale = Vector3.one * scale;
+            inst.transform.localPosition = Vector3.zero;
+            Bounds b = default; bool first = true;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>())
+                if (first) { b = r.bounds; first = false; } else b.Encapsulate(r.bounds);
+            inst.transform.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
+
+            var body = Look.Solid("Paint", paint, 0.80f, 0.28f);
+            body.SetFloat("_ClearCoat", 1f); body.SetFloat("_ClearCoatSmoothness", 0.95f);
+            var map = new Dictionary<string, Material>
+            {
+                { "carcolour", body },
+                { "chrome", Look.Get("Chrome") },
+                { "mirror", Look.Get("Chrome") },
+                { "glass", Tinted("Window glass", new Color(0.015f, 0.02f, 0.025f, 0.72f)) },
+                { "fronthdglass", Tinted("Lamp glass", new Color(0.9f, 0.92f, 0.95f, 0.12f)) },
+                { "led", Look.Get("Headlight") },
+                { "backlightred", Look.Get("Taillight") },
+                { "backlight", Look.Get("Taillight") },
+                { "backrhlight", Tinted("Tail lens", new Color(0.45f, 0.02f, 0.02f, 0.45f)) },
+                { "backwhitelight", Look.Solid("Reverse lamp", new Color(0.55f, 0.55f, 0.56f), 0.92f) },
+                { "tire", Look.Get("Tyre") },
+                { "rim", Look.Solid("Wheel", new Color(0.13f, 0.135f, 0.14f), 0.72f, 0.9f) },
+                { "brake", Look.Get("Caliper") },
+                { "brakedisk", Look.Solid("Brake disc", new Color(0.32f, 0.32f, 0.33f), 0.55f, 0.9f) },
+                { "gray", Look.Solid("Dark grey", new Color(0.07f, 0.07f, 0.075f), 0.55f) },
+            };
+            var plastic = Look.Solid("Black plastic", new Color(0.018f, 0.018f, 0.02f), 0.62f);
+            var tail = Look.Get("Taillight");
+            foreach (var r in inst.GetComponentsInChildren<Renderer>())
+            {
+                var mats = r.sharedMaterials;
+                bool lamp = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    string key = mats[i] == null ? "" : mats[i].name.Replace(" ", "").Replace("_", "").Replace("(Instance)", "").ToLowerInvariant();
+                    mats[i] = map.TryGetValue(key, out var m) ? m : plastic;
+                    if (mats[i] == tail) lamp = true;
+                }
+                r.sharedMaterials = mats;
+                if (lamp) brakeLights.Add(r);
+                // The model's faces do not all point outwards, so draw both sides.
+                foreach (var mm in mats) mm.SetFloat("_Cull", 0f);
+                // Small parts need no shadows of their own; this keeps a very detailed model affordable.
+                if (r.bounds.size.magnitude < 0.25f) r.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            Look.Get("BrakeOn").SetFloat("_Cull", 0f); // swapped in for the tail lights when braking
+            foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = LAYER;
+            return root;
+        }
+
+        static readonly Dictionary<string, Material> tinted = new Dictionary<string, Material>();
+
+        /// <summary>See-through glass (URP Lit, transparent, alpha blended).</summary>
+        static Material Tinted(string name, Color c)
+        {
+            if (tinted.TryGetValue(name, out var m) && m != null) return m;
+            m = Look.Solid(name, c, 0.97f);
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha); m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One); m.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)RenderQueue.Transparent;
+            return tinted[name] = m;
+        }
     }
 }

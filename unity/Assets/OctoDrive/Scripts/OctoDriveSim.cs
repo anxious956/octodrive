@@ -21,6 +21,9 @@ namespace OctoDrive
         public GameObject[] buildingPrefabs = new GameObject[0];
         public GameObject[] treePrefabs = new GameObject[0];
         public Material daySky;
+        [Tooltip("Detailed model for the car you drive; the procedural car is used when empty.")]
+        public GameObject egoModel;
+        public float egoModelScale = 1.574f;
 
         public Simulation sim;
         public CityBuilder city;
@@ -56,7 +59,9 @@ namespace OctoDrive
             city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs };
             city.Build(world.transform);
 
-            egoCar = Look.Car("Ego", new Color(0.20f, 0.21f, 0.23f), false, out egoBrakes); // graphite grey metallic
+            var egoPaint = new Color(0.40f, 0.41f, 0.43f); // selenite grey metallic
+            egoCar = egoModel != null ? CarModel.FromModel(egoModel, egoModelScale, egoPaint, out egoBrakes)
+                                      : Look.Car("Ego", egoPaint, false, out egoBrakes);
             egoCar.transform.SetParent(world.transform, false);
             foreach (var n in sim.traffic.npcs)
             {
@@ -146,8 +151,14 @@ namespace OctoDrive
 
         static void SetBrakes(List<Renderer> lights, bool on)
         {
-            var mat = Look.Get(on ? "BrakeOn" : "Taillight");
-            foreach (var r in lights) if (r.sharedMaterial != mat) r.sharedMaterial = mat;
+            Material want = Look.Get(on ? "BrakeOn" : "Taillight"), other = Look.Get(on ? "Taillight" : "BrakeOn");
+            foreach (var r in lights)
+            {
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++) if (mats[i] == other) { mats[i] = want; changed = true; }
+                if (changed) r.sharedMaterials = mats;
+            }
         }
 
         void PlaceCamera(bool snap, float dt)
