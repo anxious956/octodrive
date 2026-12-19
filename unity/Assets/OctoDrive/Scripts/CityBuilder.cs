@@ -351,6 +351,10 @@ namespace OctoDrive
                 parkedTemplates[paint] = car;
             }
             car.transform.SetPositionAndRotation(ToUnity(x, 0.17f, z), Quaternion.Euler(0f, -heading * Mathf.Rad2Deg, 0f));
+            // Three silhouettes from the one body, picked by place so the parking stream is untouched:
+            // the saloon, a short hatchback, and a tall SUV. A row of identical saloons looked like a toy set.
+            int kind = Mathf.Abs(Mathf.FloorToInt(x * 7.31f + z * 3.17f)) % 5;
+            car.transform.localScale = kind < 2 ? Vector3.one : kind < 4 ? new Vector3(0.98f, 1.05f, 0.84f) : new Vector3(1.06f, 1.24f, 1.02f);
             parkedCars.Add(car);
             bool alongZ = Mathf.Abs(Mathf.Cos(heading)) > 0.7f;
             Solid(x, z, alongZ ? 1.9f : 4.5f, alongZ ? 4.5f : 1.9f);
@@ -720,7 +724,9 @@ namespace OctoDrive
                             string street = axis == Axis.NS ? EwNames[j] : NsNames[i];
                             float sx2 = x + dx * far + rx * 3.5f, sz2 = z + dz * far + rz * 3.5f;
                             Add(Look.Quad, StreetSign(street), Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2) + Facing(-dx, -dz) * new Vector3(0, 0, 0.02f), Facing(dx, dz), new Vector3(1.7f, 0.42f, 1f)));
-                            Add(Look.Cube, SignBack, Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2), Facing(dx, dz), new Vector3(1.72f, 0.44f, 0.02f)));
+                            Add(Look.Cube, SignBack, Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2), Facing(dx, dz), new Vector3(1.72f, 0.44f, 0.04f)));
+                            // Printed on both faces, as real arm signs are: the bare back read as a blank grey board.
+                            Add(Look.Quad, StreetSign(street), Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2) - Facing(-dx, -dz) * new Vector3(0, 0, 0.03f), Facing(-dx, -dz), new Vector3(1.7f, 0.42f, 1f)));
 
                             var sig = new SignalLamps { i = i, j = j, axis = axis };
                             sig.red = LampGroup(lamps[0], -dx, -dz, "Red");

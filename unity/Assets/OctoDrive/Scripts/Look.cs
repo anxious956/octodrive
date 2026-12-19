@@ -14,9 +14,10 @@ namespace OctoDrive
 
         public static readonly Color[] Paints =
         {
-            new Color(0.10f, 0.24f, 0.45f), new Color(0.55f, 0.07f, 0.07f), new Color(0.22f, 0.24f, 0.27f),
-            new Color(0.80f, 0.80f, 0.78f), new Color(0.08f, 0.32f, 0.22f), new Color(0.62f, 0.42f, 0.12f),
-            new Color(0.04f, 0.045f, 0.05f), new Color(0.32f, 0.24f, 0.45f),
+            // As on a real street: mostly white, black, silver and grey, a little navy and maroon.
+            new Color(0.78f, 0.78f, 0.76f), new Color(0.03f, 0.035f, 0.04f), new Color(0.55f, 0.56f, 0.58f),
+            new Color(0.24f, 0.25f, 0.27f), new Color(0.08f, 0.14f, 0.30f), new Color(0.74f, 0.75f, 0.75f),
+            new Color(0.42f, 0.05f, 0.06f), new Color(0.16f, 0.19f, 0.23f),
         };
 
         public static Material Get(string name)
@@ -516,6 +517,8 @@ namespace OctoDrive
         public static Mesh Cylinder => cylinder != null ? cylinder : cylinder = Primitive(PrimitiveType.Cylinder);
         public static Mesh Quad => quad != null ? quad : quad = Primitive(PrimitiveType.Quad);
         public static Mesh Sphere => sphere != null ? sphere : sphere = Primitive(PrimitiveType.Sphere);
+        static Mesh capsule;
+        public static Mesh Capsule => capsule != null ? capsule : capsule = Primitive(PrimitiveType.Capsule);
 
         static Mesh Primitive(PrimitiveType type)
         {

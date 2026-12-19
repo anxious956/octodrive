@@ -50,6 +50,25 @@ namespace OctoDrive.EditorTools
                 cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.6f - cam.position);
                 RenderTo(sim, "11-parked");
             }
+            // People on the pavement, from eye height a few steps behind the nearest one.
+            if (sim.people != null)
+            {
+                sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                var car = sim.egoCar.transform.position;
+                Transform near = null; float best = float.MaxValue;
+                foreach (var p in sim.people.Figures)
+                {
+                    float d = (p.position - car).sqrMagnitude;
+                    if (d < best) { best = d; near = p; }
+                }
+                if (near != null)
+                {
+                    var cam = sim.mainCamera.transform;
+                    cam.position = near.position - near.forward * 9f + near.right * 0.6f + Vector3.up * 1.7f;
+                    cam.rotation = Quaternion.LookRotation(near.position + near.forward * 6f + Vector3.up * 1.1f - cam.position);
+                    RenderTo(sim, "12-people");
+                }
+            }
             sim.mood = Mood.Day;
             sim.Sync(true);
             File.Delete(Path.Combine("Captures", "0-warmup.png"));

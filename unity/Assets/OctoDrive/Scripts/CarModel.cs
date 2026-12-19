@@ -368,7 +368,8 @@ namespace OctoDrive
             {
                 body = ClearCoat(paint);
                 glass = Look.Get("Glass"); black = Look.Get("Gloss black"); tyre = Look.Get("Tyre"); rim = Look.Get("Rim");
-                head = Look.Get("Headlight"); tail = Look.Get("Taillight"); chrome = Look.Get("Chrome"); caliper = Look.Get("Caliper");
+                head = Look.Get("Headlight"); tail = Look.Get("Taillight"); chrome = Look.Get("Chrome");
+                caliper = Look.Get(name == "Ego" ? "Caliper" : "Gloss black"); // red calipers on every car looked fake
             }
             Look.Part(root, bodyMesh, body, Vector3.zero, Vector3.one);
             var g = Look.Part(root, glassMesh, glass, Vector3.zero, Vector3.one);
