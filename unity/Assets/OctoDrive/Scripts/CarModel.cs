@@ -366,8 +366,7 @@ namespace OctoDrive
             }
             else
             {
-                body = Look.Solid("Paint", paint, 0.86f, 0.35f);
-                body.SetFloat("_ClearCoat", 1f);
+                body = ClearCoat(paint);
                 glass = Look.Get("Glass"); black = Look.Get("Gloss black"); tyre = Look.Get("Tyre"); rim = Look.Get("Rim");
                 head = Look.Get("Headlight"); tail = Look.Get("Taillight"); chrome = Look.Get("Chrome"); caliper = Look.Get("Caliper");
             }
@@ -427,6 +426,24 @@ namespace OctoDrive
 
         /// <summary>Builds a car from a detailed model (scaled to real size, centred, facing +Z), giving
         /// each part a proper material by the name the modeller used. Returns the tail-light renderers.</summary>
+        /// <summary>Car paint: a metallic base under a glossy clear coat, so it mirrors the sky like the E63.
+        /// Pure white paint is never quite 1: it read as flat plastic.</summary>
+        public static Material ClearCoat(Color paint)
+        {
+            float top = Mathf.Max(paint.r, Mathf.Max(paint.g, paint.b));
+            if (top > 0.78f) paint *= 0.78f / top;
+            var body = Look.Solid("Paint", paint, 0.78f, 0.45f);
+            var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
+            if (complex != null)
+            {
+                body.shader = complex;
+                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", 0.78f); body.SetFloat("_Metallic", 0.45f);
+                body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
+                body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", 0.95f);
+            }
+            return body;
+        }
+
         public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights)
         {
             brakeLights = new List<Renderer>();

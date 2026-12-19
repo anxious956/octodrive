@@ -167,7 +167,7 @@ namespace OctoDrive.EditorTools
             }
             smh.shadows.Override(new Vector4(0.93f, 0.98f, 1.12f, 0.07f));
             smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.15f));
-            if (profile.TryGet(out ColorAdjustments color)) { color.contrast.Override(16f); color.saturation.Override(16f); }
+            if (profile.TryGet(out ColorAdjustments color)) { color.contrast.Override(16f); color.saturation.Override(8f); }
             if (!profile.TryGet(out LiftGammaGain lgg))
             {
                 lgg = profile.Add<LiftGammaGain>(true);
@@ -202,6 +202,7 @@ namespace OctoDrive.EditorTools
             sim.buildingPrefabs = buildings.ToArray();
             sim.treePrefabs = trees.ToArray();
             sim.daySky = AssetDatabase.LoadAssetAtPath<Material>(AssetPacks.Sky);
+            sim.rainSky = AssetDatabase.LoadAssetAtPath<Material>(AssetPacks.RainSky);
             // The car's meshes must be readable so its inward-facing panels can be turned out at run time.
             if (AssetImporter.GetAtPath(AssetPacks.EgoCar) is ModelImporter car && !car.isReadable)
             {

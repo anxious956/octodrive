@@ -27,7 +27,7 @@ namespace OctoDrive
         public struct Light2Pos { public Vector3 pos; }
 
         readonly Dictionary<Material, List<CombineInstance>> batches = new Dictionary<Material, List<CombineInstance>>();
-        readonly Rng rnd = new Rng(20261208);
+        Rng rnd = new Rng(20261208);
 
         // Models from the Asset Store packs, when they are in the project (set by the editor setup).
         public GameObject[] buildingPrefabs = new GameObject[0];
@@ -231,6 +231,7 @@ namespace OctoDrive
             BuildStreetLamps();
             BuildSignals();
             BuildSkyline(mid);
+            BuildEdge();
 
             // Merge everything static into one mesh per material.
             foreach (var pair in batches)
@@ -361,11 +362,13 @@ namespace OctoDrive
         {
             var byMat = new Dictionary<Material, List<CombineInstance>>();
             var toLocal = car.transform.worldToLocalMatrix;
+            var caliper = Look.Get("Caliper"); var plain = Look.Get("Gloss black");
             foreach (var mf in car.GetComponentsInChildren<MeshFilter>())
             {
                 var mr = mf.GetComponent<MeshRenderer>();
                 if (mr == null || mf.sharedMesh == null) continue;
                 var mats = mr.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++) if (mats[i] == caliper) mats[i] = plain; // red calipers on every car looked fake
                 for (int i = 0; i < mf.sharedMesh.subMeshCount && i < mats.Length; i++)
                 {
                     if (mats[i] == null) continue;
@@ -513,8 +516,16 @@ namespace OctoDrive
                 foreach (var m in UseCopies(tree))
                 {
                     string n = m.name.ToLowerInvariant();
+                    const string BARK = "Color_bc3f4e0f84384ce1ae8269a8f4fc029c", MOSS = "Color_480afc1c0c9a49c6b94f2d8e61998c21";
+                    if (m.HasProperty(BARK)) // bark materials are named by tree (Birch, Chestnut, Spruce), so go by the shader
+                    {
+                        // The trunks went mustard in full sun: darker, greyer bark and moss.
+                        m.SetColor(BARK, m.GetColor(BARK) * new Color(0.62f, 0.60f, 0.56f));
+                        if (m.HasProperty(MOSS)) m.SetColor(MOSS, m.GetColor(MOSS) * new Color(0.55f, 0.58f, 0.50f));
+                        continue;
+                    }
                     if (!(n.Contains("lea") || n.Contains("foliage") || n.Contains("single") || n.Contains("spruce") || n.Contains("willow") || n.Contains("flower") || n.Contains("vegetation"))) continue;
-                    var tint = new Color(0.50f, 0.55f, 0.38f);
+                    var tint = new Color(0.45f, 0.50f, 0.32f);
                     const string LEAVES_COLOR = "Color_118e71b9c10c4eed91eea60a3ba568b1"; // the tree pack's "Leaves Color"
                     if (m.HasProperty(LEAVES_COLOR)) m.SetColor(LEAVES_COLOR, m.GetColor(LEAVES_COLOR) * tint);
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);
@@ -545,6 +556,8 @@ namespace OctoDrive
             {
                 float x = -EXT + rnd.Next() * span, z = -EXT + rnd.Next() * span;
                 bool outside = x < -12 || x > CITY + 12 || z < -12 || z > CITY + 12;
+                bool ring = x > -PITCH - 2 && x < CITY + PITCH + 2 && z > -PITCH - 2 && z < CITY + PITCH + 2; // the edge blocks
+                if (ring) outside = false;
                 bool clear = outside;
                 for (int k = 0; k < N_ROADS && clear; k++)
                     if (Mathf.Abs(x - RoadPos(k)) < HALF + 3 || Mathf.Abs(z - RoadPos(k)) < HALF + 3) clear = false;
@@ -602,6 +615,45 @@ namespace OctoDrive
         }
 
         /// <summary>Far-off towers past the outskirts, so the city does not end at an empty horizon.</summary>
+        /// <summary>A ring of low blocks round the city, so it does not end in open grass behind the last
+        /// street. Drawn from its own random stream, so the city inside stays as it was.</summary>
+        void BuildEdge()
+        {
+            var keep = rnd;
+            rnd = new Rng(4421);
+            var curb = Look.Get("Curb"); var concrete = Look.Get("Concrete"); var roof = Look.Get("Roof");
+            var trees = new List<Vector3>();
+            for (int i = -1; i < N_ROADS; i++)
+                for (int j = -1; j < N_ROADS; j++)
+                {
+                    if (i >= 0 && i < N_ROADS - 1 && j >= 0 && j < N_ROADS - 1) continue; // inside the city
+                    float cx = RoadPos(i) + HALF + BLOCK / 2, cz = RoadPos(j) + HALF + BLOCK / 2;
+                    Box(curb, cx, 0f, cz, BLOCK, 0.16f, BLOCK);
+                    Slab(concrete, cx, 0f, cz, BLOCK - 0.3f, 0.17f, BLOCK - 0.3f);
+                    float Low() => 8f + rnd.Next() * 12f;
+                    if (rnd.Next() < 0.5f)
+                        foreach (int sx in new[] { -1, 1 })
+                            foreach (int sz in new[] { -1, 1 })
+                                Building(cx + sx * 13.5f, cz + sz * 13.5f, 19f + rnd.Next() * 4f, 19f + rnd.Next() * 4f, Low(), roof);
+                    else
+                    {
+                        float lng = 46f + rnd.Next() * 5f, shrt = 20f + rnd.Next() * 3f;
+                        bool alongX = rnd.Next() < 0.5f;
+                        foreach (int s in new[] { -1, 1 })
+                            if (alongX) Building(cx, cz + s * 13.5f, lng, shrt, Low(), roof);
+                            else Building(cx + s * 13.5f, cz, shrt, lng, Low(), roof);
+                    }
+                    for (float t = -BLOCK / 2 + 9f; t <= BLOCK / 2 - 9f; t += 12f)
+                    {
+                        float e = BLOCK / 2 - 1.6f;
+                        trees.Add(new Vector3(cx + t, 0.17f, cz - e)); trees.Add(new Vector3(cx + t, 0.17f, cz + e));
+                        trees.Add(new Vector3(cx - e, 0.17f, cz + t)); trees.Add(new Vector3(cx + e, 0.17f, cz + t));
+                    }
+                }
+            foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.8f + rnd.Next() * 0.5f); Solid(t.x, t.z, 0.5f, 0.5f); }
+            rnd = keep;
+        }
+
         void BuildSkyline(float mid)
         {
             var r = new Rng(4242);

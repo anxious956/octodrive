@@ -20,7 +20,7 @@ namespace OctoDrive
         [Header("Asset Store models (filled by OctoDrive > Set up project)")]
         public GameObject[] buildingPrefabs = new GameObject[0];
         public GameObject[] treePrefabs = new GameObject[0];
-        public Material daySky;
+        public Material daySky, rainSky;
         [Tooltip("Detailed model for the car you drive; the procedural car is used when empty.")]
         public GameObject egoModel;
         public float egoModelScale = 1.574f;
@@ -74,7 +74,7 @@ namespace OctoDrive
                 npcBrakes.Add(brakes);
             }
 
-            weather = new Weather(world.transform, city.streetLamps, egoCar, daySky);
+            weather = new Weather(world.transform, city.streetLamps, egoCar, daySky, rainSky);
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade)) weather.Grade = grade;
             weather.AddGlow(city.modelGlow);

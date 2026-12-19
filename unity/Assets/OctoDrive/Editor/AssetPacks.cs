@@ -1,4 +1,4 @@
-﻿// Prepares the imported Asset Store packs: converts their Built-in materials to URP and
+// Prepares the imported Asset Store packs: converts their Built-in materials to URP and
 // reports the size of every building and tree, so the city builder can fit them on its lots.
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +13,8 @@ namespace OctoDrive.EditorTools
     {
         public const string Buildings = "Assets/Versatile Studio Assets/Demo City By Versatile Studio/Prefabs";
         public const string Trees = "Assets/Realistic Tree/Prefabs/URP";
-        public const string Sky = "Assets/UnityTechnologies/UnityHDRI/Seaside/SeasideWhiteBalanced.mat";
+        public const string Sky = "Assets/UnityTechnologies/UnityHDRI/KirbyCove/KirbyCoveWhiteBalanced.mat"; // clear sky for the sunny day
+        public const string RainSky = "Assets/UnityTechnologies/UnityHDRI/Seaside/SeasideWhiteBalanced.mat"; // overcast (its chimney smoke is lost in the rain)
 
         public const string EgoCar = "Assets/Cars/E63/E63s.fbx";
 

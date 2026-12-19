@@ -24,7 +24,7 @@ namespace OctoDrive
             {
                 case Mood.Sunset: return new Preset
                 {
-                    sunAngles = new Vector3(7f, -168f, 0f), sun = new Color(1f, 0.58f, 0.30f), sunPower = 2.6f, // low, nearly down the streets: long light and shadows
+                    sunAngles = new Vector3(6f, -177f, 0f), sun = new Color(1f, 0.58f, 0.30f), sunPower = 2.6f, // low, nearly down the streets: long light and shadows
                     skyTint = new Color(0.50f, 0.50f, 0.64f), skyExposure = 1.45f, atmosphere = 1.25f,
                     fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.2f, exposure = -0.1f,
                     windows = 0.35f, lamps = 3f, wet = 0f, lights = true,
@@ -71,7 +71,7 @@ namespace OctoDrive
         GameObject egoCar;
         /// <summary>The colour grading of the scene's volume: exposure is set per mood.</summary>
         public UnityEngine.Rendering.Universal.ColorAdjustments Grade;
-        readonly Material photoSky, proceduralSky;
+        readonly Material photoSky, rainSky, proceduralSky;
         readonly Dictionary<Material, Color> modelGlow = new Dictionary<Material, Color>();
 
         /// <summary>Building-model materials whose windows should light up at night.</summary>
@@ -90,9 +90,11 @@ namespace OctoDrive
         Mood applied = (Mood)(-1);
         public Mood Current => applied;
 
-        public Weather(Transform parent, List<CityBuilder.Light2Pos> lamps, GameObject egoCar, Material photoSky)
+        public Weather(Transform parent, List<CityBuilder.Light2Pos> lamps, GameObject egoCar, Material photoSky, Material rainSky = null)
         {
-            this.photoSky = photoSky;
+            // Copies: setting exposure and tint on the pack's own materials wrote into its files.
+            this.photoSky = photoSky != null ? new Material(photoSky) : null;
+            this.rainSky = rainSky != null ? new Material(rainSky) : this.photoSky;
             proceduralSky = RenderSettings.skybox;
             lampSpots = new List<Vector3>();
             foreach (var l in lamps) lampSpots.Add(l.pos);
@@ -218,13 +220,14 @@ namespace OctoDrive
             }
             // A real photographed sky by day and in the rain; the procedural one for sunset and night.
             bool photo = photoSky != null && (mood == Mood.Day || mood == Mood.Rain);
-            RenderSettings.skybox = photo ? photoSky : proceduralSky;
+            RenderSettings.skybox = photo ? (mood == Mood.Rain ? rainSky : photoSky) : proceduralSky;
             var sky = RenderSettings.skybox;
             if (photo)
             {
                 sky.SetFloat("_Exposure", mood == Mood.Rain ? 0.35f : 1.0f);
                 sky.SetColor("_Tint", mood == Mood.Rain ? new Color(0.42f, 0.44f, 0.47f) : new Color(0.5f, 0.5f, 0.5f));
-                sky.SetFloat("_Rotation", 40f);
+                // The day photo's sun glow turned to where the sun light comes from (68 degrees for the day sun).
+                sky.SetFloat("_Rotation", mood == Mood.Rain ? 40f : 68f);
             }
             else if (sky != null)
             {

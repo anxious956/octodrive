@@ -32,10 +32,11 @@ namespace OctoDrive
         public const float KERB = 0.17f;
         public static float Ground(float x, float z)
         {
-            for (int i = 0; i < N_ROADS - 1; i++)
+            // The city's blocks and the ring of low blocks round its edge (from -1).
+            for (int i = -1; i < N_ROADS; i++)
             {
                 if (Mathf.Abs(x - (RoadPos(i) + HALF + BLOCK / 2)) >= BLOCK / 2) continue;
-                for (int j = 0; j < N_ROADS - 1; j++)
+                for (int j = -1; j < N_ROADS; j++)
                     if (Mathf.Abs(z - (RoadPos(j) + HALF + BLOCK / 2)) < BLOCK / 2) return KERB;
             }
             return 0f;

@@ -56,19 +56,33 @@ namespace OctoDrive.EditorTools
             Debug.Log("OctoDrive capture finished: " + Path.GetFullPath("Captures"));
         }
 
+        // One render target and one read-back texture for all the full-size shots: making and freeing a pair
+        // per shot coincided with intermittent native crashes in the graphics driver.
+        static RenderTexture shotTarget;
+        static Texture2D shotPixels;
+        static RenderTexture ShotTarget()
+        {
+            if (shotTarget == null) shotTarget = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            return shotTarget;
+        }
+        static Texture2D ShotPixels()
+        {
+            if (shotPixels == null) shotPixels = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+            return shotPixels;
+        }
+
         /// <summary>Renders the main camera where it stands, without the car's display.</summary>
         static void RenderTo(OctoDriveSim sim, string name)
         {
             const int W = 1920, H = 1080;
             var cam = sim.mainCamera;
-            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            var rt = ShotTarget();
             cam.targetTexture = rt; cam.Render(); cam.targetTexture = null;
             RenderTexture.active = rt;
-            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            var tex = ShotPixels();
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
             RenderTexture.active = null;
             File.WriteAllBytes(Path.Combine("Captures", name + ".png"), tex.EncodeToPNG());
-            Object.DestroyImmediate(tex); rt.Release(); Object.DestroyImmediate(rt);
         }
 
         static void Shot(OctoDriveSim sim, OctoDriveSim.CameraMode mode, Mood mood, string name)
@@ -79,7 +93,7 @@ namespace OctoDrive.EditorTools
             sim.Sync(true);
 
             var cam = sim.mainCamera;
-            var main = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            var main = ShotTarget();
             cam.targetTexture = main;
             cam.Render();
             cam.targetTexture = null;
@@ -93,14 +107,11 @@ namespace OctoDrive.EditorTools
             if (mode != OctoDriveSim.CameraMode.Orbit) Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture); // beauty shots go without it
             GL.PopMatrix();
 
-            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            var tex = ShotPixels();
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
             tex.Apply();
             RenderTexture.active = null;
             File.WriteAllBytes(Path.Combine("Captures", name + ".png"), tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-            main.Release();
-            Object.DestroyImmediate(main);
             Debug.Log($"OctoDrive capture: {name} ({sim.display.Status}) mem {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() >> 20} MB gfx {UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() >> 20} MB");
         }
 
