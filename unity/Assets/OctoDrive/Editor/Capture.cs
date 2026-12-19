@@ -1,0 +1,70 @@
+// Renders still pictures of the scene without opening the editor window:
+// Unity.exe -batchmode -projectPath ... -executeMethod OctoDrive.EditorTools.Capture.Run -quit
+// Pictures go to the project's Captures folder.
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace OctoDrive.EditorTools
+{
+    public static class Capture
+    {
+        [MenuItem("OctoDrive/Capture pictures")]
+        public static void Run()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            DynamicGI.UpdateEnvironment();
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init();
+            Directory.CreateDirectory("Captures");
+
+            sim.Advance(14f);
+            Shot(sim, OctoDriveSim.CameraMode.Chase, 0f, "0-warmup"); // the first frame has no colour grading yet
+            Shot(sim, OctoDriveSim.CameraMode.Chase, 0f, "1-chase");
+            Shot(sim, OctoDriveSim.CameraMode.Low, 0f, "2-low");
+            sim.orbit = 145f;
+            Shot(sim, OctoDriveSim.CameraMode.Orbit, 0f, "5-car");
+            sim.Advance(9f);
+            Shot(sim, OctoDriveSim.CameraMode.Top, 0f, "3-top");
+            Shot(sim, OctoDriveSim.CameraMode.Chase, 1f, "4-night");
+            sim.night = 0f;
+            sim.Sync(true);
+            File.Delete(Path.Combine("Captures", "0-warmup.png"));
+            Debug.Log("OctoDrive capture finished: " + Path.GetFullPath("Captures"));
+        }
+
+        static void Shot(OctoDriveSim sim, OctoDriveSim.CameraMode mode, float night, string name)
+        {
+            const int W = 1920, H = 1080;
+            sim.cameraMode = mode;
+            sim.night = night;
+            sim.Sync(true);
+
+            var cam = sim.mainCamera;
+            var main = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            cam.targetTexture = main;
+            cam.Render();
+            cam.targetTexture = null;
+            sim.display.camera.Render();
+
+            // Put the car's display in the lower-left corner, as on screen.
+            RenderTexture.active = main;
+            GL.PushMatrix();
+            GL.LoadPixelMatrix(0, W, H, 0);
+            float w = 620, h = w * 9 / 16;
+            Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture);
+            GL.PopMatrix();
+
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
+            tex.Apply();
+            RenderTexture.active = null;
+            File.WriteAllBytes(Path.Combine("Captures", name + ".png"), tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            main.Release();
+            Object.DestroyImmediate(main);
+            Debug.Log($"OctoDrive capture: {name} ({sim.display.Status})");
+        }
+    }
+}

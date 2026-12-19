@@ -1,0 +1,28 @@
+# Unity regenerates these.
+/Library/
+/Temp/
+/Logs/
+/obj/
+/Build/
+/Builds/
+/UserSettings/
+/MemoryCaptures/
+/Recordings/
+*.csproj
+*.sln
+*.slnx
+.vs/
+.idea/
+
+# Pictures rendered by OctoDrive > Capture pictures
+/Captures/
+
+# Made by OctoDrive > Set up project (Editor/Setup.cs); run it after cloning.
+/Assets/Resources/
+/Assets/Resources.meta
+/Assets/OctoDrive/Settings/
+/Assets/OctoDrive/Settings.meta
+/Assets/OctoDrive/Textures/
+/Assets/OctoDrive/Textures.meta
+/Assets/Scenes/
+/Assets/Scenes.meta

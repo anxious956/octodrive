@@ -1,0 +1,394 @@
+// Builds the city from the same layout as the web simulator (src/city.ts): a 6 x 6 grid of
+// two-lane roads, blocks of buildings and parks, and a traffic light on every approach.
+// Static parts are merged into a few large meshes per material, so the city draws quickly.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using static OctoDrive.World;
+
+namespace OctoDrive
+{
+    public class CityBuilder
+    {
+        /// <summary>The lamps of one approach, so they can be switched as its light changes.</summary>
+        public class SignalLamps
+        {
+            public int i, j; public Axis axis;
+            public Renderer red, yellow, green;
+            public Light last = (Light)(-1);
+        }
+
+        public readonly List<SignalLamps> signals = new List<SignalLamps>();
+        public readonly List<Material> facades = new List<Material>();
+        public readonly List<Light2Pos> streetLamps = new List<Light2Pos>();
+        public struct Light2Pos { public Vector3 pos; }
+
+        readonly Dictionary<Material, List<CombineInstance>> batches = new Dictionary<Material, List<CombineInstance>>();
+        readonly Rng rnd = new Rng(20261208);
+        GameObject root;
+
+        void Add(Mesh mesh, Material mat, Matrix4x4 m)
+        {
+            if (!batches.TryGetValue(mat, out var list)) batches[mat] = list = new List<CombineInstance>();
+            list.Add(new CombineInstance { mesh = mesh, transform = m });
+        }
+
+        /// <summary>A box given in simulator coordinates: centre (x, z), base height y0, sizes along x, y, z.</summary>
+        void Box(Material mat, float x, float y0, float z, float sx, float sy, float sz, float yaw = 0f)
+        {
+            Add(Look.Cube, mat, Matrix4x4.TRS(ToUnity(x, y0 + sy / 2, z), Quaternion.Euler(0, yaw, 0), new Vector3(sx, sy, sz)));
+        }
+
+        /// <summary>A slab whose top has UVs in metres, so textures keep their size however big it is.</summary>
+        void Slab(Material mat, float x, float y0, float z, float sx, float sy, float sz)
+        {
+            Vector3 c = ToUnity(x, y0 + sy / 2, z);
+            float hx = sx / 2, hy = sy / 2, hz = sz / 2;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var n = new List<Vector3>(); var t = new List<int>();
+            void Face(Vector3 o, Vector3 a, Vector3 b, Vector3 normal)
+            {
+                int i = v.Count;
+                Vector3[] q = { o - a - b, o + a - b, o + a + b, o - a + b };
+                foreach (var p in q) { v.Add(p); var w = c + p; uv.Add(normal.y != 0 ? new Vector2(w.x, w.z) : new Vector2(w.x + w.z, w.y)); n.Add(normal); }
+                // Unity draws faces whose corners run clockwise as seen from outside.
+                if (Vector3.Dot(Vector3.Cross(a, b), normal) > 0) t.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+                else t.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
+            }
+            Face(new Vector3(0, hy, 0), new Vector3(hx, 0, 0), new Vector3(0, 0, hz), Vector3.up);
+            Face(new Vector3(0, 0, -hz), new Vector3(hx, 0, 0), new Vector3(0, hy, 0), Vector3.back);
+            Face(new Vector3(0, 0, hz), new Vector3(hx, 0, 0), new Vector3(0, hy, 0), Vector3.forward);
+            Face(new Vector3(-hx, 0, 0), new Vector3(0, 0, hz), new Vector3(0, hy, 0), Vector3.left);
+            Face(new Vector3(hx, 0, 0), new Vector3(0, 0, hz), new Vector3(0, hy, 0), Vector3.right);
+            var mesh = new Mesh();
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetNormals(n); mesh.SetTriangles(t, 0);
+            mesh.RecalculateTangents();
+            Add(mesh, mat, Matrix4x4.Translate(c));
+        }
+
+        /// <summary>A flat painted rectangle on the road.</summary>
+        void Paint(Material mat, float x, float z, float sx, float sz, float y = 0.02f)
+        {
+            Add(Look.Cube, mat, Matrix4x4.TRS(ToUnity(x, y, z), Quaternion.identity, new Vector3(sx, 0.01f, sz)));
+        }
+
+        void Line(Material mat, Axis axis, float r, float offset, float a, float b, float width)
+        {
+            if (axis == Axis.NS) Paint(mat, r + offset, (a + b) / 2, width, b - a);
+            else Paint(mat, (a + b) / 2, r + offset, b - a, width);
+        }
+
+        public GameObject Build(Transform parent)
+        {
+            root = new GameObject("City");
+            root.transform.SetParent(parent, false);
+            float span = CITY + 2 * EXT, mid = CITY / 2;
+
+            var ground = Look.Get("Ground");
+            Slab(ground, mid, -0.11f, mid, 3000, 0.1f, 3000);
+
+            // Roads
+            var asphalt = Look.Get("Asphalt");
+            for (int k = 0; k < N_ROADS; k++)
+            {
+                Slab(asphalt, RoadPos(k), -0.05f, mid, ROAD_W, 0.06f, span);
+                Slab(asphalt, mid, -0.049f, RoadPos(k), span, 0.06f, ROAD_W);
+            }
+
+            // Lane markings
+            var white = Look.Get("LineWhite");
+            var yellow = Look.Get("LineYellow");
+            float margin = HALF + 4.5f;
+            var segments = new List<Vector2> { new Vector2(-EXT, RoadPos(0) - margin) };
+            for (int k = 0; k < N_ROADS - 1; k++) segments.Add(new Vector2(RoadPos(k) + margin, RoadPos(k + 1) - margin));
+            segments.Add(new Vector2(RoadPos(N_ROADS - 1) + margin, CITY + EXT));
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int k = 0; k < N_ROADS; k++)
+                {
+                    float r = RoadPos(k);
+                    foreach (var seg in segments)
+                    {
+                        float a = seg.x, b = seg.y;
+                        Line(white, axis, r, -(HALF - 0.25f), a, b, 0.16f);
+                        Line(white, axis, r, HALF - 0.25f, a, b, 0.16f);
+                        Line(yellow, axis, r, -0.16f, a, b, 0.12f);
+                        Line(yellow, axis, r, 0.16f, a, b, 0.12f);
+                        for (float s = a + 1f; s + 3f <= b; s += 9f)
+                        {
+                            Line(white, axis, r, -3.5f, s, s + 3f, 0.14f);
+                            Line(white, axis, r, 3.5f, s, s + 3f, 0.14f);
+                        }
+                    }
+                }
+
+            // Crosswalks and stop lines
+            float walk = HALF + 2.2f;
+            for (int i = 0; i < N_ROADS; i++)
+                for (int j = 0; j < N_ROADS; j++)
+                {
+                    float x = RoadPos(i), z = RoadPos(j);
+                    for (float o = -HALF + 1; o <= HALF - 1 + 1e-4f; o += 1f)
+                    {
+                        Paint(white, x + o, z - walk, 0.5f, 2.8f);
+                        Paint(white, x + o, z + walk, 0.5f, 2.8f);
+                        Paint(white, x - walk, z + o, 2.8f, 0.5f);
+                        Paint(white, x + walk, z + o, 2.8f, 0.5f);
+                    }
+                    Paint(white, x - HALF / 2, z - STOP_DIST, HALF - 0.4f, 0.4f);
+                    Paint(white, x + HALF / 2, z + STOP_DIST, HALF - 0.4f, 0.4f);
+                    Paint(white, x - STOP_DIST, z + HALF / 2, 0.4f, HALF - 0.4f);
+                    Paint(white, x + STOP_DIST, z - HALF / 2, 0.4f, HALF - 0.4f);
+                }
+
+            BuildBlocks(mid);
+            BuildOutskirts(span);
+            BuildStreetLamps();
+            BuildSignals();
+
+            // Merge everything static into one mesh per material.
+            foreach (var pair in batches)
+            {
+                var mesh = new Mesh { indexFormat = IndexFormat.UInt32, name = pair.Key.name };
+                mesh.CombineMeshes(pair.Value.ToArray(), true, true);
+                mesh.RecalculateBounds();
+                var go = new GameObject("Static " + pair.Key.name);
+                go.transform.SetParent(root.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = pair.Key;
+                bool flat = pair.Key.name.StartsWith("Line") || pair.Key.name == "Asphalt" || pair.Key.name == "Ground";
+                mr.shadowCastingMode = flat ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            }
+            batches.Clear();
+            return root;
+        }
+
+        void BuildBlocks(float mid)
+        {
+            var concrete = Look.Get("Concrete");
+            var curb = Look.Get("Curb");
+            var grass = Look.Get("Grass");
+            var roof = Look.Get("Roof");
+            for (int f = 0; f < 4; f++) facades.Add(Look.Get("Facade" + f));
+            var trees = new List<Vector3>();
+
+            for (int i = 0; i < N_ROADS - 1; i++)
+                for (int j = 0; j < N_ROADS - 1; j++)
+                {
+                    float cx = RoadPos(i) + HALF + BLOCK / 2, cz = RoadPos(j) + HALF + BLOCK / 2;
+                    float central = 1f - Mathf.Min(1f, Mathf.Sqrt((cx - mid) * (cx - mid) + (cz - mid) * (cz - mid)) / (CITY * 0.6f));
+                    float Height() => 9f + rnd.Next() * 16f + central * rnd.Next() * 60f;
+
+                    Box(curb, cx, 0f, cz, BLOCK, 0.16f, BLOCK);
+                    Slab(concrete, cx, 0f, cz, BLOCK - 0.3f, 0.17f, BLOCK - 0.3f);
+
+                    float roll = rnd.Next();
+                    if (roll < 0.14f)
+                    {
+                        Slab(grass, cx, 0.17f, cz, BLOCK - 8f, 0.04f, BLOCK - 8f);
+                        for (int n = 0; n < 16; n++)
+                            trees.Add(new Vector3(cx + (rnd.Next() - 0.5f) * (BLOCK - 14f), 0.2f, cz + (rnd.Next() - 0.5f) * (BLOCK - 14f)));
+                    }
+                    else if (roll < 0.36f)
+                    {
+                        float s = 40f + rnd.Next() * 8f;
+                        Building(cx, cz, s, s, Height() + 8f, roof);
+                    }
+                    else if (roll < 0.68f)
+                    {
+                        float lng = 46f + rnd.Next() * 5f, shrt = 20f + rnd.Next() * 3f;
+                        if (rnd.Next() < 0.5f)
+                        {
+                            Building(cx, cz - 13.5f, lng, shrt, Height(), roof);
+                            Building(cx, cz + 13.5f, lng, shrt, Height(), roof);
+                        }
+                        else
+                        {
+                            Building(cx - 13.5f, cz, shrt, lng, Height(), roof);
+                            Building(cx + 13.5f, cz, shrt, lng, Height(), roof);
+                        }
+                    }
+                    else
+                    {
+                        foreach (int sx in new[] { -1, 1 })
+                            foreach (int sz in new[] { -1, 1 })
+                                Building(cx + sx * 13.5f, cz + sz * 13.5f, 19f + rnd.Next() * 4f, 19f + rnd.Next() * 4f, Height(), roof);
+                    }
+
+                    // Street trees along the kerb, clear of the crossings.
+                    for (float t = -BLOCK / 2 + 9f; t <= BLOCK / 2 - 9f; t += 12f)
+                    {
+                        float e = BLOCK / 2 - 1.6f;
+                        trees.Add(new Vector3(cx + t, 0.17f, cz - e)); trees.Add(new Vector3(cx + t, 0.17f, cz + e));
+                        trees.Add(new Vector3(cx - e, 0.17f, cz + t)); trees.Add(new Vector3(cx + e, 0.17f, cz + t));
+                    }
+                }
+            foreach (var t in trees) Tree(t.x, t.y, t.z, 0.8f + rnd.Next() * 0.5f);
+        }
+
+        void Building(float cx, float cz, float w, float d, float h, Material roof)
+        {
+            var facade = facades[Mathf.FloorToInt(rnd.Next() * facades.Count)];
+            // A box whose UVs repeat the 4 x 4 window tile once per 16 m across and 14 m up.
+            var mesh = FacadeBox(w, h, d);
+            Add(mesh, facade, Matrix4x4.TRS(ToUnity(cx, 0.17f, cz), Quaternion.identity, Vector3.one));
+            Box(roof, cx, 0.17f + h, cz, w - 0.6f, 0.4f, d - 0.6f);
+            Box(roof, cx, 0.17f + h, cz, w, 1.0f, 0.4f); // parapet edges
+            Box(roof, cx + (rnd.Next() - 0.5f) * w * 0.4f, 0.17f + h + 0.4f, cz + (rnd.Next() - 0.5f) * d * 0.4f, 4f, 2.2f, 3f); // roof plant
+        }
+
+        static Mesh FacadeBox(float w, float h, float d)
+        {
+            float x = w / 2, z = d / 2;
+            var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var tris = new List<int>(); var normals = new List<Vector3>();
+            void Face(Vector3 a, Vector3 b, Vector3 n, float width)
+            {
+                int i = verts.Count;
+                float u = width / 16f, v = h / 14f;
+                verts.Add(a); verts.Add(b); verts.Add(b + Vector3.up * h); verts.Add(a + Vector3.up * h);
+                uvs.Add(new Vector2(0, 0)); uvs.Add(new Vector2(u, 0)); uvs.Add(new Vector2(u, v)); uvs.Add(new Vector2(0, v));
+                for (int k = 0; k < 4; k++) normals.Add(n);
+                tris.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
+            }
+            Face(new Vector3(-x, 0, -z), new Vector3(x, 0, -z), Vector3.back, w);
+            Face(new Vector3(x, 0, -z), new Vector3(x, 0, z), Vector3.right, d);
+            Face(new Vector3(x, 0, z), new Vector3(-x, 0, z), Vector3.forward, w);
+            Face(new Vector3(-x, 0, z), new Vector3(-x, 0, -z), Vector3.left, d);
+            var mesh = new Mesh { name = "Facade" };
+            mesh.SetVertices(verts); mesh.SetUVs(0, uvs); mesh.SetNormals(normals); mesh.SetTriangles(tris, 0);
+            mesh.RecalculateTangents();
+            return mesh;
+        }
+
+        void Tree(float x, float y, float z, float s)
+        {
+            var bark = Look.Get("Bark");
+            var leaves = Look.Get("Leaves");
+            Add(Look.Cylinder, bark, Matrix4x4.TRS(ToUnity(x, y + 1.4f * s, z), Quaternion.identity, new Vector3(0.28f * s, 1.4f * s, 0.28f * s)));
+            for (int n = 0; n < 4; n++)
+            {
+                float ox = (rnd.Next() - 0.5f) * 1.6f * s, oz = (rnd.Next() - 0.5f) * 1.6f * s, oy = (2.9f + rnd.Next() * 1.4f) * s;
+                float r = (1.7f + rnd.Next() * 0.9f) * s;
+                Add(Look.Sphere, leaves, Matrix4x4.TRS(ToUnity(x + ox, y + oy, z + oz), Quaternion.Euler(0, rnd.Next() * 360f, 0), new Vector3(r, r * 0.85f, r)));
+            }
+        }
+
+        void BuildOutskirts(float span)
+        {
+            for (int n = 0; n < 700; n++)
+            {
+                float x = -EXT + rnd.Next() * span, z = -EXT + rnd.Next() * span;
+                bool outside = x < -12 || x > CITY + 12 || z < -12 || z > CITY + 12;
+                bool clear = outside;
+                for (int k = 0; k < N_ROADS && clear; k++)
+                    if (Mathf.Abs(x - RoadPos(k)) < HALF + 3 || Mathf.Abs(z - RoadPos(k)) < HALF + 3) clear = false;
+                if (clear) Tree(x, 0f, z, 0.9f + rnd.Next() * 0.9f);
+            }
+        }
+
+        void BuildStreetLamps()
+        {
+            var metal = Look.Get("Metal");
+            var lamp = Look.Get("LampOn");
+            for (int i = 0; i < N_ROADS - 1; i++)
+                for (int k = 0; k < N_ROADS; k++)
+                {
+                    float r = RoadPos(k);
+                    for (float s = RoadPos(i) + HALF + 12f; s < RoadPos(i + 1) - HALF - 8f; s += 24f)
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            // On both kinds of road: posts just past the kerb, arms reaching over the lane.
+                            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                            {
+                                float px = axis == Axis.NS ? r + side * (HALF + 0.8f) : s;
+                                float pz = axis == Axis.NS ? s : r + side * (HALF + 0.8f);
+                                float ax = axis == Axis.NS ? -side : 0, az = axis == Axis.NS ? 0 : -side;
+                                Box(metal, px, 0f, pz, 0.16f, 8f, 0.16f);
+                                Box(metal, px + ax * 1.1f, 7.9f, pz + az * 1.1f, axis == Axis.NS ? 2.2f : 0.12f, 0.1f, axis == Axis.NS ? 0.12f : 2.2f);
+                                Box(lamp, px + ax * 2.1f, 7.78f, pz + az * 2.1f, axis == Axis.NS ? 0.7f : 0.3f, 0.12f, axis == Axis.NS ? 0.3f : 0.7f);
+                                streetLamps.Add(new Light2Pos { pos = ToUnity(px + ax * 2.1f, 7.6f, pz + az * 2.1f) });
+                            }
+                        }
+                }
+        }
+
+        void BuildSignals()
+        {
+            var dark = Look.Get("Metal");
+            float c = HALF + 1f, far = HALF + 1.5f;
+            for (int i = 0; i < N_ROADS; i++)
+                for (int j = 0; j < N_ROADS; j++)
+                {
+                    float x = RoadPos(i), z = RoadPos(j);
+                    foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                        foreach (int dir in new[] { 1, -1 })
+                        {
+                            float dx = axis == Axis.NS ? 0 : dir, dz = axis == Axis.NS ? dir : 0;
+                            float rx = -dz, rz = dx; // the approaching driver's right-hand side
+                            var lamps = new List<(float x, float y, float z, float r)>[3];
+                            for (int n = 0; n < 3; n++) lamps[n] = new List<(float, float, float, float)>();
+
+                            // Post on the near-right corner.
+                            float px = x - dx * c + rx * c, pz = z - dz * c + rz * c;
+                            Box(dark, px, 0f, pz, 0.18f, 5.6f, 0.18f);
+                            Box(dark, px, 4.4f, pz, 0.4f, 1.2f, 0.3f);
+                            for (int n = 0; n < 3; n++) lamps[n].Add((px - dx * 0.17f, 5.38f - n * 0.38f, pz - dz * 0.17f, 0.14f));
+
+                            // Mast on the far-right corner with an arm and two big heads over the lanes.
+                            float mx = x + dx * far + rx * c, mz = z + dz * far + rz * c;
+                            Box(dark, mx, 0f, mz, 0.3f, 8f, 0.3f);
+                            float armLen = c + 1f;
+                            float ax = x + dx * far + rx * (c - armLen / 2 + 0.5f), az = z + dz * far + rz * (c - armLen / 2 + 0.5f);
+                            Box(dark, ax, 7.78f, az, Mathf.Abs(rx) > 0.5f ? armLen + 1f : 0.16f, 0.16f, Mathf.Abs(rz) > 0.5f ? armLen + 1f : 0.16f);
+                            foreach (float off in LANE_OFFSETS)
+                            {
+                                float hx = x + dx * far + rx * off, hz = z + dz * far + rz * off;
+                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 6.2f, hz), Facing(-dx, -dz), new Vector3(0.52f, 1.45f, 0.3f)));
+                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 6.2f, hz) - Facing(-dx, -dz) * new Vector3(0, 0, 0.05f), Facing(-dx, -dz), new Vector3(0.8f, 1.75f, 0.03f))); // backplate
+                                Add(Look.Cube, dark, Matrix4x4.TRS(ToUnity(hx, 7.3f, hz), Quaternion.identity, new Vector3(0.06f, 0.5f, 0.06f))); // hanger
+                                for (int n = 0; n < 3; n++) lamps[n].Add((hx - dx * 0.16f, 6.65f - n * 0.45f, hz - dz * 0.16f, 0.17f));
+                            }
+
+                            var sig = new SignalLamps { i = i, j = j, axis = axis };
+                            sig.red = LampGroup(lamps[0], -dx, -dz, "Red");
+                            sig.yellow = LampGroup(lamps[1], -dx, -dz, "Yellow");
+                            sig.green = LampGroup(lamps[2], -dx, -dz, "Green");
+                            signals.Add(sig);
+                        }
+                }
+        }
+
+        /// <summary>One mesh for an approach's lamps of one colour, facing the approaching driver.</summary>
+        Renderer LampGroup(List<(float x, float y, float z, float r)> lamps, float fx, float fz, string colour)
+        {
+            var parts = new List<CombineInstance>();
+            foreach (var l in lamps)
+            {
+                var m = Matrix4x4.TRS(ToUnity(l.x, l.y, l.z), Facing(fx, fz), new Vector3(l.r * 2f, l.r * 2f, 0.08f));
+                parts.Add(new CombineInstance { mesh = Look.Cylinder, transform = m * Matrix4x4.Rotate(Quaternion.Euler(90, 0, 0)) });
+            }
+            var mesh = new Mesh { name = "Lamps" + colour };
+            mesh.CombineMeshes(parts.ToArray(), true, true);
+            var go = new GameObject("Lamps " + colour);
+            go.transform.SetParent(root.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = Look.Get("LampOff");
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            return mr;
+        }
+
+        public void UpdateSignals(float t)
+        {
+            var off = Look.Get("LampOff");
+            foreach (var s in signals)
+            {
+                Light state = Signals.State(s.i, s.j, s.axis, t);
+                if (state == s.last) continue;
+                s.last = state;
+                s.red.sharedMaterial = state == Light.Red ? Look.Get("LampRed") : off;
+                s.yellow.sharedMaterial = state == Light.Yellow ? Look.Get("LampYellow") : off;
+                s.green.sharedMaterial = state == Light.Green ? Look.Get("LampGreen") : off;
+            }
+        }
+    }
+}

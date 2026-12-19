@@ -1,0 +1,377 @@
+// The driving simulation, ported from the web simulator (src/*.ts) so both behave the same.
+// It works in the web simulator's coordinates: metres, roads on the X-Z plane, heading 0 faces +Z
+// and grows when turning left. World.ToUnity converts to Unity's left-handed space for drawing.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace OctoDrive
+{
+    public enum Axis { NS, EW }
+    public enum Light { Green, Yellow, Red }
+
+    public static class World
+    {
+        public const int N_ROADS = 6;
+        public const float BLOCK = 60f;
+        public const float ROAD_W = 14f;
+        public const float HALF = ROAD_W / 2f;
+        public const float PITCH = BLOCK + ROAD_W;
+        public const float CITY = (N_ROADS - 1) * PITCH;
+        public const float EXT = 260f;
+        public static readonly float[] LANE_OFFSETS = { 1.75f, 5.25f };
+        public const float STOP_DIST = HALF + 4.2f;
+        public const float CAR_HALF_L = 2.25f;
+        public const float CAR_HALF_W = 0.95f;
+        public const float LO = -EXT + 10f;
+        public const float HI = CITY + EXT - 10f;
+
+        public static float RoadPos(int k) => k * PITCH;
+
+        /// <summary>Simulator (x, z) to a Unity position. Unity is left-handed, so x is mirrored.</summary>
+        public static Vector3 ToUnity(float x, float y, float z) => new Vector3(-x, y, z);
+
+        /// <summary>Simulator heading to a Unity rotation.</summary>
+        public static Quaternion Yaw(float heading) => Quaternion.Euler(0f, -heading * Mathf.Rad2Deg, 0f);
+
+        /// <summary>A direction in simulator space, as a Unity rotation that faces it.</summary>
+        public static Quaternion Facing(float dx, float dz) => Quaternion.LookRotation(new Vector3(-dx, 0f, dz), Vector3.up);
+    }
+
+    /// <summary>Seeded random numbers (mulberry32), identical to the web simulator's.</summary>
+    public class Rng
+    {
+        uint a;
+        public Rng(uint seed) { a = seed; }
+        public float Next()
+        {
+            unchecked
+            {
+                a += 0x6d2b79f5;
+                uint t = a;
+                t = (t ^ (t >> 15)) * (t | 1);
+                t ^= t + (t ^ (t >> 7)) * (t | 61);
+                return (float)((t ^ (t >> 14)) / 4294967296.0);
+            }
+        }
+    }
+
+    public static class Signals
+    {
+        public const float GREEN = 10f, YELLOW = 2.5f, ALL_RED = 2f;
+        const float HALF_CYCLE = GREEN + YELLOW + ALL_RED;
+        const float CYCLE = HALF_CYCLE * 2f;
+
+        /// <summary>State of the light at crossing (i, j) for traffic travelling along `axis`.</summary>
+        public static Light State(int i, int j, Axis axis, float t)
+        {
+            float phase = t + (((i + j) % 2) != 0 ? HALF_CYCLE : 0f);
+            if (axis == Axis.EW) phase += HALF_CYCLE;
+            phase %= CYCLE;
+            if (phase < GREEN) return Light.Green;
+            if (phase < GREEN + YELLOW) return Light.Yellow;
+            return Light.Red;
+        }
+    }
+
+    public interface IPose { float X { get; } float Z { get; } float Heading { get; } float V { get; } }
+
+    /// <summary>One lane of one road, in one direction.</summary>
+    public struct Route
+    {
+        public Axis axis; public int road; public int dir; public int lane;
+        public float LaneCentre()
+        {
+            float off = World.LANE_OFFSETS[lane];
+            return axis == Axis.NS ? World.RoadPos(road) - dir * off : World.RoadPos(road) + dir * off;
+        }
+        public float Along(float x, float z) => axis == Axis.NS ? z : x;
+        public float Across(float x, float z) => axis == Axis.NS ? x : z;
+        public float Heading() => axis == Axis.NS ? (dir > 0 ? 0f : Mathf.PI) : (dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2);
+        public float LateralError(IPose p)
+        {
+            float side = Across(p.X, p.Z) - LaneCentre();
+            return axis == Axis.NS ? side * dir : -side * dir;
+        }
+        public Vector2 Point(float s, float left = 0f)
+        {
+            float c = LaneCentre() + (axis == Axis.NS ? left * dir : -left * dir);
+            return axis == Axis.NS ? new Vector2(c, s) : new Vector2(s, c);
+        }
+        public bool PastEnd(IPose p)
+        {
+            float s = Along(p.X, p.Z);
+            return dir > 0 ? s > World.HI : s < World.LO;
+        }
+        /// <summary>Distance from the front bumper to the next stop line, and its crossing.</summary>
+        public (float dist, int cross) NextStop(float s, float behind = -0.3f)
+        {
+            float dist = float.PositiveInfinity; int cross = -1;
+            for (int k = 0; k < World.N_ROADS; k++)
+            {
+                float d = (World.RoadPos(k) - dir * World.STOP_DIST - s) * dir - World.CAR_HALF_L;
+                if (d > behind && d < dist) { dist = d; cross = k; }
+            }
+            return (dist, cross);
+        }
+        public Light LightAt(int cross, float t) =>
+            axis == Axis.NS ? Signals.State(road, cross, Axis.NS, t) : Signals.State(cross, road, Axis.EW, t);
+    }
+
+    public struct Command { public float steer; public float accel; }
+
+    public static class Idm
+    {
+        const float ACCEL = 2.2f, DECEL = 3f, TIME_GAP = 1.3f, MIN_GAP = 2.5f;
+        /// <summary>Acceleration that keeps a safe gap to something `gap` metres ahead.</summary>
+        public static float Follow(float v, float vmax, float gap, float closing)
+        {
+            float free = 1f - Mathf.Pow(v / vmax, 4);
+            if (float.IsPositiveInfinity(gap)) return ACCEL * free;
+            float wanted = MIN_GAP + Mathf.Max(0f, v * TIME_GAP + v * closing / (2f * Mathf.Sqrt(ACCEL * DECEL)));
+            return ACCEL * (free - Mathf.Pow(wanted / Mathf.Max(gap, 0.1f), 2));
+        }
+    }
+
+    /// <summary>The rule-based driver (the AI's teacher), same rules as src/autopilot.ts.</summary>
+    public static class Autopilot
+    {
+        public const float CRUISE_SPEED = 11f;
+        const float WHEELBASE = 2.9f;
+        const float STOP_MARGIN = 1.5f, START_BRAKING = 1.2f, YELLOW_STOP_DECEL = 3f, MAX_BRAKE = 6f;
+
+        public static (float need, float accel) StopBrake(float v, float dist)
+        {
+            float room = dist - STOP_MARGIN;
+            if (v < 0.3f && room < 1.5f) return (0f, -2f);
+            if (room <= 0.05f) return (v > 1f ? float.PositiveInfinity : 0f, v > 1f ? -MAX_BRAKE : -3f);
+            float need = v * v / (2f * room);
+            if (need < START_BRAKING) return (need, float.PositiveInfinity);
+            return (need, -Mathf.Min(need, MAX_BRAKE));
+        }
+
+        public static Command Expert(IPose p, Route r, List<Npc> npcs, float t)
+        {
+            float v = Mathf.Max(0f, p.V);
+            float s = r.Along(p.X, p.Z);
+
+            float reach = Mathf.Clamp(5f + 0.7f * v, 6f, 16f);
+            Vector2 target = r.Point(s + r.dir * reach);
+            float dx = target.x - p.X, dz = target.y - p.Z;
+            float sin = Mathf.Sin(p.Heading), cos = Mathf.Cos(p.Heading);
+            float ahead = dx * sin + dz * cos;
+            float left = dx * cos - dz * sin;
+            float steer = Mathf.Atan(2f * WHEELBASE * Mathf.Sin(Mathf.Atan2(left, ahead)) / reach);
+
+            float accel = Idm.Follow(v, CRUISE_SPEED, float.PositiveInfinity, 0f);
+            float centre = r.LaneCentre();
+            foreach (var n in npcs)
+            {
+                float gap = (r.Along(n.X, n.Z) - s) * r.dir;
+                if (gap <= 0f || gap > 80f || Mathf.Abs(r.Across(n.X, n.Z) - centre) > 1.9f) continue;
+                float theirs = n.axis == r.axis && n.dir == r.dir ? n.V : 0f;
+                accel = Mathf.Min(accel, Idm.Follow(v, CRUISE_SPEED, gap - 2f * World.CAR_HALF_L, v - theirs));
+            }
+            var stop = r.NextStop(s);
+            if (stop.cross >= 0 && stop.dist < 90f)
+            {
+                Light state = r.LightAt(stop.cross, t);
+                var brake = StopBrake(v, stop.dist);
+                if (state == Light.Red || (state == Light.Yellow && brake.need <= YELLOW_STOP_DECEL))
+                    accel = Mathf.Min(accel, brake.accel);
+            }
+            return new Command { steer = Mathf.Clamp(steer, -0.5f, 0.5f), accel = Mathf.Clamp(accel, -6f, 2.5f) };
+        }
+    }
+
+    /// <summary>Another car: keeps its lane, follows the car ahead and obeys the lights.</summary>
+    public class Npc : IPose
+    {
+        public Axis axis; public int road; public int dir; public int lane;
+        public float s, v, vmax; public int paint;
+        public float x, z, heading;
+        public float X => x; public float Z => z; public float Heading => heading; public float V => v;
+        public bool braking;
+
+        public void Place()
+        {
+            float r = World.RoadPos(road), off = World.LANE_OFFSETS[lane];
+            if (axis == Axis.NS) { x = r - dir * off; z = s; heading = dir > 0 ? 0f : Mathf.PI; }
+            else { x = s; z = r + dir * off; heading = dir > 0 ? Mathf.PI / 2 : -Mathf.PI / 2; }
+        }
+    }
+
+    public class Traffic
+    {
+        public readonly List<Npc> npcs = new List<Npc>();
+        public const int PAINTS = 8;
+
+        public Traffic(Rng rnd, int perDirection, IPose avoid)
+        {
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < World.N_ROADS; road++)
+                    foreach (int dir in new[] { 1, -1 })
+                        for (int n = 0; n < perDirection; n++) Spawn(rnd, axis, road, dir, avoid);
+        }
+
+        void Spawn(Rng rnd, Axis axis, int road, int dir, IPose avoid)
+        {
+            for (int attempt = 0; attempt < 40; attempt++)
+            {
+                int lane = rnd.Next() < 0.5f ? 0 : 1;
+                float s = World.LO + 10f + rnd.Next() * (World.HI - World.LO - 20f);
+                bool free = true;
+                for (int k = 0; k < World.N_ROADS && free; k++)
+                    if (Mathf.Abs(s - World.RoadPos(k)) < World.STOP_DIST + 4f) free = false;
+                foreach (var o in npcs)
+                    if (o.axis == axis && o.road == road && o.dir == dir && o.lane == lane && Mathf.Abs(o.s - s) < 16f) free = false;
+                if (!free) continue;
+                var npc = new Npc { axis = axis, road = road, dir = dir, lane = lane, s = s, vmax = 8f + rnd.Next() * 5f };
+                npc.paint = Mathf.FloorToInt(rnd.Next() * PAINTS);
+                npc.Place();
+                if (Mathf.Sqrt((npc.x - avoid.X) * (npc.x - avoid.X) + (npc.z - avoid.Z) * (npc.z - avoid.Z)) < 30f) continue;
+                npc.v = npc.vmax * 0.7f;
+                npcs.Add(npc);
+                return;
+            }
+        }
+
+        public void Update(float dt, float t, IPose ego)
+        {
+            foreach (var n in npcs)
+            {
+                float acc = Idm.Follow(n.v, n.vmax, float.PositiveInfinity, 0f);
+                foreach (var o in npcs)
+                {
+                    if (o == n || o.axis != n.axis || o.road != n.road || o.dir != n.dir || o.lane != n.lane) continue;
+                    float ahead0 = (o.s - n.s) * n.dir;
+                    if (ahead0 > 0f && ahead0 < 80f)
+                        acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, ahead0 - 2f * World.CAR_HALF_L, n.v - o.v));
+                }
+                float sin = Mathf.Sin(n.heading), cos = Mathf.Cos(n.heading);
+                float dx = ego.X - n.x, dz = ego.Z - n.z;
+                float ahead = dx * sin + dz * cos;
+                float side = -dx * cos + dz * sin;
+                if (ahead > 0f && ahead < 45f && Mathf.Abs(side) < 2.1f)
+                {
+                    float egoSpeed = Mathf.Max(0f, ego.V * Mathf.Cos(ego.Heading - n.heading));
+                    acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, ahead - 2f * World.CAR_HALF_L, n.v - egoSpeed));
+                }
+                float dist = float.PositiveInfinity; int cross = -1;
+                for (int k = 0; k < World.N_ROADS; k++)
+                {
+                    float d = (World.RoadPos(k) - n.dir * World.STOP_DIST - n.s) * n.dir - World.CAR_HALF_L;
+                    if (d > -0.3f && d < dist) { dist = d; cross = k; }
+                }
+                if (cross >= 0 && dist < 70f)
+                {
+                    Light state = n.axis == Axis.NS ? Signals.State(n.road, cross, Axis.NS, t) : Signals.State(cross, n.road, Axis.EW, t);
+                    bool canStop = dist > n.v * n.v / 7f;
+                    if (state == Light.Red || (state == Light.Yellow && canStop))
+                        acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, dist + 1.5f, n.v));
+                }
+                acc = Mathf.Max(-9f, acc);
+                n.braking = acc < -0.4f || n.v < 0.3f;
+                n.v = Mathf.Max(0f, n.v + acc * dt);
+                n.s += n.dir * n.v * dt;
+                if (n.dir > 0 && n.s > World.HI) n.s = World.LO;
+                if (n.dir < 0 && n.s < World.LO) n.s = World.HI;
+                n.Place();
+            }
+        }
+    }
+
+    /// <summary>The car the autopilot (later the AI) drives. Kinematic bicycle model, as in src/vehicle.ts.</summary>
+    public class Ego : IPose
+    {
+        const float WHEELBASE = 2.9f, MAX_FORWARD = 42f;
+        public float x, z, heading, v, steer, accel;
+        public float X => x; public float Z => z; public float Heading => heading; public float V => v;
+
+        public void Place(float px, float pz, float h, float speed = 0f)
+        {
+            x = px; z = pz; heading = h; v = speed; steer = 0f; accel = 0f;
+        }
+
+        public void Update(float dt, Command cmd)
+        {
+            float maxSteer = 0.6f / (1f + Mathf.Pow(Mathf.Abs(v) / 14f, 2));
+            float rate = 1.8f * dt;
+            float power = 5f * (1f - v / MAX_FORWARD);
+            steer += Mathf.Clamp(Mathf.Clamp(cmd.steer, -maxSteer, maxSteer) - steer, -rate, rate);
+            accel = Mathf.Clamp(cmd.accel, -9.5f, power);
+            v = Mathf.Max(0f, v + accel * dt);
+            heading += v / WHEELBASE * Mathf.Tan(steer) * dt;
+            x += Mathf.Sin(heading) * v * dt;
+            z += Mathf.Cos(heading) * v * dt;
+        }
+    }
+
+    /// <summary>Runs the world: lights, traffic and the ego car driven by the autopilot.</summary>
+    public class Simulation
+    {
+        public readonly Ego ego = new Ego();
+        public readonly Traffic traffic;
+        public Route route;
+        public float time;
+        public Command lastCommand;
+        public int redRuns;
+        readonly Rng rnd;
+        string lastRedKey = "";
+
+        public Simulation(uint trafficSeed = 42, uint pilotSeed = 7)
+        {
+            // The web simulator starts here: right-hand lane of the third north-south road.
+            ego.Place(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);
+            traffic = new Traffic(new Rng(trafficSeed), 2, ego);
+            rnd = new Rng(pilotSeed);
+            route = new Route { axis = Axis.NS, road = 2, dir = 1, lane = 0 };
+        }
+
+        public void Step(float dt)
+        {
+            time += dt;
+            if (route.PastEnd(ego)) Respawn();
+            lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time);
+            ego.Update(dt, lastCommand);
+            traffic.Update(dt, time, ego);
+
+            var stop = route.NextStop(route.Along(ego.x, ego.z), -2f);
+            if (stop.cross >= 0 && stop.dist < 0f && stop.dist > -2f && route.LightAt(stop.cross, time) == Light.Red)
+            {
+                string key = route.axis + ":" + route.road + ":" + stop.cross + ":" + route.dir;
+                if (key != lastRedKey) { redRuns++; lastRedKey = key; }
+            }
+        }
+
+        /// <summary>Moves the car to a random free spot on a random lane, as src/pilot.ts does.</summary>
+        public void Respawn()
+        {
+            for (int attempt = 0; attempt < 200; attempt++)
+            {
+                var r = new Route
+                {
+                    axis = rnd.Next() < 0.5f ? Axis.NS : Axis.EW,
+                    road = Mathf.FloorToInt(rnd.Next() * World.N_ROADS),
+                    dir = rnd.Next() < 0.5f ? 1 : -1,
+                    lane = rnd.Next() < 0.5f ? 0 : 1,
+                };
+                float fromStart = 15f + rnd.Next() * (World.HI - World.LO - 140f);
+                float s = r.dir > 0 ? World.LO + fromStart : World.HI - fromStart;
+                bool inJunction = false;
+                for (int k = 0; k < World.N_ROADS; k++) if (Mathf.Abs(s - World.RoadPos(k)) < World.STOP_DIST + 1f) inJunction = true;
+                if (inJunction) continue;
+                Vector2 at = r.Point(s);
+                bool blocked = false;
+                foreach (var n in traffic.npcs) if (Vector2.Distance(new Vector2(n.x, n.z), at) < 18f) blocked = true;
+                if (blocked) continue;
+                float room = r.NextStop(s).dist - 4f;
+                if (room < 30f) continue;
+                float v = Mathf.Min(rnd.Next() * Autopilot.CRUISE_SPEED, Mathf.Sqrt(2f * 1.5f * room));
+                ego.Place(at.x, at.y, r.Heading(), v);
+                route = r;
+                return;
+            }
+        }
+    }
+}

@@ -1,0 +1,187 @@
+// The car's own screen: a simplified, dark view of what the car knows (lanes, other cars, its
+// planned path and the next traffic light), drawn by a second camera into a corner of the screen.
+// Its objects live far below the city (VIZ_Y), where the main camera never looks.
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using static OctoDrive.World;
+
+namespace OctoDrive
+{
+    public class CarDisplay
+    {
+        public const float VIZ_Y = -2000f;
+        public Camera camera;
+        public RenderTexture texture;
+
+        GameObject root, ego, stopBar;
+        readonly List<GameObject> cars = new List<GameObject>();
+        Mesh pathMesh;
+        Light? nextLight;
+        float nextDist;
+        string status = "";
+        float speedKmh;
+
+        static Vector3 V(float x, float y, float z) => ToUnity(x, VIZ_Y + y, z);
+
+        public void Build(Transform parent, Simulation sim)
+        {
+            root = new GameObject("Car display");
+            root.transform.SetParent(parent, false);
+            var batches = new Dictionary<Material, List<CombineInstance>>();
+            void Quad(Material m, float x, float z, float sx, float sz, float y)
+            {
+                if (!batches.TryGetValue(m, out var l)) batches[m] = l = new List<CombineInstance>();
+                l.Add(new CombineInstance { mesh = Look.Cube, transform = Matrix4x4.TRS(V(x, y, z), Quaternion.identity, new Vector3(sx, 0.02f, sz)) });
+            }
+            float span = CITY + 2 * EXT, mid = CITY / 2;
+            var road = Look.Get("VizRoad");
+            var line = Look.Get("VizLine");
+            Quad(Look.Get("VizGround"), mid, mid, 3000, 3000, -0.05f);
+            for (int k = 0; k < N_ROADS; k++)
+            {
+                Quad(road, RoadPos(k), mid, ROAD_W, span, 0f);
+                Quad(road, mid, RoadPos(k), span, ROAD_W, 0.001f);
+            }
+            float margin = HALF + 4.5f;
+            var segs = new List<Vector2> { new Vector2(-EXT, RoadPos(0) - margin) };
+            for (int k = 0; k < N_ROADS - 1; k++) segs.Add(new Vector2(RoadPos(k) + margin, RoadPos(k + 1) - margin));
+            segs.Add(new Vector2(RoadPos(N_ROADS - 1) + margin, CITY + EXT));
+            for (int k = 0; k < N_ROADS; k++)
+                foreach (var s in segs)
+                    foreach (float off in new[] { -(HALF - 0.25f), -0.15f, 0.15f, HALF - 0.25f })
+                    {
+                        Quad(line, RoadPos(k) + off, (s.x + s.y) / 2, 0.12f, s.y - s.x, 0.01f);
+                        Quad(line, (s.x + s.y) / 2, RoadPos(k) + off, s.y - s.x, 0.12f, 0.01f);
+                    }
+            foreach (var pair in batches)
+            {
+                var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+                mesh.CombineMeshes(pair.Value.ToArray(), true, true);
+                var go = new GameObject("Display " + pair.Key.name);
+                go.transform.SetParent(root.transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = pair.Key; mr.shadowCastingMode = ShadowCastingMode.Off;
+            }
+
+            ego = Look.Car("Display ego", Color.white, true, out _);
+            ego.transform.SetParent(root.transform, false);
+            foreach (var n in sim.traffic.npcs)
+            {
+                var c = Look.Car("Display car", Color.gray, true, out _);
+                c.transform.SetParent(root.transform, false);
+                cars.Add(c);
+            }
+            foreach (var r in root.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+
+            pathMesh = new Mesh { name = "Path" };
+            var path = new GameObject("Display path");
+            path.transform.SetParent(root.transform, false);
+            path.AddComponent<MeshFilter>().sharedMesh = pathMesh;
+            path.AddComponent<MeshRenderer>().sharedMaterial = Look.Get("VizPath");
+
+            stopBar = Look.Part(root, Look.Cube, Look.Get("VizStop"), Vector3.zero, new Vector3(3.2f, 0.05f, 0.5f));
+
+            texture = new RenderTexture(1280, 720, 24) { name = "Car display", antiAliasing = 4 };
+            var camGo = new GameObject("Display camera");
+            camGo.transform.SetParent(root.transform, false);
+            camera = camGo.AddComponent<Camera>();
+            camera.targetTexture = texture;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.075f, 0.08f, 0.09f);
+            camera.fieldOfView = 46f;
+            camera.nearClipPlane = 0.3f;
+            camera.farClipPlane = 260f;
+            var data = camGo.AddComponent<UniversalAdditionalCameraData>();
+            data.renderPostProcessing = false;
+            data.renderShadows = false;
+            data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        }
+
+        public void Release()
+        {
+            if (texture != null) { texture.Release(); Object.DestroyImmediate(texture); }
+        }
+
+        public void Sync(Simulation sim)
+        {
+            var e = sim.ego;
+            speedKmh = e.v * 3.6f;
+            ego.transform.SetPositionAndRotation(V(e.x, 0.02f, e.z), Yaw(e.heading));
+            for (int n = 0; n < cars.Count; n++)
+            {
+                var c = sim.traffic.npcs[n];
+                cars[n].transform.SetPositionAndRotation(V(c.x, 0.02f, c.z), Yaw(c.heading));
+            }
+
+            // The planned path: along the lane, up to the stop line when the car must stop.
+            var r = sim.route;
+            float s = r.Along(e.x, e.z);
+            var stop = r.NextStop(s);
+            nextLight = null;
+            float length = 42f;
+            bool stopping = false;
+            if (stop.cross >= 0 && stop.dist < 90f)
+            {
+                var state = r.LightAt(stop.cross, sim.time);
+                nextLight = state; nextDist = stop.dist;
+                var brake = Autopilot.StopBrake(e.v, stop.dist);
+                stopping = state == Light.Red || (state == Light.Yellow && brake.need <= 3f);
+                if (stopping) length = Mathf.Clamp(stop.dist - 1.5f, 0f, 42f);
+            }
+            BuildPath(r, s + r.dir * CAR_HALF_L, length);
+
+            stopBar.SetActive(nextLight.HasValue && stop.dist < 70f);
+            if (stopBar.activeSelf)
+            {
+                float lineS = s + r.dir * (stop.dist + CAR_HALF_L);
+                var p = r.Point(lineS);
+                stopBar.transform.SetPositionAndRotation(V(p.x, 0.03f, p.y), Yaw(r.Heading()));
+                stopBar.GetComponent<Renderer>().sharedMaterial = Look.Get(nextLight == Light.Green ? "VizGo" : nextLight == Light.Yellow ? "LampYellow" : "VizStop");
+            }
+            status = stopping ? (e.v < 0.3f ? "Stopped for red light" : $"Stopping for {(nextLight == Light.Red ? "red" : "yellow")} light · {nextDist:0} m")
+                   : nextLight.HasValue && stop.dist < 70f ? $"Light ahead {(nextLight == Light.Green ? "green" : "yellow")} · {nextDist:0} m" : "Following lane";
+
+            Vector3 car = V(e.x, 0f, e.z);
+            Vector3 fwd = Yaw(e.heading) * Vector3.forward;
+            camera.transform.position = car - fwd * 9f + Vector3.up * 9f;
+            camera.transform.rotation = Quaternion.LookRotation(car + fwd * 12f - camera.transform.position, Vector3.up);
+        }
+
+        void BuildPath(Route r, float from, float length)
+        {
+            var verts = new List<Vector3>(); var tris = new List<int>();
+            int steps = Mathf.Max(1, Mathf.CeilToInt(length / 2f));
+            for (int k = 0; k <= steps; k++)
+            {
+                float s = from + r.dir * length * k / steps;
+                var a = r.Point(s, 0.55f); var b = r.Point(s, -0.55f);
+                verts.Add(V(a.x, 0.04f, a.y)); verts.Add(V(b.x, 0.04f, b.y));
+                if (k > 0) { int i = verts.Count - 4; tris.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3, i, i + 1, i + 2, i + 1, i + 3, i + 2 }); }
+            }
+            pathMesh.Clear();
+            if (length < 0.5f) return;
+            pathMesh.SetVertices(verts); pathMesh.SetTriangles(tris, 0);
+            pathMesh.RecalculateBounds();
+        }
+
+        /// <summary>Draws the display in the lower-left corner, with the car's speed and status.</summary>
+        public void DrawGui()
+        {
+            if (texture == null) return;
+            float w = Mathf.Min(560f, Screen.width * 0.36f), h = w * 9f / 16f;
+            var rect = new Rect(16, Screen.height - h - 16, w, h);
+            GUI.DrawTexture(rect, texture, ScaleMode.ScaleAndCrop);
+            var big = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold };
+            big.normal.textColor = Color.white;
+            var small = new GUIStyle(GUI.skin.label) { fontSize = 13 };
+            small.normal.textColor = new Color(0.8f, 0.82f, 0.86f);
+            GUI.Label(new Rect(rect.x + 14, rect.y + 8, 220, 40), $"{speedKmh:0} km/h", big);
+            GUI.Label(new Rect(rect.x + 14, rect.yMax - 28, w - 28, 22), status, small);
+        }
+
+        public string Status => status;
+    }
+}
