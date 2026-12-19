@@ -73,6 +73,8 @@ namespace OctoDrive
             }
 
             weather = new Weather(world.transform, city.streetLamps, egoCar, daySky);
+            var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
+            if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade)) weather.Grade = grade;
             weather.AddGlow(city.modelGlow);
             display = new CarDisplay();
             display.Build(world.transform, sim);

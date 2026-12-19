@@ -58,7 +58,7 @@ namespace OctoDrive.EditorTools
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, W, H, 0);
             float w = 620, h = w * 9 / 16;
-            Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture);
+            if (mode != OctoDriveSim.CameraMode.Orbit) Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture); // beauty shots go without it
             GL.PopMatrix();
 
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);

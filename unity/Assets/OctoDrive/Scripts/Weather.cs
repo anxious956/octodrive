@@ -14,7 +14,7 @@ namespace OctoDrive
         {
             public Vector3 sunAngles; public Color sun; public float sunPower;
             public Color skyTint; public float skyExposure, atmosphere;
-            public Color fog; public float fogDensity, ambient;
+            public Color fog; public float fogDensity, ambient, exposure;
             public float windows, lamps, wet; public bool rain, lights;
         }
 
@@ -25,15 +25,15 @@ namespace OctoDrive
                 case Mood.Sunset: return new Preset
                 {
                     sunAngles = new Vector3(11f, -128f, 0f), sun = new Color(1f, 0.60f, 0.34f), sunPower = 2.2f,
-                    skyTint = new Color(0.50f, 0.50f, 0.56f), skyExposure = 1.45f, atmosphere = 1.9f,
-                    fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.05f,
+                    skyTint = new Color(0.58f, 0.47f, 0.50f), skyExposure = 1.45f, atmosphere = 1.9f,
+                    fog = new Color(0.92f, 0.68f, 0.52f), fogDensity = 0.0026f, ambient = 1.2f, exposure = 0.2f,
                     windows = 0.35f, lamps = 3f, wet = 0f, lights = true,
                 };
                 case Mood.Rain: return new Preset
                 {
                     sunAngles = new Vector3(55f, -30f, 0f), sun = new Color(0.78f, 0.82f, 0.90f), sunPower = 0.3f,
                     skyTint = new Color(0.40f, 0.42f, 0.45f), skyExposure = 0.45f, atmosphere = 1.6f,
-                    fog = new Color(0.40f, 0.43f, 0.47f), fogDensity = 0.011f, ambient = 0.75f,
+                    fog = new Color(0.40f, 0.43f, 0.47f), fogDensity = 0.011f, ambient = 0.9f, exposure = 0.25f,
                     windows = 0.45f, lamps = 4f, wet = 1f, rain = true, lights = true,
                 };
                 case Mood.Night: return new Preset
@@ -41,14 +41,14 @@ namespace OctoDrive
                     // Moonlit: a soft blue key light and enough sky light to read the street.
                     sunAngles = new Vector3(40f, -38f, 0f), sun = new Color(0.55f, 0.66f, 1f), sunPower = 0.38f,
                     skyTint = new Color(0.30f, 0.36f, 0.52f), skyExposure = 0.22f, atmosphere = 1f,
-                    fog = new Color(0.07f, 0.09f, 0.15f), fogDensity = 0.0032f, ambient = 1.0f,
+                    fog = new Color(0.07f, 0.09f, 0.15f), fogDensity = 0.0032f, ambient = 1.0f, exposure = 0.15f,
                     windows = 0.9f, lamps = 8f, wet = 0.35f, lights = true,
                 };
                 default: return new Preset
                 {
                     sunAngles = new Vector3(34f, -38f, 0f), sun = new Color(1f, 0.94f, 0.85f), sunPower = 1.5f,
                     skyTint = new Color(0.52f, 0.60f, 0.72f), skyExposure = 1.15f, atmosphere = 1.05f,
-                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1f,
+                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.35f, exposure = 0.35f,
                     windows = 0.002f, lamps = 0.5f, wet = 0f,
                 };
             }
@@ -66,6 +66,8 @@ namespace OctoDrive
         RenderTexture cube;
         float probeAge = 99f;
         int probeFace;
+        /// <summary>The colour grading of the scene's volume: exposure is set per mood.</summary>
+        public UnityEngine.Rendering.Universal.ColorAdjustments Grade;
         readonly Material photoSky, proceduralSky;
         readonly Dictionary<Material, Color> modelGlow = new Dictionary<Material, Color>();
 
@@ -107,12 +109,14 @@ namespace OctoDrive
             {
                 var go = new GameObject("Headlight");
                 go.transform.SetParent(egoCar.transform, false);
-                go.transform.localPosition = new Vector3(sx, 0.70f, 2.45f);
-                go.transform.localRotation = Quaternion.Euler(6f, sx * 4f, 0f);
+                // Set a little behind the lamp, so the beam starts narrow and the ground right beside the
+                // bumper stays dark (that pool looked like a halo round the car from behind).
+                go.transform.localPosition = new Vector3(sx * 0.7f, 0.66f, 1.2f);
+                go.transform.localRotation = Quaternion.Euler(4f, sx * 3f, 0f);
                 var light = go.AddComponent<UnityEngine.Light>();
                 light.type = LightType.Spot;
-                light.spotAngle = 55f; light.innerSpotAngle = 30f;
-                light.range = 45f; light.color = new Color(1f, 0.97f, 0.92f);
+                light.spotAngle = 38f; light.innerSpotAngle = 14f;
+                light.range = 60f; light.color = new Color(1f, 0.97f, 0.92f);
                 light.shadows = LightShadows.None;
                 headlights.Add(light);
             }
@@ -195,6 +199,9 @@ namespace OctoDrive
             RenderSettings.fogColor = p.fog;
             RenderSettings.fogDensity = p.fogDensity;
             RenderSettings.ambientIntensity = p.ambient;
+            if (Grade != null) Grade.postExposure.Override(p.exposure);
+            if (CarModel.PlateMaterial != null)
+                CarModel.PlateMaterial.SetColor("_EmissionColor", p.lights ? new Color(0.55f, 0.55f, 0.52f) : Color.black); // plate lamp
             DynamicGI.UpdateEnvironment();
 
             foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * p.windows);
@@ -211,12 +218,13 @@ namespace OctoDrive
             var asphalt = Look.Get("Asphalt");
             asphalt.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.55f, 0.56f, 0.58f), p.wet));
             asphalt.SetFloat("_Smoothness", Mathf.Lerp(0.38f, 0.86f, p.wet));
+            asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.6f, 0.18f, p.wet)); // water fills the grain: calmer reflections
             var pavement = Look.Get("Concrete");
             pavement.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(0.62f, 0.62f, 0.64f), p.wet));
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
-            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 320f; }
+            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 420f; }
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             probeAge = 99f;
         }

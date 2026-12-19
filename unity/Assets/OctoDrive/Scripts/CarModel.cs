@@ -442,7 +442,7 @@ namespace OctoDrive
             inst.transform.localPosition = new Vector3(-b.center.x, -b.min.y, -b.center.z);
             TurnPanelsOut(inst, root.transform.position + Vector3.up * (b.size.y * 0.45f));
 
-            var body = Look.Solid("Paint", paint, 0.80f, 0.28f);
+            var body = Look.Solid("Paint", paint, 0.87f, 0.40f);
             body.SetFloat("_ClearCoat", 1f); body.SetFloat("_ClearCoatSmoothness", 0.95f);
             var map = new Dictionary<string, Material>
             {
@@ -487,6 +487,7 @@ namespace OctoDrive
             }
             Look.Get("BrakeOn").SetFloat("_Cull", 0f); // swapped in for the tail lights when braking
             RigWheels(root, keys);
+            AddContactShadow(root, b.size.z * 1.06f, b.size.x * 1.08f);
             if (bodyMesh == null) { bodyMesh = BuildBody(); glassMesh = BuildGlass(); BuildStrips(); BuildWheels(); }
             foreach (var m in new[] { bodyMesh, glassMesh })
             {
@@ -520,28 +521,129 @@ namespace OctoDrive
 
         static Font plateFont;
 
+        /// <summary>The number plates' material; its glow (the plate lamp) is turned on with the headlights.</summary>
+        public static Material PlateMaterial;
+
         static void Plate(GameObject root, string text, Vector3 at, float yaw)
         {
             var plate = new GameObject("Plate");
             plate.transform.SetParent(root.transform, false);
             plate.transform.localPosition = at;
             plate.transform.localRotation = Quaternion.Euler(0f, yaw, 0f); // +Z of the plate points out of the car
-            // Quads face -Z, so turn them round to face out. Seen from outside, local +X is the left.
-            var face = Quaternion.Euler(0f, 180f, 0f);
-            var board = Look.Part(plate, Look.Quad, Look.Solid("Plate white", new Color(0.92f, 0.92f, 0.9f), 0.45f), Vector3.zero, new Vector3(0.52f, 0.11f, 1f));
-            board.transform.localRotation = face;
-            // Azerbaijan style: the flag with "AZ" under it at the left.
-            var flagMat = Look.Solid("Azerbaijan flag", Color.white, 0.4f);
-            flagMat.SetTexture("_BaseMap", AzerbaijanFlag());
-            var flag = Look.Part(plate, Look.Quad, flagMat, new Vector3(0.232f, 0.022f, 0.001f), new Vector3(0.044f, 0.022f, 1f));
-            flag.transform.localRotation = face;
-            if (plateFont == null) plateFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            Label(plate, "AZ", new Vector3(0.232f, -0.022f, 0.002f), 0.0024f, new Color(0.03f, 0.03f, 0.03f));
-            // A thin black border, as on a real plate.
-            foreach (var (x, y, w, h) in new[] { (0f, 0.052f, 0.52f, 0.005f), (0f, -0.052f, 0.52f, 0.005f), (0.257f, 0f, 0.005f, 0.11f), (-0.257f, 0f, 0.005f, 0.11f) })
-                Look.Part(plate, Look.Quad, Look.Get("Gloss black"), new Vector3(x, y, 0.001f), new Vector3(w, h, 1f)).transform.localRotation = face;
-            Label(plate, text, new Vector3(-0.015f, 0f, 0.002f), 0.0068f, new Color(0.03f, 0.03f, 0.03f));
-            foreach (var r in plate.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+            if (PlateMaterial == null)
+            {
+                // The plate is drawn once into a texture: one lit, depth-tested quad, so it takes light and
+                // shadow like the car and can never show through the body.
+                var tex = PlateTexture(text);
+                PlateMaterial = Look.Solid("Number plate", Color.white, 0.45f);
+                PlateMaterial.SetTexture("_BaseMap", tex);
+                PlateMaterial.EnableKeyword("_EMISSION");
+                PlateMaterial.SetTexture("_EmissionMap", tex);
+                PlateMaterial.SetColor("_EmissionColor", Color.black);
+            }
+            // Quads face -Z, so turn it round to face out.
+            var board = Look.Part(plate, Look.Quad, PlateMaterial, Vector3.zero, new Vector3(0.52f, 0.11f, 1f));
+            board.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            board.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        const int PLATE_W = 1040, PLATE_H = 220, PLATE_LAYER = 31;
+
+        /// <summary>Draws an Azerbaijan-style plate (flag and AZ at the left, then the text) into a texture
+        /// with a throwaway orthographic camera.</summary>
+        static Texture2D PlateTexture(string text)
+        {
+            var stage = new GameObject("Plate stage");
+            stage.transform.position = new Vector3(0f, -5000f, 0f);
+            var font = Font.CreateDynamicFontFromOSFont(new[] { "Bahnschrift SemiBold", "Bahnschrift", "DIN Alternate", "Arial Narrow", "Arial" }, 120);
+            var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            Material Flat(Color c, Texture t = null)
+            {
+                var m = new Material(unlit); m.SetColor("_BaseColor", c);
+                if (t != null) m.SetTexture("_BaseMap", t);
+                return m;
+            }
+            // Plate space: 0.52 x 0.11 units centred on the stage; quads face the camera, which looks along +Z.
+            void Rect(float x, float y, float w, float h, Material m, float z)
+            {
+                var q = new GameObject("q", typeof(MeshFilter), typeof(MeshRenderer));
+                q.transform.SetParent(stage.transform, false);
+                q.transform.localPosition = new Vector3(x, y, z);
+                q.transform.localScale = new Vector3(w, h, 1f);
+                q.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
+                q.GetComponent<MeshRenderer>().sharedMaterial = m;
+            }
+            void Text(string t, float x, float y, float size, FontStyle style)
+            {
+                var g = new GameObject("t");
+                g.transform.SetParent(stage.transform, false);
+                g.transform.localPosition = new Vector3(x, y, -0.03f);
+                var tm = g.AddComponent<TextMesh>();
+                tm.font = font; tm.fontSize = 120; tm.fontStyle = style; tm.characterSize = size; tm.text = t;
+                tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.color = new Color(0.04f, 0.04f, 0.05f);
+                g.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            }
+            var ink = Flat(new Color(0.04f, 0.04f, 0.05f));
+            Rect(0f, 0f, 0.52f, 0.11f, ink, 0f);                                   // border
+            Rect(0f, 0f, 0.508f, 0.098f, Flat(new Color(0.95f, 0.95f, 0.93f)), -0.01f); // white board
+            Rect(-0.226f, 0.016f, 0.046f, 0.023f, Flat(Color.white, AzerbaijanFlag()), -0.02f);
+            Text("AZ", -0.226f, -0.022f, 0.0021f, FontStyle.Bold);
+            Text(text, 0.022f, -0.002f, 0.0052f, FontStyle.Bold);
+            foreach (Transform t in stage.GetComponentsInChildren<Transform>()) t.gameObject.layer = PLATE_LAYER;
+
+            var camGo = new GameObject("Plate camera");
+            camGo.transform.position = stage.transform.position + new Vector3(0f, 0f, -1f);
+            var cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true; cam.orthographicSize = 0.055f; cam.aspect = 0.52f / 0.11f;
+            cam.nearClipPlane = 0.1f; cam.farClipPlane = 5f;
+            cam.cullingMask = 1 << PLATE_LAYER; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.white;
+            var rt = new RenderTexture(PLATE_W, PLATE_H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 8 };
+            cam.targetTexture = rt;
+            cam.Render();
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(PLATE_W, PLATE_H, TextureFormat.RGBA32, true) { name = "Number plate", anisoLevel = 8, wrapMode = TextureWrapMode.Clamp };
+            tex.ReadPixels(new Rect(0, 0, PLATE_W, PLATE_H), 0, 0);
+            tex.Apply(true);
+            RenderTexture.active = prev;
+            cam.targetTexture = null;
+            rt.Release();
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(camGo);
+            Object.DestroyImmediate(stage);
+            return tex;
+        }
+
+        static Texture2D blobTex;
+
+        /// <summary>A soft dark patch on the road under the car: the contact shadow sky light makes.</summary>
+        static void AddContactShadow(GameObject root, float length, float width)
+        {
+            if (blobTex == null)
+            {
+                const int BW = 64, BH = 128;
+                blobTex = new Texture2D(BW, BH, TextureFormat.RGBA32, true) { name = "Contact shadow", wrapMode = TextureWrapMode.Clamp };
+                var px = new Color[BW * BH];
+                for (int y = 0; y < BH; y++)
+                    for (int x = 0; x < BW; x++)
+                    {
+                        // Distance outside a rounded rectangle, in units of the fade width.
+                        float u = Mathf.Abs((x + 0.5f) / BW * 2f - 1f), v = Mathf.Abs((y + 0.5f) / BH * 2f - 1f);
+                        float dx = Mathf.Max(0f, u - 0.62f) / 0.38f, dy = Mathf.Max(0f, v - 0.80f) / 0.20f;
+                        float d = Mathf.Sqrt(dx * dx + dy * dy);
+                        float a = 1f - Mathf.SmoothStep(0f, 1f, d);
+                        px[y * BW + x] = new Color(0f, 0f, 0f, a * a * 0.78f);
+                    }
+                blobTex.SetPixels(px); blobTex.Apply(true);
+            }
+            var m = Tinted("Contact shadow", Color.white);
+            m.SetTexture("_BaseMap", blobTex);
+            m.SetFloat("_Smoothness", 0f);
+            var q = Look.Part(root, Look.Quad, m, new Vector3(0f, 0.012f, 0f), new Vector3(width, length, 1f));
+            q.name = "Contact shadow";
+            q.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            var r = q.GetComponent<Renderer>();
+            r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
         }
 
         static Texture2D azFlag;
@@ -575,18 +677,6 @@ namespace OctoDrive
                 }
             tex.SetPixels(px); tex.Apply(true);
             return azFlag = tex;
-        }
-
-        static void Label(GameObject plate, string text, Vector3 at, float size, Color colour)
-        {
-            var go = new GameObject("Plate text");
-            go.transform.SetParent(plate.transform, false);
-            go.transform.localPosition = at;
-            go.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // text reads from outside the car
-            var tm = go.AddComponent<TextMesh>();
-            tm.font = plateFont; tm.text = text; tm.fontSize = 100; tm.characterSize = size;
-            tm.anchor = TextAnchor.MiddleCenter; tm.alignment = TextAlignment.Center; tm.color = colour;
-            go.GetComponent<MeshRenderer>().sharedMaterial = plateFont.material;
         }
 
         /// <summary>Gathers each wheel's tyre, rim, disc and nuts under pivots, so they can turn and steer.</summary>
