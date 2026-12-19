@@ -61,7 +61,7 @@ namespace OctoDrive
             city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs };
             city.Build(world.transform);
             sim.obstacles.AddRange(city.obstacles);
-            sim.people = new Walkers(sim.obstacles);
+            sim.people = new Walkers(sim.obstacles, city.keepOff);
             people = new Pedestrians(world.transform, sim.people);
 
             var egoPaint = new Color(0.62f, 0.63f, 0.65f); // iridium silver metallic
@@ -242,6 +242,7 @@ namespace OctoDrive
                 SetBrakes(npcBrakes[n], c.braking);
             }
             city.UpdateSignals(sim.time);
+            sim.people?.SetMood((int)mood, mood == Mood.Rain || mood == Mood.Night);
             sim.people?.Update(sim.time);
             people?.Update();
             display.Sync(sim);

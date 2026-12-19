@@ -355,15 +355,27 @@ namespace OctoDrive
         public class Walker
         {
             public float ax, az, bx, bz, len, speed, phase;
-            public bool stopped; public float stoppedAt;
+            public bool stopped, active = true; public float stoppedAt;
             public float x, z, heading, step; // where it is now, and how far it has walked (for the stride)
         }
         public readonly List<Walker> all = new List<Walker>();
 
         /// <summary>Lays out one or two people on most block sides, each on a line along the pavement kept clear of
         /// the trees, posts, walls and parked cars in `obstacles`.</summary>
-        public Walkers(List<Rect> obstacles)
+        /// <summary>Added to every walker's time, so each time of day finds people elsewhere on their rounds.</summary>
+        public float shift;
+
+        /// <summary>Different people about for each time of day and weather; half of them stay in when it rains
+        /// or after dark.</summary>
+        public void SetMood(int mood, bool fewer)
         {
+            shift = mood * 53.7f;
+            for (int i = 0; i < all.Count; i++) all[i].active = !fewer || i % 2 == 0;
+        }
+
+        public Walkers(List<Rect> obstacles, List<Rect> keepOff = null)
+        {
+            if (keepOff != null) { obstacles = new List<Rect>(obstacles); obstacles.AddRange(keepOff); }
             var rnd = new Rng(5153);
             const float END = 4f;
             float[] ins = { 3.2f, 2.9f, 2.6f, 2.35f }; // metres in from the kerb, the wider pavement first
@@ -429,8 +441,8 @@ namespace OctoDrive
         {
             foreach (var w in all)
             {
-                if (w.stopped) continue;
-                float d = time * w.speed + w.phase;
+                if (w.stopped || !w.active) continue;
+                float d = time * w.speed + w.phase + shift * w.speed;
                 float lap = Mathf.Repeat(d, 2f * w.len);
                 bool back = lap > w.len;
                 float along = back ? 2f * w.len - lap : lap;
@@ -569,7 +581,7 @@ namespace OctoDrive
                     }
             if (what == null && people != null)
                 foreach (var w in people.all)
-                    if (World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, w.x, w.z, 0f, Walkers.RADIUS, Walkers.RADIUS))
+                    if (w.active && World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, w.x, w.z, 0f, Walkers.RADIUS, Walkers.RADIUS))
                     {
                         what = "a person";
                         w.stopped = true; w.stoppedAt = time;

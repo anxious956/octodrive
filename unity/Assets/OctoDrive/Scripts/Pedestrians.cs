@@ -110,6 +110,8 @@ namespace OctoDrive
             foreach (var f in figures)
             {
                 var w = f.w;
+                if (f.root.gameObject.activeSelf != w.active) f.root.gameObject.SetActive(w.active);
+                if (!w.active) continue;
                 float swing = w.stopped ? 0f : Mathf.Sin(w.step / STRIDE * Mathf.PI * 2f);
                 f.root.SetPositionAndRotation(World.ToUnity(w.x, World.KERB + Mathf.Abs(swing) * 0.03f, w.z), World.Yaw(w.heading));
                 f.legL.localRotation = Quaternion.Euler(swing * 24f, 0, 0);

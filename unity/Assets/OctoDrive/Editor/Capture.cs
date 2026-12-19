@@ -234,6 +234,72 @@ namespace OctoDrive.EditorTools
                 Debug.Log($"OctoDrive crash test: first hit {firstWhat} box {hitRect}");
             }
             Debug.Log($"OctoDrive crash test: crashes {s.crashes} (last: {s.lastCrashWhat}), frames overlapping something {inside}, first crash at {crashAt:0.0} s, car at ({s.ego.x:0.0}, {s.ego.z:0.0}) speed {s.ego.v:0.0}");
+            PersonTest(sim);
+        }
+
+        /// <summary>Drives off the road, across the pavement, at someone walking there. The car must stop
+        /// against them (a crash with "a person"), never overlap them, and they must stand still after.</summary>
+        static void PersonTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            if (s.people == null || s.people.all.Count == 0) { Debug.Log("OctoDrive person test: no people"); return; }
+            const float V = 6f;
+            // A spot on someone's line with a clear run to it straight from the nearer lane.
+            Walkers.Walker who = null; Vector2 start = default, target = default; float along = 0f;
+            foreach (var w in s.people.all)
+            {
+                if (!w.active) continue;
+                var a = new Vector2(w.ax, w.az); var b = new Vector2(w.bx, w.bz);
+                var dir = (b - a) / w.len; var n = new Vector2(-dir.y, dir.x);
+                for (float d = 4f; d < w.len - 4f && who == null; d += 2f)
+                {
+                    var p = a + dir * d;
+                    foreach (float sgn in new[] { 1f, -1f })
+                    {
+                        // Out to the road, then into the middle of the near lane.
+                        float m = 0f;
+                        while (m < 12f && World.Ground(p.x + n.x * sgn * m, p.y + n.y * sgn * m) > 0f) m += 0.25f;
+                        if (m >= 12f) continue;
+                        var st = p + n * sgn * (m + 1.8f);
+                        float heading = Mathf.Atan2(p.x - st.x, p.y - st.y);
+                        float run = Vector2.Distance(st, p);
+                        bool clear = true;
+                        for (float r = 0f; r < run - World.CAR_HALF_L - 0.2f && clear; r += 0.4f)
+                        {
+                            var q = st + (p - st) / run * r;
+                            clear = s.Blocked(q.x, q.y, heading) == null;
+                        }
+                        foreach (var c in s.traffic.npcs)
+                            if ((new Vector2(c.x, c.z) - st).magnitude < 25f) clear = false;
+                        if (!clear) continue;
+                        who = w; start = st; target = p; along = d;
+                        break;
+                    }
+                }
+                if (who != null) break;
+            }
+            if (who == null) { Debug.Log("OctoDrive person test: no clear run to anyone"); return; }
+            // Time them to be at the target when the car's nose gets there.
+            float heading0 = Mathf.Atan2(target.x - start.x, target.y - start.y);
+            float eta = (Vector2.Distance(start, target) - World.CAR_HALF_L) / V;
+            float arrive = s.time + eta;
+            who.phase = Mathf.Repeat(along - arrive * who.speed - s.people.shift * who.speed, 2f * who.len);
+            s.ego.Place(start.x, start.y, heading0, V);
+            s.prevX = start.x; s.prevZ = start.y; s.prevHeading = heading0;
+            int crashesBefore = s.crashes, overlap = 0, frame = 0;
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.Sync(true);
+            for (int k = 0; k < 60 * 3; k++)
+            {
+                s.manualCommand = new Command { steer = 0f, accel = s.crashes > crashesBefore ? -0.4f : 0.5f };
+                s.Step(1f / 60f);
+                if (World.Overlap(s.ego.x, s.ego.z, s.ego.heading, s.egoHalfL, s.egoHalfW, who.x, who.z, 0f, Walkers.RADIUS, Walkers.RADIUS)) overlap++;
+                if (k % 6 == 0) Frame(sim, $"drive/person_{frame++:00}.jpg", 1f / 10f);
+            }
+            float wx = who.x, wz = who.z;
+            for (int k = 0; k < 60; k++) { s.manualCommand = new Command { steer = 0f, accel = -0.4f }; s.Step(1f / 60f); }
+            bool still = Mathf.Abs(who.x - wx) < 0.01f && Mathf.Abs(who.z - wz) < 0.01f;
+            Debug.Log($"OctoDrive person test: crashes {s.crashes - crashesBefore} (last: {s.lastCrashWhat}), frames overlapping the person {overlap}, person stopped {who.stopped} and still {still}");
         }
 
 

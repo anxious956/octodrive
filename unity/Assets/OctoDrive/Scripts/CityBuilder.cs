@@ -399,9 +399,13 @@ namespace OctoDrive
         }
 
         /// <summary>A surface car park filling a block: asphalt, painted bays in two double rows, most of them taken.</summary>
+        /// <summary>Ground people should not walk on though nothing stands there: car park asphalt.</summary>
+        public readonly List<Rect> keepOff = new List<Rect>();
+
         void CarPark(float cx, float cz)
         {
             var asphalt = Look.Get("Asphalt"); var white = Look.Get("LineWhite");
+            keepOff.Add(new Rect(cx - (BLOCK - 6f) / 2, cz - (BLOCK - 6f) / 2, BLOCK - 6f, BLOCK - 6f));
             Slab(asphalt, cx, 0.17f, cz, BLOCK - 6f, 0.02f, BLOCK - 6f);
             const float BAY = 2.7f, DEPTH = 5.2f;
             foreach (float row in new[] { -12f, 12f })
