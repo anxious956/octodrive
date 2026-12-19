@@ -90,11 +90,33 @@ namespace OctoDrive
             if (Input.GetKeyDown(KeyCode.C)) cameraMode = (CameraMode)(((int)cameraMode + 1) % 4);
             if (Input.GetKeyDown(KeyCode.N)) mood = (Mood)(((int)mood + 1) % 4);
             if (Input.GetKeyDown(KeyCode.R)) sim.Respawn();
+            if (Input.GetKeyDown(KeyCode.M)) sim.manual = !sim.manual;
+            ReadDriver();
             accumulator += Time.deltaTime * timeScale;
             int steps = 0;
             while (accumulator >= DT && steps < 12) { sim.Step(DT); accumulator -= DT; steps++; }
             if (steps == 12) accumulator = 0f;
             Sync(false, Time.deltaTime);
+        }
+
+        float steerInput;
+
+        /// <summary>Arrow keys or WASD drive the car when manual driving is on (M).</summary>
+        void ReadDriver()
+        {
+            // Any driving key takes the wheel from the autopilot.
+            bool any = Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S)
+                    || Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D);
+            if (any) sim.manual = true;
+            if (!sim.manual) return;
+            float target = 0f;
+            if (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A)) target += 1f;   // the simulator turns left for positive steer
+            if (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D)) target -= 1f;
+            steerInput = Mathf.MoveTowards(steerInput, target, (target == 0f ? 3f : 1.6f) * Time.deltaTime);
+            float accel = -0.4f; // rolling
+            if (Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)) accel = 4.5f;
+            if (Input.GetKey(KeyCode.DownArrow) || Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.Space)) accel = -8f;
+            sim.manualCommand = new Command { steer = steerInput * 0.6f, accel = accel };
         }
 
         /// <summary>Runs the simulation for `seconds` without drawing; used by the editor capture tool.</summary>
@@ -169,7 +191,8 @@ namespace OctoDrive
             var e = sim.ego;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 15 };
             style.normal.textColor = Color.white;
-            GUI.Label(new Rect(16, 12, 600, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  red lights run: {sim.redRuns}  ·  C camera  N weather  R new start", style);
+            string who = sim.manual ? "YOU DRIVE: arrows / WASD, Space brakes, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
+            GUI.Label(new Rect(16, 12, 1100, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  C camera  N weather  R new start", style);
         }
     }
 }

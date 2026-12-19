@@ -315,6 +315,9 @@ namespace OctoDrive
         public Route route;
         public float time;
         public Command lastCommand;
+        /// <summary>True when a person drives with the keyboard; manualCommand is then used instead of the autopilot.</summary>
+        public bool manual;
+        public Command manualCommand;
         public int redRuns;
         readonly Rng rnd;
         string lastRedKey = "";
@@ -331,8 +334,17 @@ namespace OctoDrive
         public void Step(float dt)
         {
             time += dt;
-            if (route.PastEnd(ego)) Respawn();
-            lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time);
+            if (manual)
+            {
+                // Off the city, or on the far side of a building: put the car back on a road.
+                if (Mathf.Abs(ego.x) > World.HI + 40f || Mathf.Abs(ego.z) > World.HI + 40f) Respawn();
+                lastCommand = manualCommand;
+            }
+            else
+            {
+                if (route.PastEnd(ego)) Respawn();
+                lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time);
+            }
             ego.Update(dt, lastCommand);
             traffic.Update(dt, time, ego);
 
