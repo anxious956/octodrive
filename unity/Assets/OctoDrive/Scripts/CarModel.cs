@@ -418,9 +418,53 @@ namespace OctoDrive
                         var hole = Look.Part(root, Look.Cylinder, black, pipe + new Vector3(0, 0, -0.005f), new Vector3(0.068f, 0.04f, 0.046f));
                         hole.transform.localRotation = Quaternion.Euler(90, 0, 0);
                     }
+                if (name != "Ego") ContactShadow(root);
                 foreach (var t in root.GetComponentsInChildren<Transform>()) t.gameObject.layer = LAYER;
             }
             return root;
+        }
+
+        static Material contactMat;
+        /// <summary>A soft dark patch on the road under a car. In shade there is no sun shadow, and the thin
+        /// ambient occlusion alone left the cars floating.</summary>
+        public static GameObject ContactShadow(GameObject car)
+        {
+            if (contactMat == null)
+            {
+                const int W = 32, L = 64;
+                var tex = new Texture2D(W, L, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Contact shadow" };
+                var px = new Color32[W * L];
+                for (int j = 0; j < L; j++)
+                    for (int i = 0; i < W; i++)
+                    {
+                        // Distance outside a rounded rectangle, faded over the outer part.
+                        float u = Mathf.Abs((i + 0.5f) / W * 2f - 1f), v = Mathf.Abs((j + 0.5f) / L * 2f - 1f);
+                        float du = Mathf.Max(0f, u - 0.45f) / 0.55f, dv = Mathf.Max(0f, v - 0.72f) / 0.28f;
+                        float a = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Sqrt(du * du + dv * dv));
+                        px[j * W + i] = new Color32(0, 0, 0, (byte)(a * 255f));
+                    }
+                tex.SetPixels32(px); tex.Apply();
+                contactMat = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = "Contact shadow" };
+                contactMat.SetFloat("_Surface", 1f); contactMat.SetFloat("_Blend", 0f);
+                contactMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                contactMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                contactMat.SetFloat("_ZWrite", 0f);
+                contactMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                contactMat.SetTexture("_BaseMap", tex);
+                contactMat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 0.6f));
+                contactMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 100;
+            }
+            var go = new GameObject("Contact shadow", typeof(MeshFilter), typeof(MeshRenderer));
+            go.transform.SetParent(car.transform, false);
+            go.transform.localPosition = new Vector3(0f, 0.012f, 0f);
+            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            go.transform.localScale = new Vector3(2.3f, 5.1f, 1f);
+            go.GetComponent<MeshFilter>().sharedMesh = Look.Quad;
+            var mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = contactMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            return go;
         }
 
         // ------------------------------------------------------------ a downloaded, detailed car model
@@ -433,12 +477,16 @@ namespace OctoDrive
         {
             float top = Mathf.Max(paint.r, Mathf.Max(paint.g, paint.b));
             if (top > 0.78f) paint *= 0.78f / top;
-            var body = Look.Solid("Paint", paint, 0.78f, 0.45f);
+            // Dark paint showed one flat grey in shade: glossier and less metallic, so the clear coat mirrors
+            // the sky and the walls instead of darkening with the base colour.
+            bool dark = top < 0.3f;
+            float smooth = dark ? 0.88f : 0.78f, metal = dark ? 0.2f : 0.45f;
+            var body = Look.Solid("Paint", paint, smooth, metal);
             var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
             if (complex != null)
             {
                 body.shader = complex;
-                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", 0.78f); body.SetFloat("_Metallic", 0.45f);
+                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", smooth); body.SetFloat("_Metallic", metal);
                 body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
                 body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", 0.95f);
             }

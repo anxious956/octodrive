@@ -103,7 +103,13 @@ namespace OctoDrive
                 {
                     var m = mats[k];
                     if (m == null) continue;
-                    if (!copies.TryGetValue(m, out var copy)) { copy = new Material(m) { name = m.name }; copies[m] = copy; made.Add(copy); }
+                    if (!copies.TryGetValue(m, out var copy))
+                    {
+                        copy = new Material(m) { name = m.name }; copies[m] = copy; made.Add(copy);
+                        // The pack's normal maps at full strength made the plaster in low sun look like
+                        // crumpled paper.
+                        if (copy.HasProperty("_BumpScale") && copy.GetFloat("_BumpScale") > 0.4f) copy.SetFloat("_BumpScale", 0.35f);
+                    }
                     mats[k] = copy;
                 }
                 r.sharedMaterials = mats;
@@ -375,7 +381,7 @@ namespace OctoDrive
             foreach (var mf in car.GetComponentsInChildren<MeshFilter>())
             {
                 var mr = mf.GetComponent<MeshRenderer>();
-                if (mr == null || mf.sharedMesh == null) continue;
+                if (mr == null || mf.sharedMesh == null || mf.name == "Contact shadow") continue;
                 var mats = mr.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++) if (mats[i] == caliper) mats[i] = plain; // red calipers on every car looked fake
                 for (int i = 0; i < mf.sharedMesh.subMeshCount && i < mats.Length; i++)
@@ -399,6 +405,7 @@ namespace OctoDrive
             var flat = new GameObject(car.name, typeof(MeshFilter), typeof(MeshRenderer));
             flat.GetComponent<MeshFilter>().sharedMesh = mesh;
             flat.GetComponent<MeshRenderer>().sharedMaterials = order.ToArray();
+            CarModel.ContactShadow(flat); // kept apart: merged in, it would cast a shadow of its own
             Object.DestroyImmediate(car);
             return flat;
         }
