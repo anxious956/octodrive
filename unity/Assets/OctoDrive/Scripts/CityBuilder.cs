@@ -1,4 +1,4 @@
-﻿// Builds the city from the same layout as the web simulator (src/city.ts): a 6 x 6 grid of
+// Builds the city from the same layout as the web simulator (src/city.ts): a 6 x 6 grid of
 // two-lane roads, blocks of buildings and parks, and a traffic light on every approach.
 // Static parts are merged into a few large meshes per material, so the city draws quickly.
 using System.Collections.Generic;
@@ -942,6 +942,8 @@ namespace OctoDrive
         readonly Rng apt = new Rng(6113);
         /// <summary>Each apartment block: centre x, z and size across x, z (simulator coordinates).</summary>
         public readonly List<Vector4> apartments = new List<Vector4>();
+        /// <summary>Indices into <see cref="apartments"/> of the blocks with a hipped tiled roof.</summary>
+        public readonly List<int> hipped = new List<int>();
         Material[] aptPlaster;
         Material acUnit, solarPanel, tankWhite, soffit, stain, potClay, leaf, dishWhite;
         Material[] parapets, slabs, cloths;
@@ -1056,6 +1058,7 @@ namespace OctoDrive
                 // A hipped tiled roof as most Turkish apartments have, overhanging the walls by half a metre,
                 // with a dark soffit under the overhang and a ridge of capping tiles.
                 const float OVER = 0.5f;
+                hipped.Add(apartments.Count - 1);
                 bool ridgeX = w > d;
                 float span = (ridgeX ? d : w) + 2 * OVER, length = (ridgeX ? w : d) + 2 * OVER, rise = span * 0.26f;
                 Box(soffit, cx, top + 0.34f, cz, w + 2 * OVER, 0.06f, d + 2 * OVER);

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 // Renders still pictures of the scene without opening the editor window:
 // Unity.exe -batchmode -projectPath ... -executeMethod OctoDrive.EditorTools.Capture.Run -quit
 // Pictures go to the project's Captures folder.
@@ -142,8 +142,12 @@ namespace OctoDrive.EditorTools
             if (sim.city != null && sim.city.apartments.Count > 0)
             {
                 float mid = World.CITY / 2f; Vector4 pick = sim.city.apartments[0]; float best = float.MaxValue;
-                foreach (var a in sim.city.apartments)
+                // Prefer a block with a tiled roof, so the roof is in the picture.
+                var pool = new List<int>(sim.city.hipped);
+                if (pool.Count == 0) for (int i = 0; i < sim.city.apartments.Count; i++) pool.Add(i);
+                foreach (int i in pool)
                 {
+                    var a = sim.city.apartments[i];
                     float d = (a.x - mid) * (a.x - mid) + (a.y - mid) * (a.y - mid);
                     if (d < best) { best = d; pick = a; }
                 }
@@ -154,8 +158,8 @@ namespace OctoDrive.EditorTools
                 {
                     sim.mood = mood; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
                     var cam = sim.mainCamera.transform;
-                    cam.position = World.ToUnity(roadX + s * (World.HALF + 2.5f), 1.6f, pick.y - 14f);
-                    cam.rotation = Quaternion.LookRotation(World.ToUnity(pick.x, 9f, pick.y + 4f) - cam.position);
+                    cam.position = World.ToUnity(roadX + s * (World.HALF + 2.5f), 1.6f, pick.y - 24f);
+                    cam.rotation = Quaternion.LookRotation(World.ToUnity(pick.x, 13f, pick.y + 2f) - cam.position);
                     sim.weather.ReflectFrom(World.ToUnity(pick.x, 0f, pick.y));
                     RenderTo(sim, mood == Mood.Day ? "14-apartments" : "15-apartments-night");
                 }
