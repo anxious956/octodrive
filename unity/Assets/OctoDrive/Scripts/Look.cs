@@ -12,7 +12,7 @@ namespace OctoDrive
         public const string Folder = "OctoDrive";
         static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
 
-        public static readonly Color TAXI = new Color(0.95f, 0.72f, 0.05f);
+        public static readonly Color TAXI = new Color(0.98f, 0.80f, 0.10f); // lemon-mustard: 0.72 green read orange
         public static bool Taxi(Color c) => c == TAXI;
         static Material taxiSign;
         /// <summary>The roof sign of a taxi, its material lit a little at night (register it with the weather's

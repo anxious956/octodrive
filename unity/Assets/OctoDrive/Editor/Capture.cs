@@ -159,6 +159,35 @@ namespace OctoDrive.EditorTools
                     Debug.Log("OctoDrive capture: detailed copies for 13-traffic:" + sim.NearReport());
                 }
             }
+            // The taxi nearest the ego, three-quarters from the front, by day and by night (its roof sign lit).
+            foreach (var mood in new[] { Mood.Day, Mood.Night })
+            {
+                sim.mood = mood; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                var ego = sim.egoCar.transform.position;
+                GameObject taxi = null; float best = float.MaxValue;
+                for (int i = 0; i < sim.npcCars.Count; i++)
+                {
+                    if (!Look.Taxi(Look.Paints[sim.sim.traffic.npcs[i].paint])) continue;
+                    var p = sim.npcCars[i].transform.position;
+                    bool inCity = -p.x > 10f && -p.x < World.CITY - 10f && p.z > 10f && p.z < World.CITY - 10f;
+                    float d = (p - ego).sqrMagnitude * (inCity ? 1f : 50f);
+                    if (d < best) { best = d; taxi = sim.npcCars[i]; }
+                }
+                if (taxi == null) { Debug.LogWarning("OctoDrive capture: no taxi in the traffic"); break; }
+                var at = taxi.transform.position;
+                var cam = sim.mainCamera.transform;
+                foreach (var side in new[] { 1f, -1f })
+                    foreach (var ahead in new[] { 4.5f, -4.5f })
+                    {
+                        cam.position = at + taxi.transform.right * 4.5f * side + taxi.transform.forward * ahead + Vector3.up * 1.5f;
+                        if (InView(sim.sim, cam.position, at + Vector3.up * 0.9f)) goto aimedTaxi;
+                    }
+                aimedTaxi:
+                cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.9f - cam.position);
+                sim.weather.ReflectFrom(at);
+                RenderTo(sim, mood == Mood.Day ? "17-taxi" : "18-taxi-night");
+                Debug.Log($"OctoDrive capture: taxi {sim.npcCars.IndexOf(taxi)} at {at}, {Mathf.Sqrt(best):0} m from the ego;" + sim.NearReport());
+            }
             // Apartments from the far pavement, by day and by night: the block nearest the city's middle
             // that faces a north-south road.
             if (sim.city != null && sim.city.apartments.Count > 0)

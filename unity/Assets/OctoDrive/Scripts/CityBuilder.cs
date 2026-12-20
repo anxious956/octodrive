@@ -1551,6 +1551,22 @@ namespace OctoDrive
                             // Printed on both faces, as real arm signs are: the bare back read as a blank grey board.
                             Add(Look.Quad, StreetSign(street), Matrix4x4.TRS(ToUnity(sx2, 7.42f, sz2) - Facing(-dx, -dz) * new Vector3(0, 0, 0.03f), Facing(-dx, -dz), new Vector3(1.7f, 0.42f, 1f)));
 
+                            // A visor over each lamp: a hood and two cheeks standing out towards the driver, as every
+                            // real signal has; the bare lamps on a flat box read as a toy (critic, round 60).
+                            bool across = axis == Axis.NS; // the lamp face runs along x for a north-south approach
+                            foreach (var group in lamps)
+                                foreach (var l in group)
+                                {
+                                    float wide = 2f * l.r + 0.08f, deep = 0.24f;
+                                    float ox = l.x - dx * (deep / 2f - 0.02f), oz = l.z - dz * (deep / 2f - 0.02f);
+                                    Box(dark, ox, l.y + l.r + 0.01f, oz, across ? wide : deep, 0.025f, across ? deep : wide);
+                                    foreach (float s in new[] { -1f, 1f })
+                                    {
+                                        float cx2 = ox + (across ? s * (l.r + 0.03f) : 0f), cz2 = oz + (across ? 0f : s * (l.r + 0.03f));
+                                        Box(dark, cx2, l.y, cz2, across ? 0.02f : deep, l.r + 0.02f, across ? deep : 0.02f);
+                                    }
+                                }
+
                             var sig = new SignalLamps { i = i, j = j, axis = axis };
                             sig.red = LampGroup(lamps[0], -dx, -dz, "Red");
                             sig.yellow = LampGroup(lamps[1], -dx, -dz, "Yellow");
