@@ -365,6 +365,91 @@ namespace OctoDrive.EditorTools
 
         /// <summary>Drives the car by hand in a tight circle for a while, then straight on: it must stop at
         /// buildings and count crashes, never end up inside a building lot.</summary>
+        /// <summary>Times frames as on screen: 20 s of autopilot driving in the chase view at 1920x1080, each
+        /// frame the simulation steps, the sync (people, near cars, reflections) and both cameras, waiting for
+        /// the GPU to finish. Writes Captures/bench.txt.</summary>
+        public static void Bench()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            DynamicGI.UpdateEnvironment();
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init();
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.mood = Mood.Day;
+            sim.Advance(14f);
+            // OCTO_BENCH_SCALE=0.5 renders a quarter of the pixels: if the frame then takes as long, the
+            // processor is the limit, not the graphics card.
+            float scale = float.TryParse(System.Environment.GetEnvironmentVariable("OCTO_BENCH_SCALE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sc) ? sc : 1f;
+            var rt = new RenderTexture((int)(1920 * scale), (int)(1080 * scale), 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            var one = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            var sb = new System.Text.StringBuilder();
+            foreach (var mood in new[] { Mood.Day, Mood.Night })
+            {
+                sim.mood = mood; sim.Sync(true);
+                var ms = new List<double>(); double cpuSum = 0, stepSum = 0, submitSum = 0;
+                for (int f = 0; f < 60 * 20 + 30; f++)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    sim.sim.Step(1f / 60f);
+                    double step = sw.Elapsed.TotalMilliseconds;
+                    if (f == 30) System.Array.Clear(sim.syncMs, 0, 4);
+                    sim.Sync(false, 1f / 60f);
+                    double cpu = sw.Elapsed.TotalMilliseconds;
+                    sim.mainCamera.targetTexture = rt;
+                    sim.mainCamera.Render();
+                    sim.mainCamera.targetTexture = null;
+                    sim.display.camera.Render();
+                    double submit = sw.Elapsed.TotalMilliseconds - cpu;
+                    RenderTexture.active = rt;
+                    one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); // waits for the GPU
+                    RenderTexture.active = null;
+                    if (f < 30) continue; // warm-up
+                    ms.Add(sw.Elapsed.TotalMilliseconds); cpuSum += cpu; stepSum += step; submitSum += submit;
+                }
+                ms.Sort();
+                double avg = 0; foreach (var m in ms) avg += m; avg /= ms.Count;
+                long tris = 0; int renderers = 0;
+                foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                {
+                    if (!r.enabled) continue;
+                    var mf = r.GetComponent<MeshFilter>();
+                    if (mf == null || mf.sharedMesh == null) continue;
+                    renderers++;
+                    if ((r.transform.position - sim.mainCamera.transform.position).sqrMagnitude < 80f * 80f)
+                        tris += (long)mf.sharedMesh.GetIndexCount(0) / 3 * 1 + SubTris(mf.sharedMesh);
+                }
+                if (mood == Mood.Day)
+                {
+                    // What the many renderers are: counted by the city's top-level groups and by name.
+                    var groups = new Dictionary<string, int[]>();
+                    foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                    {
+                        if (!r.enabled) continue;
+                        var t = r.transform; string top = t.name;
+                        while (t.parent != null && t.parent.parent != null) t = t.parent;
+                        string key = t.name.Split(' ', '(', '_')[0] + " / " + r.name.Split(' ', '(', '_', '.')[0];
+                        if (!groups.TryGetValue(key, out var c)) groups[key] = c = new int[2];
+                        c[0]++; if (r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off) c[1]++;
+                    }
+                    var list = new List<KeyValuePair<string, int[]>>(groups);
+                    list.Sort((a, b) => b.Value[0].CompareTo(a.Value[0]));
+                    for (int i = 0; i < Mathf.Min(40, list.Count); i++) sb.AppendLine($"  {list[i].Value[0],6} renderers, {list[i].Value[1],6} cast shadows: {list[i].Key}");
+                }
+                string line = $"{mood}: frame avg {avg:0.0} ms ({1000 / avg:0} fps), median {ms[ms.Count / 2]:0.0}, 95% {ms[(int)(ms.Count * 0.95)]:0.0}, worst {ms[ms.Count - 1]:0.0} ms; cpu part avg {cpuSum / ms.Count:0.0} ms (step {stepSum / ms.Count:0.0}, people {sim.syncMs[0] / ms.Count:0.0}, weather {sim.syncMs[1] / ms.Count:0.0}, near cars {sim.syncMs[2] / ms.Count:0.0}, reflections {sim.syncMs[3] / ms.Count:0.0}); cameras' cpu {submitSum / ms.Count:0.0} ms, the rest waiting on the GPU; triangles within 80 m {tris / 1000000.0:0.0} M, mesh renderers {renderers}";
+                sb.AppendLine(line);
+                Debug.Log("OctoDrive bench " + line);
+            }
+            Directory.CreateDirectory("Captures");
+            File.WriteAllText("Captures/bench.txt", sb.ToString());
+        }
+
+        static long SubTris(Mesh m)
+        {
+            long t = 0;
+            for (int i = 1; i < m.subMeshCount; i++) t += (long)m.GetIndexCount(i) / 3;
+            return t;
+        }
+
         public static void CrashTest()
         {
             EditorSceneManager.OpenScene(Setup.ScenePath);

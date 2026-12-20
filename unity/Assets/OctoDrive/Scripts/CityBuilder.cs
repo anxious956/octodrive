@@ -776,6 +776,7 @@ namespace OctoDrive
             new Color(0.55f, 0.50f, 0.42f), new Color(0.14f, 0.22f, 0.18f), new Color(0.26f, 0.17f, 0.11f),
         };
         public readonly List<GameObject> parkedCars = new List<GameObject>();
+        static readonly Dictionary<(Material, int), Material> leafShades = new Dictionary<(Material, int), Material>();
         /// <summary>The detailed car model, if there is one: parked cars are it up close, the light body far off.</summary>
         public GameObject detailModel; public float detailScale = 1f;
         static readonly string[] Plates = { "34 KL 208", "06 BT 771", "35 FN 419", "16 AE 552", "34 ZR 903", "07 MS 126" };
@@ -1324,21 +1325,32 @@ namespace OctoDrive
                     if (m.HasProperty(LEAF_CLIP)) m.SetFloat(LEAF_CLIP, Mathf.Max(m.GetFloat(LEAF_CLIP), 0.32f));
                 }
                 // Every tree its own shade of green: lighter or darker, yellower or greyer, by up to a tenth.
+                // Twelve shared shades (four lightnesses, three warmths) rather than a property block per tree:
+                // a block takes the renderer off the SRP batcher, and 7000 leaf renderers drawn the slow way,
+                // in the view and three shadow cascades, held the frame rate near 30.
                 {
                     const string LEAVES = "Color_118e71b9c10c4eed91eea60a3ba568b1";
                     float bright = 0.9f + rnd.Next() * 0.2f, warm = (rnd.Next() - 0.5f) * 0.12f;
-                    var shift = new Color(bright * (1f + warm), bright, bright * (1f - warm * 1.5f), 1f);
-                    var block = new MaterialPropertyBlock();
+                    int bi = Mathf.Clamp(Mathf.RoundToInt((bright - 0.9f) / 0.2f * 3f), 0, 3);
+                    int wi = Mathf.Clamp(Mathf.RoundToInt((warm / 0.12f + 0.5f) * 2f), 0, 2);
+                    float qb = 0.9f + bi * 0.2f / 3f, qw = (wi / 2f - 0.5f) * 0.12f;
+                    var shift = new Color(qb * (1f + qw), qb, qb * (1f - qw * 1.5f), 1f);
                     foreach (var r in tree.GetComponentsInChildren<Renderer>())
                     {
-                        var mats = r.sharedMaterials;
+                        var mats = r.sharedMaterials; bool changed = false;
                         for (int k = 0; k < mats.Length; k++)
                         {
                             if (mats[k] == null || !mats[k].HasProperty(LEAVES)) continue;
-                            block.Clear();
-                            block.SetColor(LEAVES, mats[k].GetColor(LEAVES) * shift);
-                            r.SetPropertyBlock(block, k);
+                            var key = (mats[k], bi * 3 + wi);
+                            if (!leafShades.TryGetValue(key, out var shade))
+                            {
+                                shade = new Material(mats[k]) { name = mats[k].name + " shade " + key.Item2 };
+                                shade.SetColor(LEAVES, mats[k].GetColor(LEAVES) * shift);
+                                leafShades[key] = shade;
+                            }
+                            mats[k] = shade; changed = true;
                         }
+                        if (changed) r.sharedMaterials = mats;
                     }
                 }
                 return;

@@ -288,17 +288,25 @@ namespace OctoDrive
                 var wheels = npcCars[n].GetComponent<WheelRig>();
                 if (wheels != null) wheels.Drive(c.v, 0f, dt);
             }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             city.UpdateSignals(sim.time);
             sim.people?.SetMood((int)mood, mood == Mood.Rain || mood == Mood.Night);
             sim.people?.Update(sim.time);
             people?.Update();
+            syncMs[0] += clock.Elapsed.TotalMilliseconds; clock.Restart();
             display.Sync(sim);
             weather.viewCamera = mainCamera;
             weather.Apply(mood, sun);
+            syncMs[1] += clock.Elapsed.TotalMilliseconds; clock.Restart();
             PlaceCamera(snapCamera, dt);
             if (mainCamera != null) NearDetail(mainCamera.transform.position, dt);
+            syncMs[2] += clock.Elapsed.TotalMilliseconds; clock.Restart();
             if (mainCamera != null) weather.Follow(mainCamera.transform.position, egoPos, dt, snapCamera);
+            syncMs[3] += clock.Elapsed.TotalMilliseconds;
         }
+
+        /// <summary>Time spent in Sync, summed: signals and people, display and weather, camera and near cars, reflections.</summary>
+        public readonly double[] syncMs = new double[4];
 
         class NearCar { public GameObject car; public List<Renderer> brakes; public Material paint; public WheelRig wheels; public int npc; public GameObject taxi; }
         const int NEAR_CARS = 12;

@@ -77,6 +77,28 @@ namespace OctoDrive.EditorTools
             Debug.Log("OctoDrive car report written");
         }
 
+        /// <summary>Each part of the car with its triangles, largest first, to Captures/car-parts.txt.</summary>
+        public static void CarParts()
+        {
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(EgoCar);
+            var inst = Object.Instantiate(go);
+            var rows = new List<(long tris, string line)>();
+            foreach (var mf in inst.GetComponentsInChildren<MeshFilter>())
+            {
+                var r = mf.GetComponent<Renderer>(); var m = mf.sharedMesh;
+                if (m == null) continue;
+                long t = 0; for (int i = 0; i < m.subMeshCount; i++) t += m.GetIndexCount(i) / 3;
+                string mats = string.Join(",", System.Array.ConvertAll(r.sharedMaterials, x => x == null ? "null" : x.name));
+                rows.Add((t, $"{t,9} {mf.name} | {mats} | centre {r.bounds.center} size {r.bounds.size} | lods {m.lodCount}"));
+            }
+            rows.Sort((a, b) => b.tris.CompareTo(a.tris));
+            var sb = new StringBuilder();
+            foreach (var row in rows) sb.AppendLine(row.line);
+            Object.DestroyImmediate(inst);
+            Directory.CreateDirectory("Captures");
+            File.WriteAllText("Captures/car-parts.txt", sb.ToString());
+        }
+
         /// <summary>Checks the car's surfaces: faces whose winding disagrees with their normals, or that face inwards.</summary>
         public static void CarFaces()
         {

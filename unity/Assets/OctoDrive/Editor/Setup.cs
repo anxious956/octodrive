@@ -43,7 +43,7 @@ namespace OctoDrive.EditorTools
         {
             string path = Settings + "/OctoDrive URP.asset";
             var existing = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
-            if (existing != null) { TuneOcclusion(Settings + "/OctoDrive Renderer.asset"); return existing; }
+            if (existing != null) { TuneOcclusion(Settings + "/OctoDrive Renderer.asset"); TuneShadows(existing); return existing; }
 
             // URP's own helper, so the renderer gets its default post-processing data.
             var create = typeof(UniversalRenderPipelineAsset).GetMethod("CreateRendererAsset", BindingFlags.NonPublic | BindingFlags.Static);
@@ -77,10 +77,11 @@ namespace OctoDrive.EditorTools
             Set(so, "m_RenderScale", 1f);
             Set(so, "m_MainLightShadowsSupported", true);
             Set(so, "m_MainLightShadowmapResolution", 4096);
-            Set(so, "m_ShadowDistance", 130f); // sharper cascades near the car
-            Set(so, "m_ShadowCascadeCount", 4);
+            Set(so, "m_ShadowDistance", 100f); // sharper cascades near the car
+            Set(so, "m_ShadowCascadeCount", 2);
+            Set(so, "m_Cascade2Split", 0.2f);
             Set(so, "m_SoftShadowsSupported", true);
-            Set(so, "m_SoftShadowQuality", 3);
+            Set(so, "m_SoftShadowQuality", 2);
             Set(so, "m_ShadowDepthBias", 1.3f);
             Set(so, "m_ShadowNormalBias", 1.6f); // no speckled self-shadow on the car's curved paint
             Set(so, "m_SupportsCameraDepthTexture", true);
@@ -88,6 +89,19 @@ namespace OctoDrive.EditorTools
             Set(so, "m_AdditionalLightsPerObjectLimit", 8);
             so.ApplyModifiedPropertiesWithoutUndo();
             return asset;
+        }
+
+        /// <summary>Sun shadows to 100 m in two cascades (the first 20 m) at medium softness: 220 m in four at
+        /// high softness drew every caster four times over, and the frame waited on the processor.</summary>
+        static void TuneShadows(UniversalRenderPipelineAsset asset)
+        {
+            var so = new SerializedObject(asset);
+            Set(so, "m_ShadowDistance", 100f);
+            Set(so, "m_ShadowCascadeCount", 2);
+            Set(so, "m_Cascade2Split", 0.2f);
+            Set(so, "m_SoftShadowQuality", 2);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(asset);
         }
 
         /// <summary>Stronger, wider ambient occlusion on the saved renderer: cars sat on the road without the dark

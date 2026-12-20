@@ -37,4 +37,6 @@
 
 # Downloaded car model (CGTrader, royalty free, 85 MB): keep it out of git
 /Assets/Cars/
+/Assets/People/
+/Assets/People.meta
 /Assets/Cars.meta

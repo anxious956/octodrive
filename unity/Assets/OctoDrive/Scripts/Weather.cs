@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace OctoDrive
 {
@@ -71,7 +72,7 @@ namespace OctoDrive
         Camera probeCamera;
         public RenderTexture cube;
         float probeAge = 99f;
-        int probeFace;
+        int probeFace, probeTick;
         Material tailGlow;
         readonly List<(Transform t, Vector3 at)> streaks = new List<(Transform, Vector3)>();
         GameObject egoCar;
@@ -219,7 +220,12 @@ namespace OctoDrive
             camGo.transform.SetParent(parent, false);
             probeCamera = camGo.AddComponent<Camera>();
             probeCamera.enabled = false;
-            probeCamera.nearClipPlane = 0.5f; probeCamera.farClipPlane = 500f;
+            probeCamera.nearClipPlane = 0.5f; probeCamera.farClipPlane = 300f;
+            // No shadows, depth or colour copies in the reflections: they are blurred on the paint, and one face
+            // cost 14 ms a frame with them.
+            var probeData = camGo.AddComponent<UniversalAdditionalCameraData>();
+            probeData.renderShadows = false; probeData.renderPostProcessing = false;
+            probeData.requiresDepthOption = CameraOverrideOption.Off; probeData.requiresColorOption = CameraOverrideOption.Off;
             probeCamera.clearFlags = CameraClearFlags.Skybox;
             probeCamera.cullingMask = ~(1 << CarModel.LAYER); // a car must not reflect itself
             // The cube map is the scene's environment reflection: a ReflectionProbe component holding a
@@ -507,10 +513,11 @@ namespace OctoDrive
             }
 
             // Reflections: all six faces at once only when asked; otherwise one face a frame, so there is
-            // never one heavy frame (that caused a stutter twice a second).
+            // never one heavy frame (that caused a stutter twice a second), and only every other frame: the whole
+            // cube is then 0.2 s old at 60 frames a second, too little to see on the paint.
             probeCamera.transform.position = car + Vector3.up * 3.5f; // above the roof, clear of the trees beside the car
             if (now) probeCamera.RenderToCubemap(cube);
-            else { probeCamera.RenderToCubemap(cube, 1 << probeFace); probeFace = (probeFace + 1) % 6; }
+            else if ((probeTick++ & 1) == 0) { probeCamera.RenderToCubemap(cube, 1 << probeFace); probeFace = (probeFace + 1) % 6; }
         }
     }
 }
