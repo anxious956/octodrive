@@ -208,7 +208,7 @@ namespace OctoDrive
             var yellow = Look.Get("LineYellow");
             var grime = Look.Get("Grime");
             var dust = new Material(grime) { name = "Gutter dust" };
-            dust.SetColor("_BaseColor", new Color(0.50f, 0.45f, 0.37f, 0.42f));
+            dust.SetColor("_BaseColor", new Color(0.50f, 0.45f, 0.37f, 0.6f));
             dust.renderQueue = grime.renderQueue + 1;
             float margin = HALF + 4.5f;
             var segments = new List<Vector2> { new Vector2(-EXT, RoadPos(0) - margin) };
@@ -242,7 +242,7 @@ namespace OctoDrive
                         // Oil dripped down the middle of each lane, between the tyre tracks, and pale dust and
                         // grit swept into the gutter by the traffic (critic, round 52).
                         foreach (float lane in new[] { -5.25f, -1.75f, 1.75f, 5.25f })
-                            foreach (float w in new[] { 0.8f, 0.4f })
+                            foreach (float w in new[] { 0.9f, 0.6f, 0.35f })
                                 Line(grime, axis, r, lane, a, b, w, 0.031f);
                         foreach (float side in new[] { -1f, 1f })
                             foreach (float w in new[] { 0.35f, 0.2f })
