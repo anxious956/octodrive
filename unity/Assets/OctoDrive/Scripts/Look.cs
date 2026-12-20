@@ -741,8 +741,14 @@ namespace OctoDrive
                         room *= 0.88f + 0.12f * Fbm(x / 40f, y / 40f, 31);
                         // Glass: the albedo is the dim room seen through it; reflections come from the glossy surface.
                         c = room * 0.16f;
-                        metal = 0.15f; smooth = 0.96f;
-                        glowC = room * 0.85f;
+                        metal = 0.3f; smooth = 0.96f - 0.12f * Fbm(x / 18f, y / 18f, 37); // smudged, and mirroring the street more
+                        // Lit warm (3500-4000 K), and two of the four bays closed with the lights off: a street
+                        // of shops at night is half dark, not a row of white light boxes (critic, round 57).
+                        bool closed = kind == 2 || kind == 6;
+                        glowC = room * new Color(1f, 0.86f, 0.66f) * (closed ? 0.06f : 0.6f);
+                        // Dust and splashes up the bottom of the glass.
+                        float grime = window ? Mathf.Clamp01(1f - wy / 0.14f) * (0.6f + 0.4f * Fbm(x / 9f, y / 30f, 38)) : 0f;
+                        if (grime > 0f) { c = Color.Lerp(c, new Color(0.30f, 0.28f, 0.25f), grime * 0.55f); smooth -= grime * 0.4f; glowC *= 1f - grime * 0.6f; }
                         if (window && (Mathf.Abs(fx - 0.36f) < 0.006f)) { c = new Color(0.15f, 0.15f, 0.16f); glowC = Color.black; }
                     }
                     else if (frame || (fy >= 0.74f && fy < 0.80f)) { c = new Color(0.13f, 0.13f, 0.14f); metal = 0.7f; smooth = 0.55f; }

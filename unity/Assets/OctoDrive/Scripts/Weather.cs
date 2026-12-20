@@ -395,7 +395,7 @@ namespace OctoDrive
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 // A third less fill than before, and bluer, against a warmer, stronger sun: the shade read only
                 // 1.5 stops under the sunlit road, flat and hazy; a photo at noon shows 2.5-3 (critic, round 52).
-                RenderSettings.ambientSkyColor = new Color(0.62f, 0.67f, 0.76f) * 2.0f; // cool grey, not blue: shaded asphalt B/R was 2.3, a photo shows ~1.3 // the shade on the road must stay readable: sRGB 45-55
+                RenderSettings.ambientSkyColor = new Color(0.65f, 0.68f, 0.74f) * 2.0f; // cool grey, not blue: shaded asphalt B/R was 2.3, a photo shows ~1.3 // the shade on the road must stay readable: sRGB 45-55
                 RenderSettings.ambientEquatorColor = new Color(0.52f, 0.55f, 0.60f) * 1.35f; // light off the sunlit fronts across the street
                 RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.8f; // at 0.65 a building's shadow on the road went black, its texture lost
             }
@@ -427,7 +427,7 @@ namespace OctoDrive
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = cube;
 
-            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name.StartsWith("Shop") ? Mathf.Max(0.55f, p.windows * 0.9f) : p.windows)); // open shops are lit inside by day too
+            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name.StartsWith("Shop") ? Mathf.Max(0.75f, p.windows * 0.9f) : p.windows)); // open shops are lit inside by day too
             foreach (var pair in modelGlow)
             {
                 pair.Key.EnableKeyword("_EMISSION");

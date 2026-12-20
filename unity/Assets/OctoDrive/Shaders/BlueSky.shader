@@ -10,7 +10,7 @@ Shader "OctoDrive/Blue Sky"
         _Rotation ("Rotation", Range(0, 360)) = 0
         [NoScaleOffset] _Tex ("Cubemap (HDR)", Cube) = "grey" {}
         _Zenith ("Overhead colour shift", Color) = (0.54, 0.60, 1.0, 1)
-        _ClearSky ("Clear blue gradient", Range(0, 1)) = 0.65
+        _ClearSky ("Clear blue gradient", Range(0, 1)) = 0.5
     }
     SubShader
     {
@@ -66,7 +66,7 @@ Shader "OctoDrive/Blue Sky"
                 // horizon and a deep blue overhead. Its brightness follows the photo's, so clouds still show,
                 // the horizon taking the photo's brightness and the zenith falling darker (critic, round 53).
                 half3 horizon = GammaToLinearSpace(half3(0.75, 0.82, 0.90));
-                half3 zenith = GammaToLinearSpace(half3(0.40, 0.55, 0.80)); // 0.30/0.48/0.80 came out royal blue
+                half3 zenith = GammaToLinearSpace(half3(0.45, 0.57, 0.74)); // 0.30/0.48/0.80 came out royal blue
                 half3 grad = lerp(horizon, zenith, smoothstep(0.08, 0.65, up));
                 half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
                 half3 clear = grad * (lum / dot(horizon, half3(0.2126, 0.7152, 0.0722)));

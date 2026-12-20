@@ -667,6 +667,15 @@ namespace OctoDrive
             new[] { "ŞİMŞEK BERBER", "KUAFÖR" },
         };
 
+        Material[] awnings; Material shutterBox;
+        Material[] Awnings => awnings ??= new[]
+        {
+            Look.Solid("Awning green", new Color(0.12f, 0.30f, 0.18f), 0.15f), Look.Solid("Awning red", new Color(0.46f, 0.12f, 0.10f), 0.15f),
+            Look.Solid("Awning navy", new Color(0.12f, 0.16f, 0.28f), 0.15f), Look.Solid("Awning beige", new Color(0.62f, 0.55f, 0.42f), 0.15f),
+            Look.Solid("Awning orange", new Color(0.62f, 0.32f, 0.10f), 0.15f),
+        };
+        Material ShutterBox => shutterBox ??= Look.Solid("Shutter box", new Color(0.26f, 0.27f, 0.28f), 0.35f, 0.4f);
+
         void ShopNames(float cx, float cz, float w, float d, float y, int variant)
         {
             float hx = w / 2f, hz = d / 2f;
@@ -685,6 +694,18 @@ namespace OctoDrive
                 for (int k = 0; k < bays; k++)
                 {
                     int kind = Look.ShopKinds[variant][k % 4];
+                    // Over the window: a fabric awning on two in five, a roller-shutter box on most of the rest.
+                    float pick = furn.Next();
+                    var over = o + Vector3.Lerp(a, b, (k + 0.36f) / bays) + Vector3.up * -0.66f;
+                    var face = Quaternion.LookRotation(n);
+                    if (kind != 3 && pick < 0.4f)
+                    {
+                        var cloth = Awnings[Mathf.FloorToInt(furn.Next() * Awnings.Length) % Awnings.Length];
+                        Add(Look.Cube, cloth, Matrix4x4.TRS(over + n * 0.6f + Vector3.up * -0.26f, face * Quaternion.Euler(24f, 0f, 0f), new Vector3(bay * 0.64f, 0.04f, 1.3f)));
+                        Add(Look.Cube, cloth, Matrix4x4.TRS(over + n * 1.19f + Vector3.up * -0.65f, face, new Vector3(bay * 0.64f, 0.22f, 0.02f))); // valance
+                    }
+                    else if (kind == 3 || pick < 0.8f)
+                        Add(Look.Cube, ShutterBox, Matrix4x4.TRS(over + n * 0.13f + Vector3.up * -0.05f, face, new Vector3(bay * 0.66f, 0.26f, 0.26f)));
                     if (kind == 3) continue;
                     var choice = TitlesByKind[kind];
                     string title = choice[Mathf.FloorToInt(furn.Next() * choice.Length)];
