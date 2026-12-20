@@ -994,6 +994,8 @@ namespace OctoDrive
         /// <summary>Each apartment block: centre x, z and size across x, z (simulator coordinates).</summary>
         public readonly List<Vector4> apartments = new List<Vector4>();
         /// <summary>Indices into <see cref="apartments"/> of the blocks with a hipped tiled roof.</summary>
+        /// <summary>Which row of shops (Look.ShopKinds) each apartment block has, by its index in apartments.</summary>
+        public readonly List<int> shopRows = new List<int>();
         public readonly List<int> hipped = new List<int>();
         /// <summary>Height of the eaves of each block in <see cref="hipped"/>.</summary>
         public readonly List<float> hippedTop = new List<float>();
@@ -1056,6 +1058,7 @@ namespace OctoDrive
 
             Solid(cx, cz, w - 0.5f, d - 0.5f);
             int shops = Mathf.FloorToInt(furn.Next() * 3f) % 3;
+            shopRows.Add(shops);
             Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get(shops == 0 ? "Shop" : shops == 1 ? "Shop2" : "Shop3"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
             ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP - 0.51f, shops);
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f);

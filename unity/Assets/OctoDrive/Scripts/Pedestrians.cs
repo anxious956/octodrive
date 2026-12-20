@@ -7,7 +7,7 @@ namespace OctoDrive
 {
     public class Pedestrians
     {
-        class Figure { public Transform root, legL, legR, armL, armR; public Walkers.Walker w; }
+        class Figure { public Transform root, legL, legR, armL, armR; public Walkers.Walker w; public float stride = STRIDE; }
 
         readonly List<Figure> figures = new List<Figure>();
         public IEnumerable<Transform> Figures { get { foreach (var f in figures) yield return f.root; } }
@@ -65,6 +65,9 @@ namespace OctoDrive
                 float height = (1.55f + look.Next() * 0.35f) / 1.83f, build = 0.9f + look.Next() * 0.2f;
                 if (look.Next() < 0.05f) height = 0.6f + look.Next() * 0.1f;
                 var f = Build(root, Pick(tops), Pick(bottoms), Pick(skins), Pick(hair), shoes[Mathf.FloorToInt(look.Next() * shoes.Length) % shoes.Length], height, build);
+                // Each their own pace: a stride 10% longer or shorter, scaled with height (from the figure count, so
+                // the look stream above is unchanged).
+                f.stride = STRIDE * height * (0.9f + 0.2f * Mathf.Repeat(Mathf.Sin(figures.Count * 12.9898f) * 43758.55f, 1f));
                 if (look.Next() < 0.15f)
                 {
                     // A shopping bag or a handbag in one hand, swinging with the arm.
@@ -140,11 +143,11 @@ namespace OctoDrive
                 var w = f.w;
                 if (f.root.gameObject.activeSelf != w.active) f.root.gameObject.SetActive(w.active);
                 if (!w.active) continue;
-                float swing = w.stopped ? 0f : Mathf.Sin(w.step / STRIDE * Mathf.PI * 2f);
+                float swing = w.stopped ? 0f : Mathf.Sin(w.step / f.stride * Mathf.PI * 2f);
                 f.root.SetPositionAndRotation(World.ToUnity(w.x, Mathf.Max(0.01f, World.Ground(w.x, w.z)) + Mathf.Abs(swing) * 0.03f, w.z), World.Yaw(w.heading));
                 // A walking stance even mid-stride (one foot a little ahead), and a slight sway from side to side,
                 // so no single frame catches someone standing to attention.
-                float stance = w.stopped ? 0f : 5f, sway = w.stopped ? 0f : Mathf.Cos(w.step / STRIDE * Mathf.PI * 2f) * 2f;
+                float stance = w.stopped ? 0f : 5f, sway = w.stopped ? 0f : Mathf.Cos(w.step / f.stride * Mathf.PI * 2f) * 2f;
                 // Someone waiting to cross is not a statue: weight shifts from foot to foot, a look up and down the road.
                 if (w.crosser && (w.state == 0 || w.state == 2) && !w.stopped)
                 {
@@ -153,11 +156,12 @@ namespace OctoDrive
                     stance = 3f + Mathf.Sin(t * 0.8f) * 3f;
                     f.root.rotation *= Quaternion.Euler(0f, Mathf.Sin(t * 0.37f) * 35f, 0f);
                 }
-                f.root.rotation *= Quaternion.Euler(0, 0, sway);
+                // The shoulders turn a little against the stride, and the body leans into the walk.
+                f.root.rotation *= Quaternion.Euler(w.stopped ? 0f : 2.5f, swing * 4f, sway);
                 f.legL.localRotation = Quaternion.Euler(swing * 24f + stance, 0, 0);
                 f.legR.localRotation = Quaternion.Euler(-swing * 24f - stance, 0, 0);
-                f.armL.localRotation = Quaternion.Euler(-swing * 18f, 0, 0);
-                f.armR.localRotation = Quaternion.Euler(swing * 18f, 0, 0);
+                f.armL.localRotation = Quaternion.Euler(-swing * 25f, 0, 0); // a real arm swings about 25 degrees each way (critic, round 62)
+                f.armR.localRotation = Quaternion.Euler(swing * 25f, 0, 0);
             }
         }
     }

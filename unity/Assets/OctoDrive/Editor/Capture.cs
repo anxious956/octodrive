@@ -159,6 +159,50 @@ namespace OctoDrive.EditorTools
                     Debug.Log("OctoDrive capture: detailed copies for 13-traffic:" + sim.NearReport());
                 }
             }
+            // The third row of shops close from the street, by day and by night: the eating house and the phone
+            // shop (the first two bays of the row) on a face that looks onto a road.
+            if (sim.city != null)
+            {
+                float mid = World.CITY / 2f; Vector3 bestCam = Vector3.zero, bestAim = Vector3.zero; float best = float.MaxValue;
+                for (int i = 0; i < sim.city.apartments.Count && i < sim.city.shopRows.Count; i++)
+                {
+                    if (sim.city.shopRows[i] != 2) continue;
+                    var a = sim.city.apartments[i];
+                    float hx = (a.z - 0.5f) / 2f, hz = (a.w - 0.5f) / 2f;
+                    var o = World.ToUnity(a.x, 0f, a.y);
+                    var faces = new[]
+                    {
+                        (new Vector3(-hx, 0, -hz), new Vector3(hx, 0, -hz), Vector3.back, a.z - 0.5f),
+                        (new Vector3(hx, 0, -hz), new Vector3(hx, 0, hz), Vector3.right, a.w - 0.5f),
+                        (new Vector3(hx, 0, hz), new Vector3(-hx, 0, hz), Vector3.forward, a.z - 0.5f),
+                        (new Vector3(-hx, 0, hz), new Vector3(-hx, 0, -hz), Vector3.left, a.w - 0.5f),
+                    };
+                    foreach (var (fa, fb, n, len) in faces)
+                    {
+                        int bays = Mathf.Max(1, Mathf.RoundToInt(len / 32f)) * 4;
+                        var aim = o + Vector3.Lerp(fa, fb, 1f / bays) + Vector3.up * 2.0f; // between the first two bays
+                        var at = aim + n * 7.5f + Vector3.up * -0.4f;
+                        var sim2 = new Vector2(-at.x, at.z);
+                        bool onRoad = false;
+                        for (int r = 0; r < World.N_ROADS; r++)
+                            if (Mathf.Abs(sim2.x - World.RoadPos(r)) < World.HALF + 5f || Mathf.Abs(sim2.y - World.RoadPos(r)) < World.HALF + 5f) onRoad = true;
+                        if (!onRoad || !InView(sim.sim, at, aim + n * 0.8f)) continue; // the aim itself is on the building's edge
+                        float d = (a.x - mid) * (a.x - mid) + (a.y - mid) * (a.y - mid);
+                        if (d < best) { best = d; bestCam = at; bestAim = aim; }
+                    }
+                }
+                if (best < float.MaxValue)
+                    foreach (var mood in new[] { Mood.Day, Mood.Night })
+                    {
+                        sim.mood = mood; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                        var cam = sim.mainCamera.transform;
+                        cam.position = bestCam;
+                        cam.rotation = Quaternion.LookRotation(bestAim - bestCam);
+                        sim.weather.ReflectFrom(bestAim);
+                        RenderTo(sim, mood == Mood.Day ? "19-shops" : "20-shops-night");
+                    }
+                else Debug.LogWarning($"OctoDrive capture: no third-row shop front on a road ({sim.city.shopRows.FindAll(r => r == 2).Count} blocks of that row)");
+            }
             // The taxi nearest the ego, three-quarters from the front, by day and by night (its roof sign lit).
             foreach (var mood in new[] { Mood.Day, Mood.Night })
             {
