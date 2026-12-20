@@ -136,12 +136,31 @@ namespace OctoDrive
             Sounds();
         }
 
-        // Crash and kerb sounds, made in code: a low body thud with a metallic rattle, and a soft tyre knock.
+        // Crash and kerb sounds, made in code: a low body thud with a metallic rattle, and a soft tyre knock. The
+        // engine, tyres, wind, rain, indicator and horn come from CarSynth, fed the car's state every frame.
         AudioSource audioOut;
         AudioClip crashClip, kerbClip;
         int heardCrashes; float heardBump = -1f;
+        CarAudio carAudio;
+        bool muted;
+        int indManual; bool indSteered;
         void Sounds()
         {
+            if (carAudio == null)
+            {
+                var go = new GameObject("Car sounds");
+                go.transform.SetParent(transform, false);
+                carAudio = go.AddComponent<CarAudio>();
+            }
+            if (Input.GetKeyDown(KeyCode.V)) muted = !muted;
+            var synth = carAudio.synth;
+            var e = sim.ego;
+            synth.speed = e.v; synth.accel = e.accel; synth.steer = e.steer;
+            synth.rain = mood == Mood.Rain ? 1f : 0f;
+            synth.indicator = Indicator();
+            synth.horn = Input.GetKey(KeyCode.H);
+            synth.volume = muted ? 0f : 0.8f;
+            if (audioOut != null) audioOut.mute = muted;
             if (audioOut == null)
             {
                 audioOut = gameObject.AddComponent<AudioSource>();
@@ -184,6 +203,22 @@ namespace OctoDrive
             var clip = AudioClip.Create(name, n, 1, RATE, false);
             clip.SetData(data, 0);
             return clip;
+        }
+
+        /// <summary>The autopilot signals each turn it has planned; driving, Q and E work the stalk, and it
+        /// cancels itself once the wheel comes back from the turn, as a real one does.</summary>
+        int Indicator()
+        {
+            if (!sim.manual) { indManual = 0; indSteered = false; return -sim.plan.turn; } // a plan's +1 is a right turn
+            if (Input.GetKeyDown(KeyCode.Q)) { indManual = indManual == 1 ? 0 : 1; indSteered = false; }
+            if (Input.GetKeyDown(KeyCode.E)) { indManual = indManual == -1 ? 0 : -1; indSteered = false; }
+            if (indManual != 0)
+            {
+                float into = sim.ego.steer * indManual;
+                if (into > 0.12f) indSteered = true;
+                else if (indSteered && into < 0.04f) { indManual = 0; indSteered = false; }
+            }
+            return indManual;
         }
 
         float steerInput;
@@ -492,8 +527,9 @@ namespace OctoDrive
                 big.normal.textColor = new Color(1f, 0.25f, 0.2f, 1f - (sim.time - sim.lastCrash));
                 GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 60), $"CRASH! You hit {sim.lastCrashWhat}", big);
             }
-            string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
-            GUI.Label(new Rect(16, 12, 1100, 24), $"OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  C camera  N weather  R new start", style);
+            string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, Q/E signal, H horn, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
+            string sig = carAudio != null && carAudio.synth.IndicatorLit ? (carAudio.synth.indicator > 0 ? "<<  " : ">>  ") : "";
+            GUI.Label(new Rect(16, 12, 1400, 24), $"{sig}OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  C camera  N weather  R new start  V sound{(muted ? " (off)" : "")}", style);
         }
     }
 }
