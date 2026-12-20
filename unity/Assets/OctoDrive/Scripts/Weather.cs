@@ -395,9 +395,9 @@ namespace OctoDrive
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 // A third less fill than before, and bluer, against a warmer, stronger sun: the shade read only
                 // 1.5 stops under the sunlit road, flat and hazy; a photo at noon shows 2.5-3 (critic, round 52).
-                RenderSettings.ambientSkyColor = new Color(0.50f, 0.62f, 0.86f) * 1.0f;
-                RenderSettings.ambientEquatorColor = new Color(0.52f, 0.55f, 0.60f) * 0.88f; // light off the sunlit fronts across the street
-                RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.65f;
+                RenderSettings.ambientSkyColor = new Color(0.50f, 0.62f, 0.86f) * 2.1f; // the shade on the road must stay readable: sRGB 45-55
+                RenderSettings.ambientEquatorColor = new Color(0.52f, 0.55f, 0.60f) * 1.2f; // light off the sunlit fronts across the street
+                RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.8f; // at 0.65 a building's shadow on the road went black, its texture lost
             }
             else if (mood == Mood.Sunset)
             {

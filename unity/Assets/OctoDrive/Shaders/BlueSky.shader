@@ -1,4 +1,4 @@
-﻿// The day's sky photo as the camera sees it: the same cube map as Skybox/Cubemap, shifted towards blue
+// The day's sky photo as the camera sees it: the same cube map as Skybox/Cubemap, shifted towards blue
 // overhead and left as it is at the horizon, so the hills and the haze keep their colour. Only the main
 // camera draws this; light and reflections still come from the untinted photo.
 Shader "OctoDrive/Blue Sky"
@@ -10,6 +10,7 @@ Shader "OctoDrive/Blue Sky"
         _Rotation ("Rotation", Range(0, 360)) = 0
         [NoScaleOffset] _Tex ("Cubemap (HDR)", Cube) = "grey" {}
         _Zenith ("Overhead colour shift", Color) = (0.54, 0.60, 1.0, 1)
+        _ClearSky ("Clear blue gradient", Range(0, 1)) = 0.65
     }
     SubShader
     {
@@ -28,6 +29,7 @@ Shader "OctoDrive/Blue Sky"
             half _Exposure;
             float _Rotation;
             half4 _Zenith;
+            half _ClearSky;
 
             float3 RotateAroundY(float3 v, float degrees)
             {
@@ -60,6 +62,15 @@ Shader "OctoDrive/Blue Sky"
                 // the photo's white haze, deepening overhead.
                 half3 low = lerp(half3(1, 1, 1), half3(0.80, 0.88, 1.0), smoothstep(0.035, 0.09, up));
                 c *= lerp(low, _Zenith.rgb, smoothstep(0.06, 0.48, up));
+                // A clear summer sky: the photo's white haze above the hills gives way to a gradient, pale at the
+                // horizon and a deep blue overhead. Its brightness follows the photo's, so clouds still show,
+                // the horizon taking the photo's brightness and the zenith falling darker (critic, round 53).
+                half3 horizon = GammaToLinearSpace(half3(0.75, 0.82, 0.90));
+                half3 zenith = GammaToLinearSpace(half3(0.40, 0.55, 0.80)); // 0.30/0.48/0.80 came out royal blue
+                half3 grad = lerp(horizon, zenith, smoothstep(0.08, 0.65, up));
+                half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
+                half3 clear = grad * (lum / dot(horizon, half3(0.2126, 0.7152, 0.0722)));
+                c = lerp(c, clear, smoothstep(0.07, 0.16, up) * _ClearSky);
                 return half4(c, 1);
             }
             ENDCG

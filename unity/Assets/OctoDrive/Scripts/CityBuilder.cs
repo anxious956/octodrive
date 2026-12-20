@@ -208,7 +208,7 @@ namespace OctoDrive
             var yellow = Look.Get("LineYellow");
             var grime = Look.Get("Grime");
             var dust = new Material(grime) { name = "Gutter dust" };
-            dust.SetColor("_BaseColor", new Color(0.62f, 0.57f, 0.48f, 0.26f));
+            dust.SetColor("_BaseColor", new Color(0.50f, 0.45f, 0.37f, 0.42f));
             dust.renderQueue = grime.renderQueue + 1;
             float margin = HALF + 4.5f;
             var segments = new List<Vector2> { new Vector2(-EXT, RoadPos(0) - margin) };

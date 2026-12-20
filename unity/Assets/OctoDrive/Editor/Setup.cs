@@ -100,7 +100,7 @@ namespace OctoDrive.EditorTools
                 if (f is ScreenSpaceAmbientOcclusion ao)
                 {
                     var so = new SerializedObject(ao);
-                    Set(so, "m_Settings.Intensity", 1.7f);
+                    Set(so, "m_Settings.Intensity", 1.4f);
                     Set(so, "m_Settings.Radius", 0.45f);
                     Set(so, "m_Settings.DirectLightingStrength", 0.35f);
                     so.ApplyModifiedPropertiesWithoutUndo();
@@ -183,7 +183,7 @@ namespace OctoDrive.EditorTools
                 smh = profile.Add<ShadowsMidtonesHighlights>(true);
                 AssetDatabase.AddObjectToAsset(smh, profile);
             }
-            smh.shadows.Override(new Vector4(0.90f, 0.97f, 1.16f, 0.02f)); // blue-ish shade, barely lifted: sun to shade read as 1.5 stops, a photo has 3
+            smh.shadows.Override(new Vector4(0.90f, 0.97f, 1.16f, 0.06f)); // blue-ish shade, barely lifted: sun to shade read as 1.5 stops, a photo has 3
             smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.2f)); // sunlit patches no longer burn out
             if (profile.TryGet(out ColorAdjustments color)) { color.contrast.Override(16f); color.saturation.Override(8f); }
             if (profile.TryGet(out WhiteBalance wb)) wb.temperature.Override(0f); // +6 gave a beige, dirty-filter cast to the day
