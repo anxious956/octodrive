@@ -56,7 +56,10 @@ Shader "OctoDrive/Blue Sky"
                 half3 c = DecodeHDR(texCUBE(_Tex, i.dir), _Tex_HDR);
                 c = c * _Tint.rgb * unity_ColorSpaceDouble.rgb * _Exposure;
                 float up = normalize(i.dir).y;
-                c *= lerp(half3(1, 1, 1), _Zenith.rgb, smoothstep(0.04, 0.48, up));
+                // Hills (just above the horizon) keep their colour; the sky over them is a pale blue rather than
+                // the photo's white haze, deepening overhead.
+                half3 low = lerp(half3(1, 1, 1), half3(0.80, 0.88, 1.0), smoothstep(0.035, 0.09, up));
+                c *= lerp(low, _Zenith.rgb, smoothstep(0.06, 0.48, up));
                 return half4(c, 1);
             }
             ENDCG

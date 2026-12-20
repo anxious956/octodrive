@@ -405,7 +405,7 @@ namespace OctoDrive
                         float up = (fy - 22f) / (FLOOR - 22f);
                         // 2700-4000 K bulbs, some cold fluorescent offices, and one in ten lit by a TV or monitors.
                         float kindL = Hash(panel, floor, 7);
-                        var lamp = kindL > 0.9f ? new Color(0.42f, 0.58f, 1f) * 0.65f
+                        var lamp = kindL > 0.9f ? new Color(0.50f, 0.60f, 0.85f) * 0.24f // a TV: dim, greyish blue
                                  : kindL > 0.78f ? new Color(0.80f, 0.92f, 1f) * 0.8f
                                  : Color.Lerp(new Color(1f, 0.66f, 0.36f), new Color(1f, 0.90f, 0.76f), Hash(panel, floor, 12));
                         // A lit pane is a room, not a plate: a transom a third of the way up, a dimmer band of desks
@@ -415,6 +415,7 @@ namespace OctoDrive
                         if (sill) bright *= 0.45f + 0.35f * Hash(x / 9, floor, 13);
                         if (up > 0.93f && (x % PANEL) % 16 < 9) bright *= 1.6f;
                         if (Hash(panel, floor, 14) > 0.7f && up > 1f - Hash(panel, floor, 15) * 0.6f) bright *= 0.3f;
+                        if (kindL > 0.9f) bright = (0.5f + 0.5f * Hash(panel, floor, 6)) * Mathf.Lerp(1.5f, 0.25f, up); // TV light: from low in the room, dark ceiling
                         e[y * N + x] = lit && !transom ? lamp * bright : Color.black;
                         if (lit && transom) c = new Color(0.22f, 0.23f, 0.25f);
                     }

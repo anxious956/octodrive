@@ -604,6 +604,7 @@ namespace OctoDrive.EditorTools
             // The light at this junction just turned green for this road.
             float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
             s.time = half + 2f * half * 20f;
+            QuietCrossers(s);
             s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 0 };
             s.egoTurns = false;
             var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 0, s = J - 52f };
@@ -667,6 +668,7 @@ namespace OctoDrive.EditorTools
             b.plannedFor = K; b.turn = 0; b.Place();
             float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
             s.time = half + 2f * half * 30f;
+            QuietCrossers(s);
             s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 0 };
             var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 0, s = J - 40f };
             lane.Place();
@@ -674,11 +676,13 @@ namespace OctoDrive.EditorTools
             s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
             s.manual = false; s.egoTurns = true;
             Autopilot.PlanTurn(s.plan, s.route, K, -1);
+            QuietCrossers(s);
             sim.cameraMode = OctoDriveSim.CameraMode.Chase;
             sim.mood = Mood.Day;
             sim.Sync(true);
             int crashes = s.crashes, turns = s.turnsTaken, frame = 0;
             float arrived = float.NaN, ttcThen = float.NaN, began = float.NaN, done = float.NaN, worst = 0f, kerb = 0f;
+            float rearClear = float.NaN; // while waiting: how far the back bumper is past the crossing (positive = clear)
             for (int k = 0; k < 60 * 25; k++)
             {
                 s.Step(1f / 60f);
@@ -691,10 +695,74 @@ namespace OctoDrive.EditorTools
                 if (float.IsNaN(done) && s.turnsTaken > turns) done = tt;
                 if (!float.IsNaN(done)) worst = Mathf.Max(worst, Mathf.Abs(s.route.LateralError(s.ego)));
                 if (World.Ground(s.ego.x, s.ego.z) > 0f) kerb += 1f / 60f;
+                if (float.IsNaN(rearClear) && s.plan.active) // where it stood (or crept) waiting for the gap
+                    rearClear = (s.ego.z - s.egoHalfL) - (J - World.WALK + World.WALK_W / 2f);
                 if (k % 80 == 0 && frame < 12) Frame(sim, $"drive/eturn_{frame++:00}.jpg", 0f, false);
                 if (!float.IsNaN(done) && tt > done + 3f && frame >= 12) break;
             }
-            Debug.Log($"OctoDrive ego turn test: reached the junction at {arrived:0.0} s with the oncoming car {ttcThen:0.0} s off, began turning at {began:0.0} s, finished at {done:0.0} s, now on {s.route.axis} road {s.route.road} dir {s.route.dir}, worst lane error after it {worst:0.00} m, {kerb:0.0} s with a wheel centre on the pavement, crashes {s.crashes - crashes}");
+            Debug.Log($"OctoDrive ego turn test: reached the junction at {arrived:0.0} s with the oncoming car {ttcThen:0.0} s off, began turning at {began:0.0} s, finished at {done:0.0} s, now on {s.route.axis} road {s.route.road} dir {s.route.dir}, worst lane error after it {worst:0.00} m, {kerb:0.0} s with a wheel centre on the pavement, crashes {s.crashes - crashes}, back bumper {rearClear:0.0} m past the crossing while waiting");
+            s.manual = true;
+            EgoYieldTest(sim);
+        }
+
+        /// <summary>By day: the ego turns right while someone crosses the road it turns into. It should stop short
+        /// of the crossing, wait for them and then go. Frames drive/yield_XX.</summary>
+        /// <summary>Tests jump the clock, which leaves people at junction crossings half way over: send each
+        /// back to the kerb it was walking from, waiting.</summary>
+        static void QuietCrossers(Simulation s, Walkers.Walker except = null)
+        {
+            foreach (var c in s.people.crossers)
+            {
+                if (c == except || c.junction < 0) continue;
+                if (c.state == 1) c.state = 0; else if (c.state == 3) c.state = 2;
+                c.timer = 0f;
+            }
+        }
+
+        static void EgoYieldTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            const int ROAD = 2, K = 3;
+            float J = World.RoadPos(K), R = World.RoadPos(ROAD);
+            foreach (var o in s.traffic.npcs)
+                if (Vector2.Distance(new Vector2(o.x, o.z), new Vector2(R, J)) < 120f) { o.turning = false; o.turn = 0; o.plannedFor = -1; o.s += 400f * o.dir; o.Place(); }
+            // Someone at the crossing over road K, on the side the ego turns into (it turns right: -x).
+            Walkers.Walker w = null;
+            foreach (var c in s.people.crossers) if (c.junction >= 0) { w = c; break; }
+            float zp = R - World.WALK, e = World.HALF + 1.2f;
+            w.axis = Axis.EW; w.road = K; w.zp = zp; w.junction = ROAD;
+            w.ax = zp; w.az = J + e; w.bx = zp; w.bz = J - e; w.len = 2f * e; // from the far side towards the ego's side
+            w.state = 0; w.timer = 0f; w.wait = 2.5f; w.speed = 1.3f; w.active = true; w.stopped = false;
+            QuietCrossers(s, w);
+            float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
+            s.time = 2f * half * 40f + ((ROAD + K) % 2 != 0 ? half : 0f); // NS green just starting at (ROAD, K)
+            s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 1 };
+            var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 1, s = J - 38f };
+            lane.Place();
+            s.ego.Place(lane.x, lane.z, lane.heading, 8f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            s.manual = false; s.egoTurns = true;
+            Autopilot.PlanTurn(s.plan, s.route, K, 1);
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.mood = Mood.Day;
+            sim.Sync(true);
+            int crashes = s.crashes, turns = s.turnsTaken, frame = 0;
+            float stepped = float.NaN, stoppedFor = 0f, closest = 99f, done = float.NaN, crossed = float.NaN;
+            for (int k = 0; k < 60 * 30; k++)
+            {
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                float tt = k / 60f;
+                if (k == 0) QuietCrossers(s, w);
+                if (float.IsNaN(stepped) && w.OnCrossing) stepped = tt;
+                if (!float.IsNaN(stepped) && float.IsNaN(crossed) && !w.OnCrossing) crossed = tt;
+                if (s.plan.yielding && s.ego.v < 0.3f) stoppedFor += 1f / 60f;
+                if (w.OnCrossing) closest = Mathf.Min(closest, Vector2.Distance(new Vector2(w.x, w.z), new Vector2(s.ego.x, s.ego.z)) - s.egoHalfL);
+                if (float.IsNaN(done) && s.turnsTaken > turns) done = tt;
+                if (k % 75 == 0 && frame < 12) Frame(sim, $"drive/yield_{frame++:00}.jpg", 0f, false);
+                if (!float.IsNaN(done) && tt > done + 2f && frame >= 12) break;
+            }
+            Debug.Log($"OctoDrive yield test: the person stepped out at {stepped:0.0} s and was across at {crossed:0.0} s; the turning car stood {stoppedFor:0.0} s for them, came within {closest:0.0} m of them, finished the turn at {done:0.0} s, crashes {s.crashes - crashes}");
             s.manual = true;
         }
 

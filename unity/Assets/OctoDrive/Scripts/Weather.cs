@@ -137,7 +137,7 @@ namespace OctoDrive
                 var light = go.AddComponent<UnityEngine.Light>();
                 light.type = LightType.Spot;
                 light.spotAngle = 44f; light.innerSpotAngle = 10f;
-                light.range = 60f; light.color = new Color(1f, 0.97f, 0.92f);
+                light.range = 60f; light.color = new Color(1f, 0.90f, 0.78f); // about 4500 K: a cold white turned blue paint neon
                 light.shadows = LightShadows.None;
                 headlights.Add(light);
             }
