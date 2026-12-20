@@ -214,7 +214,7 @@ namespace OctoDrive
                 for (int x = 0; x < N; x++)
                 {
                     float up = y / (N - 1f);
-                    float fade = Mathf.Pow(1f - up, 2.2f) * (y >= N - 2 ? 0f : 1f);
+                    float fade = Mathf.Pow(1f - up, 1.6f) * (y >= N - 2 ? 0f : 1f);
                     float streak = 0.55f + 0.45f * Mathf.PerlinNoise(x / 6f, y / 90f + 3f); // runs down the slope
                     float patch = 0.6f + 0.4f * Fbm(x / 30f, y / 30f, 71);
                     px[y * N + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(fade * streak * patch));
@@ -222,7 +222,7 @@ namespace OctoDrive
             t.SetPixels(px); t.Apply(true);
             var m = Base(name, Unlit);
             m.SetTexture("_BaseMap", t);
-            m.SetColor("_BaseColor", new Color(0.06f, 0.07f, 0.04f, 0.55f)); // soot and moss
+            m.SetColor("_BaseColor", new Color(0.05f, 0.06f, 0.035f, 0.85f)); // soot and moss: at 0.55 it hardly showed
             m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
             m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);

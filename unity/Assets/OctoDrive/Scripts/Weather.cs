@@ -1,4 +1,4 @@
-﻿// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
+// Time of day and weather: sun, sky, fog, wet roads, rain, street lights, headlights, and a
 // reflection cube map taken near the car so paint and wet roads reflect the city around them.
 using System.Collections.Generic;
 using UnityEngine;
@@ -259,7 +259,7 @@ namespace OctoDrive
             for (int y = 0; y < TH; y++)
             {
                 float v = (y + 0.5f) / TH, h = v * (H - FOOT) + FOOT; // height in metres
-                float a = h < 0f ? 1f : Mathf.Exp(-h / 55f); // thick on the ground, gone well above the hilltops
+                float a = h < 0f ? 1f : Mathf.Clamp01(1.2f * Mathf.Exp(-h / 42f)); // solid up to ~8 m, so far blocks stand in it to the waist, their tops a silhouette
                 tex.SetPixel(0, y, new Color(1f, 1f, 1f, a));
             }
             tex.Apply();
@@ -380,7 +380,7 @@ namespace OctoDrive
             if (haze != null)
             {
                 // Strongest by day, where the photo's hills show; the procedural skies have no ground to hide.
-                float strength = mood == Mood.Day ? 0.92f : mood == Mood.Rain ? 0.9f : 0.5f;
+                float strength = mood == Mood.Day ? 0.97f : mood == Mood.Rain ? 0.95f : 0.5f;
                 // By day a soft grey-blue, as air makes far hills paler and greyer; the fog colour was too blue.
                 var hc = mood == Mood.Day ? new Color(0.66f, 0.73f, 0.83f) : p.fog; hc.a = strength;
                 // A city's night horizon glows orange-grey with its own light, fading up into the dark blue.

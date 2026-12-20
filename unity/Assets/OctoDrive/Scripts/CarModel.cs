@@ -537,7 +537,10 @@ namespace OctoDrive
         }
 
         public static float PaintSmooth(Color paint, float gloss) => Silver(paint) ? 0.5f : gloss;
-        public static float CoatSmooth(Color paint) => Silver(paint) ? 0.9f : 0.96f;
+        public static float CoatSmooth(Color paint) => Silver(paint) ? 0.82f : 0.96f;
+        /// <summary>A thinner coat on silver: at full strength the doors seen side-on mirrored the street in
+        /// rippling bands, like liquid chrome.</summary>
+        public static float CoatMask(Color paint) => Silver(paint) ? 0.7f : 1f;
 
         /// <summary>Gives a detailed car's own paint material another colour.</summary>
         public static void Repaint(Material body, Color paint)
@@ -546,6 +549,7 @@ namespace OctoDrive
             body.SetFloat("_Metallic", PaintMetal(paint));
             body.SetFloat("_Smoothness", PaintSmooth(paint, 0.52f));
             if (body.HasProperty("_ClearCoatSmoothness")) body.SetFloat("_ClearCoatSmoothness", CoatSmooth(paint));
+            if (body.HasProperty("_ClearCoatMask")) body.SetFloat("_ClearCoatMask", CoatMask(paint));
         }
 
         public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights, string name = "Ego", string plate = "EsmerSugar")
@@ -572,7 +576,7 @@ namespace OctoDrive
                 body.shader = complex;
                 body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", PaintSmooth(paint, baseSmooth)); body.SetFloat("_Metallic", PaintMetal(paint));
                 body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
-                body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", CoatSmooth(paint));
+                body.SetFloat("_ClearCoatMask", CoatMask(paint)); body.SetFloat("_ClearCoatSmoothness", CoatSmooth(paint));
             }
             var map = new Dictionary<string, Material>
             {
