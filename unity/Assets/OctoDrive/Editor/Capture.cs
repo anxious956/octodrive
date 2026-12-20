@@ -48,7 +48,11 @@ namespace OctoDrive.EditorTools
                 sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
                 var at = near.transform.position;
                 var cam = sim.mainCamera.transform;
-                cam.position = at + near.transform.right * 11f + near.transform.forward * 9f + Vector3.up * 2.6f;
+                // From the road side (a car in a kerbside bay has the shop awnings on its other side).
+                var side = near.transform.right;
+                var tryAt = at + side * 6f;
+                if (World.Ground(-tryAt.x, tryAt.z) > 0f) side = -side;
+                cam.position = at + side * 8f + near.transform.forward * 9f + Vector3.up * 2.2f;
                 cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.6f - cam.position);
                 RenderTo(sim, "11-parked");
             }
@@ -719,28 +723,56 @@ namespace OctoDrive.EditorTools
             }
         }
 
-        /// <summary>By day at 10 m/s: someone runs out from between the parked cars 15 m ahead, nowhere near a
-        /// crossing. The car must brake hard and stop short of them. Frames drive/dart_XX.</summary>
-        static void DartTest(OctoDriveSim sim)
+        static void DartTest(OctoDriveSim sim) { DartRun(sim, 12f, "dart"); DartRun(sim, 10f, "dart10"); }
+
+        /// <summary>By day at 10 m/s: someone hidden in front of a parked car runs out when the car is `at` metres
+        /// off, nowhere near a crossing. The driver only reacts once it can see them (past the parked car's side).
+        /// Frames drive/{name}_XX every 0.25 s from the moment they start.</summary>
+        static void DartRun(OctoDriveSim sim, float at, string name)
         {
             var s = sim.sim;
-            const int ROAD = 2, SPAN = 2;
-            float R = World.RoadPos(ROAD), zp = World.RoadPos(SPAN) + World.HALF + 17.5f; // the first bay: 56 m clear to the next lights
+            const int ROAD = 2;
+            float R = World.RoadPos(ROAD);
+            // A car parked in a bay on the ego's side (west of road 2, going +z) with 40 m clear behind it and
+            // 30 m to the next junction ahead.
+            Rect cover = default; bool found = false;
+            foreach (var r in s.obstacles)
+            {
+                if (r.center.x > R - World.HALF || r.center.x < R - World.HALF - World.BAY_D || r.height < 3.5f) continue;
+                float front = r.yMax, toJ = float.MaxValue, fromJ = float.MaxValue;
+                for (int k = 0; k < World.N_ROADS; k++)
+                {
+                    float d = World.RoadPos(k) - front;
+                    if (d > 0f) toJ = Mathf.Min(toJ, d); else fromJ = Mathf.Min(fromJ, -d);
+                }
+                if (toJ > 30f && fromJ > 15f && front > World.RoadPos(1) && front < World.RoadPos(4)) { cover = r; found = true; break; }
+            }
+            if (!found) { Debug.Log($"OctoDrive {name} test: no parked car to hide behind"); return; }
+            float zp = cover.yMax + 0.45f, px = cover.center.x;
             foreach (var o in s.traffic.npcs)
                 if (Vector2.Distance(new Vector2(o.x, o.z), new Vector2(R, zp)) < 140f) { o.turning = false; o.turn = 0; o.plannedFor = -1; o.s += 400f * o.dir; o.Place(); }
             Walkers.Walker w = null; int seen = 0;
             foreach (var c in s.people.crossers) if (c.junction >= 0 && ++seen == 2) { w = c; break; }
             w.darter = true; w.axis = Axis.NS; w.road = ROAD; w.zp = zp; w.junction = -1;
-            w.ax = R - World.HALF - 1.0f; w.az = zp; w.bx = R + World.HALF + 1.2f; w.bz = zp; w.len = w.bx - w.ax;
+            w.ax = px; w.az = zp; w.bx = R + World.HALF + 1.2f; w.bz = zp; w.len = w.bx - w.ax;
             w.state = 0; w.timer = 0f; w.wait = 1e9f; w.speed = 2.4f; w.active = true; w.stopped = false;
             QuietCrossers(s, w);
-            int cover = 0; // parked cars beside the spot it runs from
-            foreach (var r in s.obstacles)
-                if (r.center.x < R - World.HALF && r.center.x > R - World.HALF - World.BAY_D && Mathf.Abs(r.center.y - zp) < 6f && r.height > 3f) cover++;
-            float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
-            s.time = 2f * half * 50f;
+            // Nobody else crossing this road nearby: the car should meet the runner at full speed.
+            var paused = new List<Walkers.Walker>();
+            foreach (var c in s.people.crossers)
+                if (c != w && c.active && c.axis == Axis.NS && c.road == ROAD && Mathf.Abs(c.zp - zp) < 150f) { c.active = false; paused.Add(c); }
             s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 1 };
-            var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 1, s = zp - 50f };
+            var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 1, s = zp - 40f };
+            // A time when the next lights stay green for the whole run, asked of the same rule the driver reads:
+            // nothing but the runner to slow for.
+            var stopAhead = s.route.NextStop(zp - 40f);
+            float t0 = 1500f;
+            for (int n = 0; n < 120; n++)
+            {
+                float t = 1500f + n * 0.5f;
+                if (stopAhead.cross < 0 || (s.route.LightAt(stopAhead.cross, t) == Light.Green && s.route.LightAt(stopAhead.cross, t + 8f) == Light.Green)) { t0 = t; break; }
+            }
+            s.time = t0;
             lane.Place();
             s.ego.Place(lane.x, lane.z, lane.heading, 10f);
             s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
@@ -750,26 +782,32 @@ namespace OctoDrive.EditorTools
             sim.mood = Mood.Day;
             sim.Sync(true);
             int crashes = s.crashes, frame = 0, trigK = -1;
-            float vAt = float.NaN, peak = 0f, gapMin = 99f, prevV = s.ego.v, closest = 99f, stoppedAt = float.NaN;
-            for (int k = 0; k < 60 * 14; k++)
+            float vAt = float.NaN, peak = 0f, prevV = s.ego.v, closest = 99f, stoppedAt = float.NaN, seenAt = float.NaN, seenT = float.NaN, brakeT = float.NaN;
+            for (int k = 0; k < 60 * 12; k++)
             {
                 s.Step(1f / 60f);
                 sim.Sync(false, 1f / 60f);
                 float front = zp - (s.ego.z + s.egoHalfL);
-                if (trigK < 0 && front < 15f) { w.wait = 0f; w.timer = 0f; trigK = k; vAt = s.ego.v; }
+                if (trigK < 0 && front < at) { w.wait = 0f; w.timer = 0f; trigK = k; vAt = s.ego.v; }
                 if (trigK >= 0)
                 {
-                    peak = Mathf.Max(peak, (prevV - s.ego.v) * 60f);
-                    if (w.OnCrossing && Mathf.Abs(w.x - s.ego.x) < World.CAR_HALF_W + 1.5f) gapMin = Mathf.Min(gapMin, front);
+                    float tt = (k - trigK) / 60f;
+                    if (float.IsNaN(seenAt) && w.OnCrossing && s.CanSee(w)) { seenAt = front; seenT = tt; }
+                    float dec = (prevV - s.ego.v) * 60f;
+                    peak = Mathf.Max(peak, dec);
+                    if (float.IsNaN(brakeT) && dec > 3f) brakeT = tt;
                     closest = Mathf.Min(closest, Vector2.Distance(new Vector2(w.x, w.z), new Vector2(s.ego.x, s.ego.z)) - s.egoHalfL);
                     if (float.IsNaN(stoppedAt) && s.ego.v < 0.05f) stoppedAt = front;
-                    if ((k - trigK) % 15 == 0 && frame < 12) Frame(sim, $"drive/dart_{frame++:00}.jpg", 0f, false);
+                    if ((k - trigK) % 15 == 0 && frame < 10) Frame(sim, $"drive/{name}_{frame++:00}.jpg", 0f, false);
                 }
                 prevV = s.ego.v;
-                if (frame >= 12 && w.state >= 2) break;
+                if (frame >= 10 && w.state >= 2) break;
             }
-            Debug.Log($"OctoDrive dart test: someone ran out {15f:0} m ahead at {vAt:0.0} m/s from beside {cover} parked cars; hardest braking {peak:0.0} m/s², stopped with the front {stoppedAt:0.0} m from their line, {gapMin:0.0} m while they were in front, closest {closest:0.0} m, crashes {s.crashes - crashes}");
-            w.darter = false; w.active = false;
+            Debug.Log($"OctoDrive {name} test: someone hidden in front of a parked car ran out with the car {at:0} m off at {vAt:0.0} m/s; first seen {seenT:0.00} s later with the front {seenAt:0.0} m from them, braking from {brakeT:0.00} s, hardest {peak:0.0} m/s², stopped {stoppedAt:0.0} m short of their line, closest {closest:0.0} m, crashes {s.crashes - crashes} ({(s.crashes > crashes ? s.lastCrashWhat + $" at {s.lastCrashX:0.0},{s.lastCrashZ:0.0}; car at {s.ego.x:0.0},{s.ego.z:0.0}, runner from {px:0.0},{zp:0.0}" : "")})");
+            // Leave them waiting on the far pavement for good (the people are switched back on with the mood, so
+            // "inactive" does not last): a runner left standing in the road stopped the next run's car.
+            w.darter = false; w.stopped = false; w.state = 2; w.timer = 0f; w.wait = 1e9f; w.x = w.bx; w.z = w.bz;
+            foreach (var c in paused) c.active = true;
             s.manual = true;
         }
 
@@ -816,8 +854,8 @@ namespace OctoDrive.EditorTools
                 if (k % 75 == 0 && frame < 12) Frame(sim, $"drive/yield_{frame++:00}.jpg", 0f, false);
                 if (!float.IsNaN(done) && tt > done + 2f && frame >= 12) break;
             }
+            Debug.Log($"OctoDrive yield test: the person stepped out at {stepped:0.0} s and was across at {crossed:0.0} s; the turning car stood {stoppedFor:0.0} s for them, came within {closest:0.0} m of them, finished the turn at {done:0.0} s, crashes {s.crashes - crashes}{(s.crashes > crashes ? $" ({s.lastCrashWhat} at {s.lastCrashX:0.0},{s.lastCrashZ:0.0})" : "")}");
             DartTest(sim);
-            Debug.Log($"OctoDrive yield test: the person stepped out at {stepped:0.0} s and was across at {crossed:0.0} s; the turning car stood {stoppedFor:0.0} s for them, came within {closest:0.0} m of them, finished the turn at {done:0.0} s, crashes {s.crashes - crashes}");
             s.manual = true;
         }
 
@@ -868,8 +906,9 @@ namespace OctoDrive.EditorTools
                 }
                 if (wentOn && frame >= 12) break;
             }
+            int zebraCrashes = s.crashes - crashes; // before the turn tests that follow add their own
             TurnTest(sim);
-            Debug.Log($"OctoDrive zebra test: the person stepped out with the car {stepped:0.0} m off, the car stopped {stoppedAt:0.0} m short of the zebra, waited {waited:0.0} s, came within {closest:0.0} m of the person, crashes {s.crashes - crashes}, drove on {wentOn}");
+            Debug.Log($"OctoDrive zebra test: the person stepped out with the car {stepped:0.0} m off, the car stopped {stoppedAt:0.0} m short of the zebra, waited {waited:0.0} s, came within {closest:0.0} m of the person, crashes {zebraCrashes}, drove on {wentOn}");
             s.manual = true;
         }
 
@@ -881,7 +920,11 @@ namespace OctoDrive.EditorTools
         {
             const int W = 960, H = 540;
             if (place) sim.Sync(false, dt);
-            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            // One target and one readback texture for every frame: a fresh pair each time (hundreds per test run)
+            // ran the graphics memory out once the traffic became the detailed model.
+            if (frameTarget == null) frameTarget = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            if (framePixels == null) framePixels = new Texture2D(W, H, TextureFormat.RGB24, false);
+            var rt = frameTarget;
             sim.mainCamera.targetTexture = rt;
             sim.mainCamera.Render();
             sim.mainCamera.targetTexture = null;
@@ -904,14 +947,13 @@ namespace OctoDrive.EditorTools
                 Graphics.DrawTexture(new Rect(W / 2 - 150, H * 0.2f, 300, 60), crashLabel, new Rect(0, 0, 1, 1), 0, 0, 0, 0, new Color(0.5f, 0.5f, 0.5f, 0.5f * (1f - since)));
                 GL.PopMatrix();
             }
-            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            var tex = framePixels;
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
             tex.Apply();
             RenderTexture.active = null;
             File.WriteAllBytes(Path.Combine("Captures", name), tex.EncodeToJPG(88));
-            Object.DestroyImmediate(tex);
-            rt.Release();
-            Object.DestroyImmediate(rt);
         }
+        static RenderTexture frameTarget;
+        static Texture2D framePixels;
     }
 }

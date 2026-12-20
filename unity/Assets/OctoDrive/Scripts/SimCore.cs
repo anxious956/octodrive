@@ -28,22 +28,28 @@ namespace OctoDrive
 
         public static float RoadPos(int k) => k * PITCH;
 
-        /// <summary>Zebra crossings in the middle of some blocks, with no lights: cars give way to anyone on them.
-        /// `span` is the block between road `span` and `span + 1` along the road.</summary>
         /// <summary>Junction crossings: centre this far from the junction centre, this wide. A left turner waits
         /// with its centre LEFT_WAIT from the junction centre, its back clear of the crossing.</summary>
         public const float WALK = HALF + 2.2f, WALK_W = 2.8f, LEFT_WAIT = 4.6f;
 
         /// <summary>Parking bays cut into the pavement along the kerb, BAY_D deep, over these stretches of each
-        /// block side (metres from the block's low corner): clear of the corners, the lamp posts (12, 36) and the
-        /// zebras' ends (24).</summary>
+        /// block side (metres from the block's low corner): clear of the lamp posts (12, 36), and at least 5 m
+        /// from the junction crossings (which reach 3.6 m into the side) as Turkish rules ask. On a side with a
+        /// mid-block zebra (24) the two bays beside it go too.</summary>
         public const float BAY_D = 2.2f;
-        public static readonly float[] BAYS = { 14f, 21f, 27f, 33.5f, 38.5f, 55f };
-        public static bool BayAlong(float o)
+        public static readonly float[] BAYS = { 14f, 21f, 27f, 33.5f, 38.5f, 51f };
+        public static bool BayAlong(float o, bool zebra)
         {
-            for (int k = 0; k < BAYS.Length; k += 2) if (o >= BAYS[k] && o <= BAYS[k + 1]) return true;
+            for (int k = zebra ? 4 : 0; k < BAYS.Length; k += 2) if (o >= BAYS[k] && o <= BAYS[k + 1]) return true;
             return false;
         }
+        /// <summary>Block (i, j)'s side: 0 south (on EW road j), 1 north (EW road j+1), 2 west (NS road i),
+        /// 3 east (NS road i+1). Does it have a mid-block zebra?</summary>
+        public static bool SideZebra(int i, int j, int side) => side switch
+        {
+            0 => MidZebra(Axis.EW, j, i), 1 => MidZebra(Axis.EW, j + 1, i),
+            2 => MidZebra(Axis.NS, i, j), _ => MidZebra(Axis.NS, i + 1, j),
+        };
         /// <summary>Is (x, z) in a parking bay (road level, though inside a block)?</summary>
         public static bool InBay(float x, float z)
         {
@@ -51,10 +57,15 @@ namespace OctoDrive
             if (i < 0 || j < 0 || i > N_ROADS - 2 || j > N_ROADS - 2) return false;
             float lx = x - (RoadPos(i) + HALF), lz = z - (RoadPos(j) + HALF);
             if (lx < 0f || lz < 0f || lx > BLOCK || lz > BLOCK) return false;
-            if ((lx < BAY_D || lx > BLOCK - BAY_D) && BayAlong(lz)) return true;
-            if ((lz < BAY_D || lz > BLOCK - BAY_D) && BayAlong(lx)) return true;
+            if (lx < BAY_D && BayAlong(lz, SideZebra(i, j, 2))) return true;
+            if (lx > BLOCK - BAY_D && BayAlong(lz, SideZebra(i, j, 3))) return true;
+            if (lz < BAY_D && BayAlong(lx, SideZebra(i, j, 0))) return true;
+            if (lz > BLOCK - BAY_D && BayAlong(lx, SideZebra(i, j, 1))) return true;
             return false;
         }
+
+        /// <summary>Zebra crossings in the middle of some blocks, with no lights: cars give way to anyone on them.
+        /// `span` is the block between road `span` and `span + 1` along the road.</summary>
         public const float ZEBRA_AT = HALF + 24f, ZEBRA_W = 3f;
         public static bool MidZebra(Axis axis, int road, int span) =>
             span >= 0 && span < N_ROADS - 1 && (road + span + (axis == Axis.NS ? 0 : 1)) % 3 == 0;
@@ -221,13 +232,18 @@ namespace OctoDrive
 
         /// <summary>Distance from the front bumper to 1 m before the next zebra on this lane that someone is
         /// crossing, or infinity.</summary>
-        public static float ZebraStop(Axis axis, int road, int dir, float s, Walkers people, float halfL = World.CAR_HALF_L)
+        /// <summary>Can the driver see this person? Set by the simulation (a line of sight past parked cars,
+        /// trees and walls); null sees everyone.</summary>
+        public static System.Func<Walkers.Walker, bool> Seen;
+
+        public static float ZebraStop(Axis axis, int road, int dir, float s, Walkers people, float halfL = World.CAR_HALF_L, bool look = false)
         {
             float best = float.PositiveInfinity;
             if (people == null) return best;
             foreach (var w in people.crossers)
             {
                 if (!w.active || w.axis != axis || w.road != road || !w.OnCrossing) continue;
+                if (look && Seen != null && !Seen(w)) continue; // hidden behind something: the driver cannot react yet
                 float d = (w.zp - s) * dir - halfL - World.ZEBRA_W / 2f - 1f;
                 if (d > -1.5f && d < best) best = d;
             }
@@ -378,7 +394,7 @@ namespace OctoDrive
                     accel = Mathf.Min(accel, brake.accel);
             }
             // Someone on a zebra ahead: stop a metre short of it and wait until they are off the road.
-            float zebra = ZebraStop(r.axis, r.road, r.dir, s, people);
+            float zebra = ZebraStop(r.axis, r.road, r.dir, s, people, World.CAR_HALF_L, true);
             if (zebra < 60f)
             {
                 var (need, a) = StopBrake(v, Mathf.Max(0f, zebra));
@@ -1010,6 +1026,7 @@ namespace OctoDrive
             {
                 if (route.PastEnd(ego)) Respawn();
                 PlanEgoTurn();
+                Autopilot.Seen = CanSee;
                 lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time, people, plan);
             }
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
@@ -1115,6 +1132,34 @@ namespace OctoDrive
         /// <summary>Moves the car to a random free spot on a random lane, as src/pilot.ts does.</summary>
         /// <summary>May this person step onto their zebra now: is every car on that road either stopped short
         /// of it, past it, or far enough off to stop gently (3 m/s², a second to react, 3 m to spare)?</summary>
+        /// <summary>Is the line from the driver's seat to this person clear of solid things (parked cars, trunks,
+        /// walls)? Flat: a parked car hides someone of any height behind it, as a van would.</summary>
+        public bool CanSee(Walkers.Walker w)
+        {
+            float sn = Mathf.Sin(ego.heading), cs = Mathf.Cos(ego.heading);
+            float ax = ego.x + sn * 0.3f + cs * 0.35f, az = ego.z + cs * 0.3f - sn * 0.35f; // the driver sits left of centre
+            float bx = w.x, bz = w.z;
+            float minX = Mathf.Min(ax, bx), maxX = Mathf.Max(ax, bx), minZ = Mathf.Min(az, bz), maxZ = Mathf.Max(az, bz);
+            foreach (var r in obstacles)
+            {
+                if (r.xMax < minX || r.xMin > maxX || r.yMax < minZ || r.yMin > maxZ) continue;
+                if (r.width < 0.3f && r.height < 0.3f) continue; // thin posts hide no one
+                if (r.Contains(new Vector2(bx, bz))) continue;
+                // Liang-Barsky: does the segment cross the rectangle?
+                float t0 = 0f, t1 = 1f, dx = bx - ax, dz = bz - az;
+                bool hit = true;
+                foreach (var (p, q) in new[] { (-dx, ax - r.xMin), (dx, r.xMax - ax), (-dz, az - r.yMin), (dz, r.yMax - az) })
+                {
+                    if (Mathf.Abs(p) < 1e-6f) { if (q < 0f) { hit = false; break; } continue; }
+                    float t = q / p;
+                    if (p < 0f) { if (t > t1) { hit = false; break; } if (t > t0) t0 = t; }
+                    else { if (t < t0) { hit = false; break; } if (t < t1) t1 = t; }
+                }
+                if (hit && t0 < t1) return false;
+            }
+            return true;
+        }
+
         public bool ClearToCross(Walkers.Walker w)
         {
             bool Safe(IPose c)

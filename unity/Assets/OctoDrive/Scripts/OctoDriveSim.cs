@@ -58,7 +58,7 @@ namespace OctoDrive
             sim = new Simulation();
             world = new GameObject("OctoDrive World") { hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave };
             world.transform.SetParent(transform, false);
-            city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs };
+            city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs, detailModel = egoModel, detailScale = egoModelScale };
             city.Build(world.transform);
             sim.obstacles.AddRange(city.obstacles);
             sim.people = new Walkers(sim.obstacles, city.keepOff);
@@ -78,7 +78,7 @@ namespace OctoDrive
                 // The procedural body looks made up close to: some traffic cars are the detailed model,
                 // in the traffic's paint. Far off they fall back to the light body (a level of detail), which
                 // keeps the frame cheap: the model has many times the triangles.
-                bool detailed = egoModel != null && i % 7 == 0; // one in seven: more of one model in a street looked cloned
+                bool detailed = egoModel != null && i % 2 == 0; // half the traffic: the procedural body looked a toy up close (round 40); all of it ran the graphics memory out
                 var car = Look.Car("Car", Look.Paints[n.paint], false, out var brakes);
                 if (!detailed)
                 {
