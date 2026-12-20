@@ -14,10 +14,14 @@ namespace OctoDrive
 
         public static readonly Color[] Paints =
         {
-            // As on a real street: mostly white, black, silver and grey, a little navy and maroon.
-            new Color(0.78f, 0.78f, 0.76f), new Color(0.03f, 0.035f, 0.04f), new Color(0.55f, 0.56f, 0.58f),
-            new Color(0.17f, 0.18f, 0.20f), new Color(0.08f, 0.14f, 0.30f), new Color(0.74f, 0.75f, 0.75f),
-            new Color(0.42f, 0.05f, 0.06f), new Color(0.09f, 0.11f, 0.14f), // greys a shade darker: mid grey read as primer
+            // As in Turkish traffic, one in twenty each: a quarter white, a fifth grey or silver, a fifth black,
+            // a tenth blue, a few red, then beige, green and brown (critic, round 41: the fleet read as all silver).
+            new Color(0.86f, 0.86f, 0.85f), new Color(0.88f, 0.87f, 0.84f), new Color(0.84f, 0.85f, 0.85f), new Color(0.86f, 0.86f, 0.85f), new Color(0.90f, 0.89f, 0.86f),
+            new Color(0.55f, 0.56f, 0.58f), new Color(0.40f, 0.41f, 0.43f), new Color(0.62f, 0.63f, 0.64f), new Color(0.24f, 0.25f, 0.27f),
+            new Color(0.03f, 0.035f, 0.04f), new Color(0.04f, 0.04f, 0.045f), new Color(0.03f, 0.03f, 0.03f), new Color(0.05f, 0.05f, 0.06f),
+            new Color(0.06f, 0.10f, 0.26f), new Color(0.12f, 0.24f, 0.46f),
+            new Color(0.50f, 0.04f, 0.04f), new Color(0.32f, 0.04f, 0.06f),
+            new Color(0.58f, 0.52f, 0.42f), new Color(0.10f, 0.20f, 0.15f), new Color(0.26f, 0.17f, 0.11f),
         };
 
         public static Material Get(string name)

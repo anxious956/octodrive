@@ -482,7 +482,7 @@ namespace OctoDrive
             bool dark = top < 0.3f;
             // The base layer rougher (the clear coat still gives the sharp reflections): at 0.78-0.88 a car's back
             // facing our headlights turned into one burnt-out slab of its own colour at night.
-            float smooth = dark ? 0.6f : 0.52f, metal = dark ? 0.2f : 0.45f;
+            float smooth = dark ? 0.6f : 0.52f, metal = dark ? 0.2f : top > 0.7f ? 0.08f : 0.45f; // white: solid paint (PaintMetal)
             var body = Look.Solid("Paint", paint, smooth, metal);
             var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
             if (complex != null)
@@ -524,6 +524,17 @@ namespace OctoDrive
             }
         }
 
+        /// <summary>How metallic a paint is: white is mostly a solid paint (metallic white read as silver, so
+        /// every car looked silver), the rest metallic.</summary>
+        public static float PaintMetal(Color paint) => paint.grayscale > 0.7f ? 0.08f : 0.55f;
+
+        /// <summary>Gives a detailed car's own paint material another colour.</summary>
+        public static void Repaint(Material body, Color paint)
+        {
+            body.SetColor("_BaseColor", paint);
+            body.SetFloat("_Metallic", PaintMetal(paint));
+        }
+
         public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights, string name = "Ego", string plate = "EsmerSugar")
         {
             brakeLights = new List<Renderer>();
@@ -541,12 +552,12 @@ namespace OctoDrive
 
             // Metallic base under a clear coat, as on a real car: the coat gives the sharp reflections.
             float baseSmooth = name == "Ego" ? 0.72f : 0.52f; // traffic: see ClearCoat
-            var body = Look.Solid("Paint", paint, baseSmooth, 0.55f);
+            var body = Look.Solid("Paint", paint, baseSmooth, PaintMetal(paint));
             var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
             if (complex != null)
             {
                 body.shader = complex;
-                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", baseSmooth); body.SetFloat("_Metallic", 0.55f);
+                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", baseSmooth); body.SetFloat("_Metallic", PaintMetal(paint));
                 body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
                 body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", 0.96f);
             }

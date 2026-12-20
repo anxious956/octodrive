@@ -109,7 +109,6 @@ namespace OctoDrive.EditorTools
                 }
                 for (int i = 0; i < sim.npcCars.Count; i++)
                 {
-                    if (sim.npcCars[i].GetComponent<LODGroup>() == null) continue; // the detailed traffic cars
                     var at0 = sim.npcCars[i].transform.position + Vector3.up;
                     bool lit = InSun(at0) && InSun(at0 + sim.npcCars[i].transform.forward * 1.8f) && InSun(at0 - sim.npcCars[i].transform.forward * 1.8f);
                     // Inside the city, not out on the grass at its edge.
@@ -182,6 +181,7 @@ namespace OctoDrive.EditorTools
             if (sim.people != null)
                 foreach (var f in sim.people.Figures)
                     if (f.gameObject.activeSelf && Vector3.Distance(f.position, cam.transform.position) < 6f) { f.gameObject.SetActive(false); hidden.Add(f.gameObject); }
+            sim.NearDetail(cam.transform.position);
             cam.targetTexture = rt; cam.Render(); cam.targetTexture = null;
             foreach (var g in hidden) g.SetActive(true);
             RenderTexture.active = rt;
@@ -723,12 +723,12 @@ namespace OctoDrive.EditorTools
             }
         }
 
-        static void DartTest(OctoDriveSim sim) { DartRun(sim, 12f, "dart"); DartRun(sim, 10f, "dart10"); }
+        static void DartTest(OctoDriveSim sim) { DartRun(sim, 12f, "dart"); DartRun(sim, 10f, "dart10"); DartRun(sim, 10f, "dart10busy", true); }
 
         /// <summary>By day at 10 m/s: someone hidden in front of a parked car runs out when the car is `at` metres
         /// off, nowhere near a crossing. The driver only reacts once it can see them (past the parked car's side).
         /// Frames drive/{name}_XX every 0.25 s from the moment they start.</summary>
-        static void DartRun(OctoDriveSim sim, float at, string name)
+        static void DartRun(OctoDriveSim sim, float at, string name, bool busy = false)
         {
             var s = sim.sim;
             const int ROAD = 2;
@@ -761,6 +761,16 @@ namespace OctoDrive.EditorTools
             var paused = new List<Walkers.Walker>();
             foreach (var c in s.people.crossers)
                 if (c != w && c.active && c.axis == Axis.NS && c.road == ROAD && Mathf.Abs(c.zp - zp) < 150f) { c.active = false; paused.Add(c); }
+            // Busy: someone in plain sight on that pavement 14 m past the runner, standing (the careful driver's cue).
+            Walkers.Walker bystander = null;
+            if (busy && paused.Count > 0)
+            {
+                bystander = paused[0]; paused.RemoveAt(0);
+                float bx = R - World.HALF - World.BAY_D - 1.2f, bz = zp + 5f;
+                bystander.axis = Axis.EW; bystander.road = 0; bystander.junction = 0; bystander.darter = false;
+                bystander.ax = bystander.bx = bystander.x = bx; bystander.az = bystander.bz = bystander.z = bz;
+                bystander.state = 0; bystander.timer = 0f; bystander.wait = 1e9f; bystander.active = true; bystander.stopped = false;
+            }
             s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 1 };
             var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 1, s = zp - 40f };
             // A time when the next lights stay green for the whole run, asked of the same rule the driver reads:
@@ -782,19 +792,20 @@ namespace OctoDrive.EditorTools
             sim.mood = Mood.Day;
             sim.Sync(true);
             int crashes = s.crashes, frame = 0, trigK = -1;
+            (float cap, float shift) careAt = default;
             float vAt = float.NaN, peak = 0f, prevV = s.ego.v, closest = 99f, stoppedAt = float.NaN, seenAt = float.NaN, seenT = float.NaN, brakeT = float.NaN;
             for (int k = 0; k < 60 * 12; k++)
             {
                 s.Step(1f / 60f);
                 sim.Sync(false, 1f / 60f);
                 float front = zp - (s.ego.z + s.egoHalfL);
-                if (trigK < 0 && front < at) { w.wait = 0f; w.timer = 0f; trigK = k; vAt = s.ego.v; }
+                if (trigK < 0 && front < at) { w.wait = 0f; w.timer = 0f; trigK = k; vAt = s.ego.v; careAt = s.Caution(s.route, s.route.Along(s.ego.x, s.ego.z)); }
                 if (trigK >= 0)
                 {
                     float tt = (k - trigK) / 60f;
                     if (float.IsNaN(seenAt) && w.OnCrossing && s.CanSee(w)) { seenAt = front; seenT = tt; }
                     float dec = (prevV - s.ego.v) * 60f;
-                    peak = Mathf.Max(peak, dec);
+                    if (s.crashes == crashes) peak = Mathf.Max(peak, dec); // the brakes, not the crash stopping it
                     if (float.IsNaN(brakeT) && dec > 3f) brakeT = tt;
                     closest = Mathf.Min(closest, Vector2.Distance(new Vector2(w.x, w.z), new Vector2(s.ego.x, s.ego.z)) - s.egoHalfL);
                     if (float.IsNaN(stoppedAt) && s.ego.v < 0.05f) stoppedAt = front;
@@ -803,7 +814,7 @@ namespace OctoDrive.EditorTools
                 prevV = s.ego.v;
                 if (frame >= 10 && w.state >= 2) break;
             }
-            Debug.Log($"OctoDrive {name} test: someone hidden in front of a parked car ran out with the car {at:0} m off at {vAt:0.0} m/s; first seen {seenT:0.00} s later with the front {seenAt:0.0} m from them, braking from {brakeT:0.00} s, hardest {peak:0.0} m/s², stopped {stoppedAt:0.0} m short of their line, closest {closest:0.0} m, crashes {s.crashes - crashes} ({(s.crashes > crashes ? s.lastCrashWhat + $" at {s.lastCrashX:0.0},{s.lastCrashZ:0.0}; car at {s.ego.x:0.0},{s.ego.z:0.0}, runner from {px:0.0},{zp:0.0}" : "")})");
+            Debug.Log($"OctoDrive {name} test: someone hidden in front of a parked car ran out with the car {at:0} m off at {vAt:0.0} m/s (careful: cap {careAt.cap:0.0}, {careAt.shift:0.00} m off the row); first seen {seenT:0.00} s later with the front {seenAt:0.0} m from them, braking from {brakeT:0.00} s, hardest {peak:0.0} m/s², stopped {stoppedAt:0.0} m short of their line, closest {closest:0.0} m, crashes {s.crashes - crashes}{(s.crashes > crashes ? $" ({s.lastCrashWhat} at {s.lastCrashSpeed:0.0} m/s)" : "")}");
             // Leave them waiting on the far pavement for good (the people are switched back on with the mood, so
             // "inactive" does not last): a runner left standing in the road stopped the next run's car.
             w.darter = false; w.stopped = false; w.state = 2; w.timer = 0f; w.wait = 1e9f; w.x = w.bx; w.z = w.bz;
@@ -925,6 +936,7 @@ namespace OctoDrive.EditorTools
             if (frameTarget == null) frameTarget = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             if (framePixels == null) framePixels = new Texture2D(W, H, TextureFormat.RGB24, false);
             var rt = frameTarget;
+            sim.NearDetail(sim.mainCamera.transform.position);
             sim.mainCamera.targetTexture = rt;
             sim.mainCamera.Render();
             sim.mainCamera.targetTexture = null;

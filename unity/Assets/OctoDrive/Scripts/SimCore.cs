@@ -235,6 +235,10 @@ namespace OctoDrive
         /// <summary>Can the driver see this person? Set by the simulation (a line of sight past parked cars,
         /// trees and walls); null sees everyone.</summary>
         public static System.Func<Walkers.Walker, bool> Seen;
+        /// <summary>Set by the simulation: past a row of parked cars with people about, a lower speed and a line
+        /// a little away from the row (someone can step out from between them). Speed cap, and metres to move off.</summary>
+        public static System.Func<Route, float, (float cap, float shift)> Caution;
+        public const float CAUTION_SPEED = 8.5f, CAUTION_SHIFT = 0.35f;
 
         public static float ZebraStop(Axis axis, int road, int dir, float s, Walkers people, float halfL = World.CAR_HALF_L, bool look = false)
         {
@@ -369,14 +373,15 @@ namespace OctoDrive
             }
 
             float reach = Mathf.Clamp(5f + 0.7f * v, 6f, 16f);
-            Vector2 target = r.Point(s + r.dir * reach);
+            (float cap, float shift) careful = Caution != null && (plan == null || !plan.active) ? Caution(r, s) : (float.PositiveInfinity, 0f);
+            Vector2 target = r.Point(s + r.dir * reach, careful.shift);
             float dx = target.x - p.X, dz = target.y - p.Z;
             float sin = Mathf.Sin(p.Heading), cos = Mathf.Cos(p.Heading);
             float ahead = dx * sin + dz * cos;
             float left = dx * cos - dz * sin;
             float steer = Mathf.Atan(2f * WHEELBASE * Mathf.Sin(Mathf.Atan2(left, ahead)) / reach);
 
-            float accel = Idm.Follow(v, CRUISE_SPEED, float.PositiveInfinity, 0f);
+            float accel = Idm.Follow(v, Mathf.Min(CRUISE_SPEED, careful.cap), float.PositiveInfinity, 0f);
             float centre = r.LaneCentre();
             foreach (var n in npcs)
             {
@@ -466,7 +471,7 @@ namespace OctoDrive
     public class Traffic
     {
         public readonly List<Npc> npcs = new List<Npc>();
-        public const int PAINTS = 8;
+        public const int PAINTS = 20; // Look.Paints
 
         public Traffic(Rng rnd, int perDirection, IPose avoid)
         {
@@ -1027,6 +1032,7 @@ namespace OctoDrive
                 if (route.PastEnd(ego)) Respawn();
                 PlanEgoTurn();
                 Autopilot.Seen = CanSee;
+                Autopilot.Caution = Caution;
                 lastCommand = Autopilot.Expert(ego, route, traffic.npcs, time, people, plan);
             }
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
@@ -1134,7 +1140,40 @@ namespace OctoDrive
         /// of it, past it, or far enough off to stop gently (3 m/s², a second to react, 3 m to spare)?</summary>
         /// <summary>Is the line from the driver's seat to this person clear of solid things (parked cars, trunks,
         /// walls)? Flat: a parked car hides someone of any height behind it, as a van would.</summary>
-        public bool CanSee(Walkers.Walker w)
+        /// <summary>Driving in the kerb lane past parked cars (within 20 m ahead) while someone is in sight
+        /// on that side within 25 m: slow to 8.5 m/s and keep 0.35 m further from the row.</summary>
+        public (float cap, float shift) Caution(Route r, float s)
+        {
+            if (r.lane != 1) return (float.PositiveInfinity, 0f);
+            float centre = r.LaneCentre();
+            float kerb = Mathf.Sign(r.Across(r.Point(s, -1f).x, r.Point(s, -1f).y) - centre); // the side the bays are on
+            bool parked = false;
+            foreach (var o in obstacles)
+            {
+                // Car sized: 3.5 m or more along the road, 1.5 m or more across (posts and trees are smaller).
+                float along = r.axis == Axis.NS ? o.height : o.width, across = r.axis == Axis.NS ? o.width : o.height;
+                if (along < 3.5f || across < 1.5f || along > 7f) continue;
+                float off = (r.Across(o.center.x, o.center.y) - centre) * kerb;
+                float ahead = (r.Along(o.center.x, o.center.y) - s) * r.dir;
+                if (off > 2f && off < 4f && ahead > -4f && ahead < 20f) { parked = true; break; }
+            }
+            if (!parked) return (float.PositiveInfinity, 0f);
+            // Past parked cars always a little off the row: someone stepping out shows sooner. Slower only with people about.
+            if (people == null) return (float.PositiveInfinity, Autopilot.CAUTION_SHIFT);
+            foreach (var w in people.all)
+            {
+                if (!w.active) continue;
+                float off = (r.Across(w.x, w.z) - centre) * kerb;
+                float ahead = (r.Along(w.x, w.z) - s) * r.dir;
+                if (off > -1f && off < 9f && ahead > 0f && ahead < 25f && CanSee(w, true)) return (Autopilot.CAUTION_SPEED, Autopilot.CAUTION_SHIFT);
+            }
+            return (float.PositiveInfinity, Autopilot.CAUTION_SHIFT);
+        }
+
+        /// <summary>Whether the driver can see the person. overCars: a standing adult's head shows over a
+        /// parked saloon, so for noticing people about, car-sized things hide no one.</summary>
+        public bool CanSee(Walkers.Walker w) => CanSee(w, false);
+        public bool CanSee(Walkers.Walker w, bool overCars)
         {
             float sn = Mathf.Sin(ego.heading), cs = Mathf.Cos(ego.heading);
             float ax = ego.x + sn * 0.3f + cs * 0.35f, az = ego.z + cs * 0.3f - sn * 0.35f; // the driver sits left of centre
@@ -1144,6 +1183,7 @@ namespace OctoDrive
             {
                 if (r.xMax < minX || r.xMin > maxX || r.yMax < minZ || r.yMin > maxZ) continue;
                 if (r.width < 0.3f && r.height < 0.3f) continue; // thin posts hide no one
+                if (overCars && Mathf.Max(r.width, r.height) < 7f && Mathf.Min(r.width, r.height) < 2.6f) continue;
                 if (r.Contains(new Vector2(bx, bz))) continue;
                 // Liang-Barsky: does the segment cross the rectangle?
                 float t0 = 0f, t1 = 1f, dx = bx - ax, dz = bz - az;

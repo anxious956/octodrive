@@ -75,41 +75,26 @@ namespace OctoDrive
             foreach (var n in sim.traffic.npcs)
             {
                 int i = npcCars.Count;
-                // The procedural body looks made up close to: some traffic cars are the detailed model,
-                // in the traffic's paint. Far off they fall back to the light body (a level of detail), which
-                // keeps the frame cheap: the model has many times the triangles.
-                bool detailed = egoModel != null && i % 2 == 0; // half the traffic: the procedural body looked a toy up close (round 40); all of it ran the graphics memory out
                 var car = Look.Car("Car", Look.Paints[n.paint], false, out var brakes);
-                if (!detailed)
-                {
-                    car.transform.SetParent(world.transform, false);
-                    // The parked cars' two silhouettes (saloon, hatchback), so the traffic is not a row of clones.
-                    CarModel.Shape(car, i % 5 < 3 ? 0 : 1);
-                }
-                else
-                {
-                    var near = CarModel.FromModel(egoModel, egoModelScale, Look.Paints[n.paint], out var nearBrakes, "Car", plates[i % plates.Length]);
-                    near.transform.SetParent(world.transform, false);
-                    var farShadow = car.transform.Find("Contact shadow");
-                    if (farShadow != null) DestroyImmediate(farShadow.gameObject); // the model has its own
-                    car.name = "Far body";
-                    car.transform.SetParent(near.transform, false);
-                    var lod = near.AddComponent<LODGroup>();
-                    var nearR = new List<Renderer>(); var farR = new List<Renderer>();
-                    foreach (var r in near.GetComponentsInChildren<Renderer>())
-                    {
-                        if (r.name == "Contact shadow") continue;
-                        (r.transform.IsChildOf(car.transform) ? farR : nearR).Add(r);
-                    }
-                    lod.SetLODs(new[] { new LOD(0.045f, nearR.ToArray()), new LOD(0.002f, farR.ToArray()) });
-                    lod.RecalculateBounds();
-                    brakes.AddRange(nearBrakes);
-                    car = near;
-                }
+                car.transform.SetParent(world.transform, false);
+                // The parked cars' two silhouettes (saloon, hatchback), so the traffic is not a row of clones.
+                CarModel.Shape(car, i % 5 < 3 ? 0 : 1);
                 npcCars.Add(car);
                 npcBrakes.Add(brakes);
             }
-            Debug.Log($"OctoDrive: {npcCars.Count} traffic cars, {npcCars.FindAll(c => c.GetComponent<LODGroup>() != null).Count} of them the detailed model");
+            // The detailed model for the cars nearest the camera only, a few copies moved from car to car: the
+            // procedural body looked a toy up close (round 41), and a copy for every car ran the graphics memory out.
+            nearCars.Clear(); nearHeld.Clear();
+            if (egoModel != null)
+                for (int k = 0; k < NEAR_CARS; k++)
+                {
+                    var near = CarModel.FromModel(egoModel, egoModelScale, Look.Paints[0], out var nearBrakes, "Car", plates[k % plates.Length]);
+                    near.transform.SetParent(world.transform, false);
+                    near.SetActive(false);
+                    var paint = near.transform.Find("Shadow caster").GetComponent<Renderer>().sharedMaterial;
+                    nearCars.Add(new NearCar { car = near, brakes = nearBrakes, paint = paint, wheels = near.GetComponent<WheelRig>(), npc = -1 });
+                }
+            Debug.Log($"OctoDrive: {npcCars.Count} traffic cars, the {nearCars.Count} nearest the camera the detailed model");
 
             weather = new Weather(world.transform, city.streetLamps, egoCar, daySky, rainSky);
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
@@ -126,7 +111,7 @@ namespace OctoDrive
         {
             CarModel.ForgetPlates();
             if (world != null) DestroyImmediate(world);
-            npcCars.Clear(); npcBrakes.Clear();
+            npcCars.Clear(); npcBrakes.Clear(); nearCars.Clear(); nearHeld.Clear();
             if (display != null) display.Release();
             if (weather != null) weather.Release();
             weather = null;
@@ -309,7 +294,55 @@ namespace OctoDrive
             weather.viewCamera = mainCamera;
             weather.Apply(mood, sun);
             PlaceCamera(snapCamera, dt);
+            if (mainCamera != null) NearDetail(mainCamera.transform.position, dt);
             if (mainCamera != null) weather.Follow(mainCamera.transform.position, egoPos, dt, snapCamera);
+        }
+
+        class NearCar { public GameObject car; public List<Renderer> brakes; public Material paint; public WheelRig wheels; public int npc; }
+        const int NEAR_CARS = 12;
+        const float NEAR_IN = 25f, NEAR_OUT = 32f; // in at 25 m, back out past 32 m: no flicker at the edge
+        readonly List<NearCar> nearCars = new List<NearCar>();
+        readonly Dictionary<int, NearCar> nearHeld = new Dictionary<int, NearCar>();
+        readonly List<int> nearOrder = new List<int>();
+
+        /// <summary>Puts the detailed model on the traffic cars nearest the camera, in each car's paint, and
+        /// shows the light body on the rest. Called after the camera moves (the captures call it too).</summary>
+        public void NearDetail(Vector3 cam, float dt = 0f)
+        {
+            if (nearCars.Count == 0 || sim == null) return;
+            var npcs = sim.traffic.npcs;
+            float Dist(int n) => Vector3.Distance(npcCars[n].transform.position, cam);
+            // Let go of cars that drove off.
+            foreach (var nc in nearCars)
+                if (nc.npc >= 0 && Dist(nc.npc) > NEAR_OUT) { npcCars[nc.npc].SetActive(true); nearHeld.Remove(nc.npc); nc.npc = -1; nc.car.SetActive(false); }
+            nearOrder.Clear();
+            for (int n = 0; n < npcCars.Count; n++) if (!nearHeld.ContainsKey(n) && Dist(n) < NEAR_IN) nearOrder.Add(n);
+            nearOrder.Sort((a, b) => Dist(a).CompareTo(Dist(b)));
+            foreach (int n in nearOrder)
+            {
+                NearCar free = nearCars.Find(c => c.npc < 0);
+                if (free == null)
+                {
+                    // All taken: a car much nearer takes the copy from the farthest one.
+                    NearCar far = null; float farD = 0f;
+                    foreach (var c in nearCars) { float d = Dist(c.npc); if (d > farD) { farD = d; far = c; } }
+                    if (far == null || Dist(n) > farD - 6f) break;
+                    npcCars[far.npc].SetActive(true); nearHeld.Remove(far.npc); far.npc = -1;
+                    free = far;
+                }
+                free.npc = n; nearHeld[n] = free;
+                CarModel.Repaint(free.paint, Look.Paints[npcs[n].paint]);
+                free.car.SetActive(true);
+                npcCars[n].SetActive(false);
+            }
+            foreach (var nc in nearCars)
+            {
+                if (nc.npc < 0) continue;
+                var t = npcCars[nc.npc].transform;
+                nc.car.transform.SetPositionAndRotation(t.position, t.rotation);
+                SetBrakes(nc.brakes, npcs[nc.npc].braking);
+                if (nc.wheels != null) nc.wheels.Drive(npcs[nc.npc].v, 0f, dt);
+            }
         }
 
         static void SetBrakes(List<Renderer> lights, bool on)

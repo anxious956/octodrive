@@ -426,7 +426,7 @@ namespace OctoDrive
         Material Manhole => manhole != null ? manhole : manhole = Look.Solid("Manhole", new Color(0.075f, 0.075f, 0.08f), 0.45f, 0.7f);
         Material patchDark, patchLight, joint;
         // As matte as the asphalt round them: at 0.3-0.4 the low sunset sun glanced off them as yellow slabs.
-        Material PatchDark => patchDark != null ? patchDark : patchDark = Patch("Patch dark", 0.72f, 0.08f);
+        Material PatchDark => patchDark != null ? patchDark : patchDark = Patch("Patch dark", 0.92f, 0.08f); // at 0.72 one read as a hole in the road (critic, round 41)
         Material PatchLight => patchLight != null ? patchLight : patchLight = Patch("Patch light", 1.04f, 0.05f); // only a shade lighter: at +12% they read as concrete slabs
         Material Joint => joint != null ? joint : joint = Look.Solid("Patch joint", new Color(0.075f, 0.075f, 0.078f), 0.2f); // a seal a little darker than the road, not a black frame
 
@@ -714,9 +714,9 @@ namespace OctoDrive
         {
             new Color(0.86f, 0.86f, 0.85f), new Color(0.86f, 0.86f, 0.85f), new Color(0.88f, 0.87f, 0.84f),
             new Color(0.05f, 0.05f, 0.06f), new Color(0.06f, 0.06f, 0.07f), new Color(0.05f, 0.05f, 0.05f),
-            new Color(0.55f, 0.56f, 0.58f), new Color(0.60f, 0.61f, 0.62f), new Color(0.30f, 0.31f, 0.33f),
-            new Color(0.22f, 0.23f, 0.25f), new Color(0.08f, 0.12f, 0.26f), new Color(0.40f, 0.05f, 0.05f),
-            new Color(0.55f, 0.50f, 0.42f), new Color(0.14f, 0.22f, 0.18f),
+            new Color(0.55f, 0.56f, 0.58f), new Color(0.30f, 0.31f, 0.33f),
+            new Color(0.08f, 0.12f, 0.26f), new Color(0.12f, 0.24f, 0.46f), new Color(0.45f, 0.04f, 0.04f),
+            new Color(0.55f, 0.50f, 0.42f), new Color(0.14f, 0.22f, 0.18f), new Color(0.26f, 0.17f, 0.11f),
         };
         public readonly List<GameObject> parkedCars = new List<GameObject>();
         /// <summary>The detailed car model, if there is one: parked cars are it up close, the light body far off.</summary>
