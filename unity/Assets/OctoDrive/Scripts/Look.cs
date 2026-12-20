@@ -810,7 +810,7 @@ namespace OctoDrive
                     {
                         float dirt = Fbm(x / 60f, y / 60f, seed) * 0.10f;
                         // Rain carries dust down from each sill.
-                        if (lx >= L && lx < R && ly < B - 5 && ly > 6) dirt += 0.14f * Fbm(x / 6f, y / 90f, seed + 3) * (1f - ly / (float)B);
+                        if (lx >= L && lx < R && ly < B - 5 && ly > 6) dirt += 0.26f * Fbm(x / 6f, y / 90f, seed + 3) * Mathf.Pow(1f - ly / (float)B, 0.7f); // darker drips under the sills (critic, round 56)
                         // Grey streaks down the whole wall from the slab edges, and a darker band under each slab.
                         dirt += 0.06f * Fbm(x / 4f, y / 200f, seed + 4);
                         if (ly < 10) dirt += 0.05f;

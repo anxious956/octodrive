@@ -980,6 +980,25 @@ namespace OctoDrive
         /// <summary>An apartment block: shops on the ground floor, plaster floors above with balconies (solid
         /// parapets in the wall's colour) stacked in columns, air-conditioner boxes, and either a tiled roof or a
         /// flat one with solar water heaters.</summary>
+        readonly Dictionary<int, Material> wallTones = new Dictionary<int, Material>();
+        /// <summary>The same wall paint weathered differently from block to block: one a tenth darker and
+        /// dingier, one fresher and paler (critic, round 56). Kept glowing at night with the others.</summary>
+        Material WallTone(int k, int tone)
+        {
+            var wall = Look.Get("Apt" + k);
+            if (tone == 1) return wall;
+            int key = k * 3 + tone;
+            if (!wallTones.TryGetValue(key, out var m))
+            {
+                m = new Material(wall) { name = wall.name + (tone == 0 ? " dingy" : " fresh") };
+                m.SetColor("_BaseColor", tone == 0 ? new Color(0.88f, 0.87f, 0.84f) : new Color(1.06f, 1.06f, 1.05f));
+                m.SetColor("_EmissionColor", Color.white / 1.3f); // the weather sets model glow to this x windows x 1.3
+                modelGlow.Add(m);
+                wallTones[key] = m;
+            }
+            return m;
+        }
+
         void Apartment(float cx, float cz, float w, float d, int floors)
         {
             const float SHOP = 4.6f, BASE = 0.17f, FLOOR = 3f, TILE_W = 13.2f, TILE_H = 12f, DEPTH = 1.3f;
@@ -1008,7 +1027,7 @@ namespace OctoDrive
             }
             apartments.Add(new Vector4(cx, cz, w, d));
             int k = Mathf.FloorToInt(apt.Next() * aptPlaster.Length) % aptPlaster.Length;
-            var wall = Look.Get("Apt" + k); Material plaster = aptPlaster[k], parapet = parapets[k], slab = slabs[k];
+            var wall = WallTone(k, Mathf.FloorToInt(apt.Next() * 3f) % 3); Material plaster = aptPlaster[k], parapet = parapets[k], slab = slabs[k];
             var trim = Look.Get("Trim");
 
             Solid(cx, cz, w - 0.5f, d - 0.5f);
