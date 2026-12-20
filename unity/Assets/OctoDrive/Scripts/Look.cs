@@ -12,12 +12,41 @@ namespace OctoDrive
         public const string Folder = "OctoDrive";
         static readonly Dictionary<string, Material> cache = new Dictionary<string, Material>();
 
+        public static readonly Color TAXI = new Color(0.95f, 0.72f, 0.05f);
+        public static bool Taxi(Color c) => c == TAXI;
+        static Material taxiSign;
+        /// <summary>The roof sign of a taxi, its material lit a little at night (register it with the weather's
+        /// glowing materials). Sits on the roof, across the car.</summary>
+        public static GameObject TaxiSign(GameObject car, out Material mat)
+        {
+            if (taxiSign == null)
+            {
+                var ink = new Color(0.05f, 0.05f, 0.05f);
+                var tex = Labels.Render("Taxi sign", 0.6f, 0.15f, 512, new Color(0.98f, 0.86f, 0.25f), s => s.Text("TAKSİ", 0f, -0.005f, 0.09f, ink));
+                taxiSign = Solid("Taxi sign", Color.white, 0.4f);
+                taxiSign.SetTexture("_BaseMap", tex);
+                taxiSign.EnableKeyword("_EMISSION");
+                taxiSign.SetTexture("_EmissionMap", tex);
+                taxiSign.SetColor("_EmissionColor", new Color(0.5f, 0.45f, 0.3f));
+                taxiSign.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            }
+            mat = taxiSign;
+            // The roof: the top of the car's own bounds, measured in its own space.
+            float top = 0f;
+            foreach (var r in car.GetComponentsInChildren<Renderer>())
+                if (r.gameObject.name != "Contact shadow") top = Mathf.Max(top, car.transform.InverseTransformPoint(r.bounds.max).y);
+            var sign = Part(car, Cube, taxiSign, new Vector3(0f, top + 0.07f, -0.15f), new Vector3(0.6f, 0.15f, 0.14f));
+            sign.name = "Taxi sign";
+            return sign;
+        }
+
         public static readonly Color[] Paints =
         {
             // As in Turkish traffic, one in twenty each: a quarter white, a fifth grey or silver, a fifth black,
             // a tenth blue, a few red, then beige, green and brown (critic, round 41: the fleet read as all silver).
-            new Color(0.86f, 0.86f, 0.85f), new Color(0.88f, 0.87f, 0.84f), new Color(0.84f, 0.85f, 0.85f), new Color(0.86f, 0.86f, 0.85f), new Color(0.90f, 0.89f, 0.86f),
-            new Color(0.55f, 0.56f, 0.58f), new Color(0.40f, 0.41f, 0.43f), new Color(0.62f, 0.63f, 0.64f), new Color(0.24f, 0.25f, 0.27f),
+            // One in ten a yellow taxi: the commonest sight in a Turkish city street (critic, round 59).
+            new Color(0.86f, 0.86f, 0.85f), new Color(0.88f, 0.87f, 0.84f), new Color(0.84f, 0.85f, 0.85f), new Color(0.86f, 0.86f, 0.85f), TAXI,
+            new Color(0.55f, 0.56f, 0.58f), new Color(0.40f, 0.41f, 0.43f), new Color(0.62f, 0.63f, 0.64f), TAXI,
             new Color(0.03f, 0.035f, 0.04f), new Color(0.04f, 0.04f, 0.045f), new Color(0.03f, 0.03f, 0.03f), new Color(0.05f, 0.05f, 0.06f),
             new Color(0.10f, 0.12f, 0.21f), new Color(0.18f, 0.25f, 0.37f), // navy and a muted mid blue: a bright blue read as electric (round 42)
             new Color(0.50f, 0.04f, 0.04f), new Color(0.32f, 0.04f, 0.06f),

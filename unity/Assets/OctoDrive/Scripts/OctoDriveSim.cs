@@ -71,7 +71,7 @@ namespace OctoDrive
                                       : Look.Car("Ego", egoPaint, false, out egoBrakes);
             if (egoModel != null) { sim.egoHalfL = 2.47f; sim.egoHalfW = 0.95f; }
             egoCar.transform.SetParent(world.transform, false);
-            string[] plates = { "10 OD 274", "77 KR 518", "90 AB 133", "99 EH 806", "50 RT 462" };
+            string[] plates = { "34 ODK 27", "06 KR 518", "35 AB 1330", "16 EH 806", "34 RT 462" };
             foreach (var n in sim.traffic.npcs)
             {
                 int i = npcCars.Count;
@@ -79,6 +79,7 @@ namespace OctoDrive
                 car.transform.SetParent(world.transform, false);
                 // The parked cars' two silhouettes (saloon, hatchback), so the traffic is not a row of clones.
                 CarModel.Shape(car, i % 5 < 3 ? 0 : 1);
+                if (Look.Taxi(Look.Paints[n.paint])) { Look.TaxiSign(car, out var lit); city.modelGlow.Add(lit); }
                 npcCars.Add(car);
                 npcBrakes.Add(brakes);
             }
@@ -92,7 +93,8 @@ namespace OctoDrive
                     near.transform.SetParent(world.transform, false);
                     near.SetActive(false);
                     var paint = near.transform.Find("Shadow caster").GetComponent<Renderer>().sharedMaterial;
-                    nearCars.Add(new NearCar { car = near, brakes = nearBrakes, paint = paint, wheels = near.GetComponent<WheelRig>(), npc = -1 });
+                    var taxi = Look.TaxiSign(near, out _); taxi.SetActive(false);
+                    nearCars.Add(new NearCar { car = near, brakes = nearBrakes, paint = paint, wheels = near.GetComponent<WheelRig>(), npc = -1, taxi = taxi });
                 }
             Debug.Log($"OctoDrive: {npcCars.Count} traffic cars, the {nearCars.Count} nearest the camera the detailed model");
 
@@ -298,7 +300,7 @@ namespace OctoDrive
             if (mainCamera != null) weather.Follow(mainCamera.transform.position, egoPos, dt, snapCamera);
         }
 
-        class NearCar { public GameObject car; public List<Renderer> brakes; public Material paint; public WheelRig wheels; public int npc; }
+        class NearCar { public GameObject car; public List<Renderer> brakes; public Material paint; public WheelRig wheels; public int npc; public GameObject taxi; }
         const int NEAR_CARS = 12;
         const float NEAR_IN = 25f, NEAR_OUT = 32f; // in at 25 m, back out past 32 m: no flicker at the edge
         readonly List<NearCar> nearCars = new List<NearCar>();
@@ -346,6 +348,7 @@ namespace OctoDrive
                 }
                 free.npc = n; nearHeld[n] = free;
                 CarModel.Repaint(free.paint, Look.Paints[npcs[n].paint]);
+                free.taxi.SetActive(Look.Taxi(Look.Paints[npcs[n].paint]));
                 free.car.SetActive(true);
                 npcCars[n].SetActive(false);
             }

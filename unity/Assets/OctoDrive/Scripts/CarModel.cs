@@ -531,7 +531,7 @@ namespace OctoDrive
         // and keeps its gloss; black is mostly coat, a little thinner.
         static bool White(Color c) => c.grayscale > 0.7f;
         static bool Black(Color c) => Mathf.Max(c.r, Mathf.Max(c.g, c.b)) < 0.15f;
-        public static float PaintMetal(Color paint) => White(paint) ? 0.08f : Black(paint) ? 0.3f : 0.5f;
+        public static float PaintMetal(Color paint) => White(paint) || Look.Taxi(paint) ? 0.08f : Black(paint) ? 0.3f : 0.5f; // taxi yellow is a flat solid paint
 
         /// <summary>Silver and mid grey: metallic flake paint. Smooth metal on top made it a liquid mirror,
         /// so its base is rough (scattered flake glints) and the gloss comes from the clear coat alone.</summary>
@@ -541,11 +541,11 @@ namespace OctoDrive
             return s < 0.12f && c.grayscale > 0.3f && c.grayscale <= 0.7f && v > 0.3f;
         }
 
-        public static float PaintSmooth(Color paint, float gloss) => White(paint) ? gloss : Silver(paint) ? 0.3f : 0.4f; // silver shows the ripples most
-        public static float CoatSmooth(Color paint) => White(paint) ? 0.96f : Black(paint) ? 0.86f : 0.72f;
+        public static float PaintSmooth(Color paint, float gloss) => White(paint) || Look.Taxi(paint) ? gloss : Silver(paint) ? 0.3f : 0.4f; // silver shows the ripples most
+        public static float CoatSmooth(Color paint) => White(paint) || Look.Taxi(paint) ? 0.96f : Black(paint) ? 0.86f : 0.72f;
         /// <summary>A thinner coat on silver: at full strength the doors seen side-on mirrored the street in
         /// rippling bands, like liquid chrome.</summary>
-        public static float CoatMask(Color paint) => White(paint) ? 1f : Black(paint) ? 0.6f : 0.35f;
+        public static float CoatMask(Color paint) => White(paint) || Look.Taxi(paint) ? 1f : Black(paint) ? 0.6f : 0.35f;
 
         /// <summary>Gives a detailed car's own paint material another colour.</summary>
         public static void Repaint(Material body, Color paint)
@@ -691,16 +691,27 @@ namespace OctoDrive
             board.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        /// <summary>An Azerbaijan-style plate: the flag and AZ at the left, then the text.</summary>
+        /// <summary>The ego's own plate is Azerbaijan-style (the flag and AZ at the left); every other car has a
+        /// Turkish one: a blue band with TR at the left, "34 ABC 123" in black (critic, round 59).</summary>
+        public const string EgoPlate = "EsmerSugar";
         static Texture2D PlateTexture(string text)
         {
             var ink = new Color(0.04f, 0.04f, 0.05f);
+            bool az = text == EgoPlate;
             return Labels.Render("Number plate", 0.52f, 0.11f, 2048, ink, s =>
             {
                 s.Rect(0f, 0f, 0.508f, 0.098f, new Color(0.95f, 0.95f, 0.93f));
-                s.Rect(-0.226f, 0.016f, 0.046f, 0.023f, Color.white, AzerbaijanFlag());
-                s.Text("AZ", -0.226f, -0.022f, 0.019f, ink);
-                s.Text(text, 0.022f, -0.002f, 0.047f, ink);
+                if (az)
+                {
+                    s.Rect(-0.226f, 0.016f, 0.046f, 0.023f, Color.white, AzerbaijanFlag());
+                    s.Text("AZ", -0.226f, -0.022f, 0.019f, ink);
+                }
+                else
+                {
+                    s.Rect(-0.231f, 0f, 0.046f, 0.098f, new Color(0.0f, 0.22f, 0.62f));
+                    s.Text("TR", -0.231f, -0.027f, 0.02f, Color.white);
+                }
+                s.Text(text, 0.022f, -0.002f, az ? 0.047f : 0.055f, ink);
             });
         }
 
