@@ -427,7 +427,7 @@ namespace OctoDrive
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
             RenderSettings.customReflectionTexture = cube;
 
-            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name.StartsWith("Shop") ? Mathf.Max(0.75f, p.windows * 0.9f) : p.windows)); // open shops are lit inside by day too
+            foreach (var name in Glowing) Look.Get(name).SetColor("_EmissionColor", Color.white * (name.StartsWith("Shop") ? Mathf.Max(0.75f, p.windows * 1.7f) : p.windows) /* an open shop at night is the brightest thing in the street */); // open shops are lit inside by day too
             foreach (var pair in modelGlow)
             {
                 pair.Key.EnableKeyword("_EMISSION");

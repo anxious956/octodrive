@@ -715,14 +715,14 @@ namespace OctoDrive
                     int colour = Mathf.FloorToInt(furn.Next() * SignColours.Length);
                     // Over the whole sign band below the cornice, letters two thirds of its height.
                     var at = o + Vector3.Lerp(a, b, (k + 0.5f) / bays) + n * 0.02f;
-                    Add(Look.Quad, ShopSign(title, colour), Matrix4x4.TRS(at, Quaternion.LookRotation(-n), new Vector3(bay * 0.88f, 0.5f, 1f)));
+                    Add(Look.Quad, ShopSign(title, colour, kind == 2 || kind == 6 || kind == 9), Matrix4x4.TRS(at, Quaternion.LookRotation(-n), new Vector3(bay * 0.88f, 0.5f, 1f)));
                 }
             }
         }
 
-        Material ShopSign(string title, int kind)
+        Material ShopSign(string title, int kind, bool closed = false)
         {
-            string key = title + kind;
+            string key = title + kind + (closed ? " shut" : "");
             if (shopSigns.TryGetValue(key, out var m)) return m;
             var bg = SignColours[kind];
             bool pale = bg.grayscale > 0.5f;
@@ -731,12 +731,17 @@ namespace OctoDrive
             // Panels are about 7 m by 0.5 m: letters 0.33 m tall, as wide as the name needs, a margin kept.
             float height = Mathf.Min(0.33f, 6.2f / Mathf.Max(1, title.Length) / 0.62f);
             var tex = Labels.Render("Shop sign " + key, 7f, 0.5f, 1024, bg, st => st.Text(title, 0f, -0.01f, height, ink, bold));
-            var glow = Labels.Render("Shop sign glow " + key, 7f, 0.5f, 1024, Color.black, st => st.Text(title, 0f, -0.01f, height, pale ? Color.black : Color.white, bold));
+            // Backlit at night: the letters of a dark sign, the whole face of a pale one (its letters stay dark).
+            var glow = Labels.Render("Shop sign glow " + key, 7f, 0.5f, 1024, pale ? bg : Color.black, st => st.Text(title, 0f, -0.01f, height, pale ? Color.black : Color.white, bold));
             m = Look.Solid("Shop sign " + key, Color.white, 0.5f);
             m.SetTexture("_BaseMap", tex);
             m.EnableKeyword("_EMISSION");
             m.SetTexture("_EmissionMap", glow);
-            m.SetColor("_EmissionColor", new Color(1f, 0.93f, 0.8f) * 0.7f); // backlit letters
+            // Lit with the windows (the weather scales model glow by the night's window light x 1.3): about 1.6 at
+            // night, off by day; a closed shop's sign stays dark (critic, round 63).
+            m.SetColor("_EmissionColor", closed ? Color.black : new Color(1f, 0.93f, 0.8f) * 1.4f);
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+            if (!closed) modelGlow.Add(m);
             return shopSigns[key] = m;
         }
 
