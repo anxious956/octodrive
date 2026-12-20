@@ -206,6 +206,7 @@ namespace OctoDrive.EditorTools
                 foreach (var f in sim.people.Figures)
                     if (f.gameObject.activeSelf && Vector3.Distance(f.position, cam.transform.position) < 6f) { f.gameObject.SetActive(false); hidden.Add(f.gameObject); }
             sim.NearDetail(cam.transform.position);
+            sim.weather.Follow(cam.transform.position, sim.egoCar.transform.position, 0f, true); // street lights round the camera
             cam.targetTexture = rt; cam.Render(); cam.targetTexture = null;
             foreach (var g in hidden) g.SetActive(true);
             RenderTexture.active = rt;
@@ -443,7 +444,8 @@ namespace OctoDrive.EditorTools
             int crashes = s.crashes, frame = 0; float closest = float.MaxValue, stoppedFor = 0f; bool changed = false;
             // Held still: a braking command on a stopped car drives it backwards.
             s.ego.v = 0f;
-            for (int k = 0; k < 60 * 26; k++)
+            var waitedFor = new Dictionary<string, float>(); float movedOn = -1f;
+            for (int k = 0; k < 60 * 45; k++)
             {
                 s.manualCommand = new Command { steer = 0f, accel = 0f };
                 s.ego.v = 0f; s.ego.accel = 0f;
@@ -451,11 +453,18 @@ namespace OctoDrive.EditorTools
                 closest = Mathf.Min(closest, Vector2.Distance(new Vector2(n.x, n.z), new Vector2(tx, tz)));
                 if (n.v < 0.3f) stoppedFor += 1f / 60f;
                 if (n.laneFrom >= 0) changed = true;
+                // Why it waits: the light at its next stop line, or the car it follows.
+                var nr = new Route { axis = n.axis, road = n.road, dir = n.dir, lane = n.lane };
+                var ns = nr.NextStop(n.s);
+                string why = ns.cross >= 0 && ns.dist < 6f && nr.LightAt(ns.cross, s.time) != Light.Green ? $"{nr.LightAt(ns.cross, s.time)} light {ns.dist:0.0} m ahead" : "the stopped car";
+                string kind = why.Contains("light") ? "a red or yellow light" : "the stopped car";
+                if (n.v < 0.3f) { waitedFor.TryGetValue(kind, out var w0); waitedFor[kind] = w0 + 1f / 60f; }
+                if (changed && movedOn < 0f && n.v > 3f && k > 60 * 15) movedOn = k / 60f;
                 if (k % 60 == 0)
                 {
                     float hx = Mathf.Sin(n.heading), hz = Mathf.Cos(n.heading);
                     float ah = (s.ego.x - n.x) * hx + (s.ego.z - n.z) * hz, sd = -(s.ego.x - n.x) * hz + (s.ego.z - n.z) * hx;
-                    Debug.Log($"OctoDrive queue {k / 60f:0.0}s: car v {n.v:0.0} lane {n.lane} t {n.laneT:0.00} waited {n.waited:0.0}; ego ahead {ah:0.0} side {sd:0.0} heading diff {Mathf.DeltaAngle(n.heading * Mathf.Rad2Deg, s.ego.heading * Mathf.Rad2Deg):0} ego v {s.ego.v:0.00}; crashes {s.crashes - crashes} last {s.lastCrashWhat}");
+                    Debug.Log($"OctoDrive queue {k / 60f:0.0}s: car v {n.v:0.0} lane {n.lane} t {n.laneT:0.00} waited {n.waited:0.0}; ego ahead {ah:0.0} side {sd:0.0} heading diff {Mathf.DeltaAngle(n.heading * Mathf.Rad2Deg, s.ego.heading * Mathf.Rad2Deg):0} ego v {s.ego.v:0.00}; waiting for {why}; crashes {s.crashes - crashes}");
                 }
                 if (k % 120 == 0)
                 {
@@ -470,7 +479,7 @@ namespace OctoDrive.EditorTools
                     Frame(sim, $"drive/queue_{frame++:00}.jpg", 0f, false);
                 }
             }
-            Debug.Log($"OctoDrive queue test: crashes {s.crashes - crashes}, closest {closest:0.0} m from the stopped car's tail, stood still {stoppedFor:0.0} s, went round {changed}, now {n.v:0.0} m/s");
+            Debug.Log($"OctoDrive queue test: crashes {s.crashes - crashes}, closest {closest:0.0} m from the stopped car's tail, stood still {stoppedFor:0.0} s ({string.Join(", ", System.Linq.Enumerable.Select(waitedFor, p => $"{p.Value:0.0} s for {p.Key}"))}), went round {changed}, drove on at {movedOn:0.0} s, now {n.v:0.0} m/s");
         }
 
         /// <summary>Is the straight line from the eye to a point clear of the solid things near the ground

@@ -943,7 +943,8 @@ namespace OctoDrive
         /// <summary>Each apartment block: centre x, z and size across x, z (simulator coordinates).</summary>
         public readonly List<Vector4> apartments = new List<Vector4>();
         Material[] aptPlaster;
-        Material roofTiles, acUnit, solarPanel, tankWhite;
+        Material acUnit, solarPanel, tankWhite, soffit, stain, potClay, leaf, dishWhite;
+        Material[] parapets, slabs, cloths;
 
         /// <summary>An apartment block: shops on the ground floor, plaster floors above with balconies (solid
         /// parapets in the wall's colour) stacked in columns, air-conditioner boxes, and either a tiled roof or a
@@ -955,14 +956,27 @@ namespace OctoDrive
             {
                 aptPlaster = new Material[Look.AptWalls.Length];
                 for (int n = 0; n < aptPlaster.Length; n++) aptPlaster[n] = Look.Solid("Apartment plaster " + n, Look.AptWalls[n] * 0.96f, 0.1f);
-                roofTiles = Look.Solid("Roof tiles", new Color(0.50f, 0.24f, 0.16f), 0.22f);
+                // Balconies: the parapets stained by water running off their caps, the slabs darker underneath.
+                parapets = new Material[aptPlaster.Length]; slabs = new Material[aptPlaster.Length];
+                for (int n = 0; n < aptPlaster.Length; n++)
+                {
+                    parapets[n] = Look.Solid("Balcony parapet " + n, Color.white, 0.1f);
+                    parapets[n].SetTexture("_BaseMap", StreakTex(Look.AptWalls[n] * 0.96f, 400 + n));
+                    slabs[n] = Look.Solid("Balcony slab " + n, Look.AptWalls[n] * 0.62f, 0.08f);
+                }
+                soffit = Look.Solid("Eaves soffit", new Color(0.30f, 0.27f, 0.24f), 0.1f);
+                stain = Look.Solid("Drip stain", new Color(0.30f, 0.29f, 0.27f), 0.2f);
+                potClay = Look.Solid("Flower pot", new Color(0.50f, 0.27f, 0.18f), 0.2f);
+                leaf = Look.Get("Leaves");
+                dishWhite = Look.Solid("Satellite dish", new Color(0.78f, 0.78f, 0.76f), 0.45f, 0.2f);
+                cloths = new[] { Look.Solid("Laundry 0", new Color(0.75f, 0.74f, 0.70f), 0.1f), Look.Solid("Laundry 1", new Color(0.30f, 0.36f, 0.50f), 0.1f), Look.Solid("Laundry 2", new Color(0.62f, 0.30f, 0.28f), 0.1f), Look.Solid("Laundry 3", new Color(0.55f, 0.52f, 0.30f), 0.1f) };
                 acUnit = Look.Solid("Air conditioner", new Color(0.84f, 0.84f, 0.82f), 0.35f);
                 solarPanel = Look.Solid("Solar collector", new Color(0.07f, 0.09f, 0.12f), 0.85f, 0.3f);
                 tankWhite = Look.Solid("Water tank", new Color(0.80f, 0.80f, 0.78f), 0.5f, 0.4f);
             }
             apartments.Add(new Vector4(cx, cz, w, d));
             int k = Mathf.FloorToInt(apt.Next() * aptPlaster.Length) % aptPlaster.Length;
-            var wall = Look.Get("Apt" + k); var plaster = aptPlaster[k];
+            var wall = Look.Get("Apt" + k); Material plaster = aptPlaster[k], parapet = parapets[k], slab = slabs[k];
             var trim = Look.Get("Trim");
 
             Solid(cx, cz, w - 0.5f, d - 0.5f);
@@ -999,17 +1013,38 @@ namespace OctoDrive
                         if (balcony)
                         {
                             float span = 2f * bay - 0.25f;
-                            B(plaster, t, DEPTH / 2, y - 0.15f, span, 0.2f, DEPTH);              // floor slab
-                            B(plaster, t, DEPTH - 0.06f, y + 0.05f, span, 1.0f, 0.12f);           // parapet
-                            B(plaster, t - span / 2 + 0.06f, DEPTH / 2, y + 0.05f, 0.12f, 1.0f, DEPTH);
-                            B(plaster, t + span / 2 - 0.06f, DEPTH / 2, y + 0.05f, 0.12f, 1.0f, DEPTH);
+                            B(slab, t, DEPTH / 2, y - 0.15f, span, 0.2f, DEPTH);                 // floor slab, dark underneath
+                            B(parapet, t, DEPTH - 0.06f, y + 0.05f, span, 1.0f, 0.12f);           // parapet
+                            B(parapet, t - span / 2 + 0.06f, DEPTH / 2, y + 0.05f, 0.12f, 1.0f, DEPTH);
+                            B(parapet, t + span / 2 - 0.06f, DEPTH / 2, y + 0.05f, 0.12f, 1.0f, DEPTH);
                             B(trim, t, DEPTH - 0.06f, y + 1.05f, span + 0.04f, 0.06f, 0.16f);     // capping
                             if (apt.Next() < 0.3f) B(acUnit, t + span / 2 - 0.6f, 0.35f, y + 0.05f, 0.85f, 0.6f, 0.32f); // AC on the balcony
+                            // Life on a third of them: a pot plant, a chair, a drying rack with washing.
+                            float life = apt.Next();
+                            if (life < 0.12f)
+                            {
+                                B(potClay, t - span / 2 + 0.5f, DEPTH - 0.4f, y + 0.05f, 0.4f, 0.35f, 0.4f);
+                                B(leaf, t - span / 2 + 0.5f, DEPTH - 0.4f, y + 0.4f, 0.55f, 0.45f, 0.5f);
+                            }
+                            else if (life < 0.2f) B(trim, t + 0.4f, DEPTH - 0.55f, y + 0.05f, 0.45f, 0.85f, 0.45f); // a chair
+                            else if (life < 0.32f)
+                                for (int c = 0; c < 3; c++) // washing over the rack, showing over the parapet
+                                    B(cloths[(int)(apt.Next() * cloths.Length) % cloths.Length], t - 0.8f + c * 0.65f, DEPTH - 0.5f, y + 0.6f, 0.5f, 0.75f, 0.03f);
+                            if (apt.Next() < 0.08f) // a satellite dish on the parapet, facing out and up
+                            {
+                                var p = At(t + span / 2 - 0.5f, DEPTH + 0.15f);
+                                var face = alongX ? new Vector3(0f, 0f, o) : new Vector3(-o, 0f, 0f);
+                                Add(Look.Cylinder, dishWhite, Matrix4x4.TRS(World.ToUnity(p.x, y + 1.35f, p.y), Quaternion.LookRotation(face + Vector3.up * 0.7f) * Quaternion.Euler(90f, 0f, 0f), new Vector3(0.6f, 0.02f, 0.6f)));
+                            }
                         }
                         else
                             for (int b = 0; b < 2; b++)
-                                if (apt.Next() < 0.14f) // AC on the wall beside the window, on a bracket
-                                    B(acUnit, t + (b == 0 ? -bay : bay) + (apt.Next() < 0.5f ? -1f : 1f) * bay * 0.36f, 0.18f, y + 0.45f, 0.8f, 0.55f, 0.32f);
+                                if (apt.Next() < 0.14f) // AC on the wall beside the window, on a bracket, with the wall stained under its drip
+                                {
+                                    float at = t + (b == 0 ? -bay : bay) + (apt.Next() < 0.5f ? -1f : 1f) * bay * 0.36f;
+                                    B(acUnit, at, 0.18f, y + 0.45f, 0.8f, 0.55f, 0.32f);
+                                    B(stain, at + 0.25f, 0.012f, Mathf.Max(y0, y - 1.1f), 0.12f, Mathf.Min(1.55f, y + 0.45f - y0), 0.02f);
+                                }
                     }
                 }
             }
@@ -1018,11 +1053,15 @@ namespace OctoDrive
             Box(trim, cx, top, cz, w + 0.25f, 0.4f, d + 0.25f); // eaves line
             if (apt.Next() < 0.55f)
             {
-                // A hipless tiled roof, ridge along the long side, overhanging the walls.
-                float rise = Mathf.Min(w, d) * 0.28f;
+                // A hipped tiled roof as most Turkish apartments have, overhanging the walls by half a metre,
+                // with a dark soffit under the overhang and a ridge of capping tiles.
+                const float OVER = 0.5f;
                 bool ridgeX = w > d;
-                var scale = ridgeX ? new Vector3(d + 0.9f, rise, w + 0.9f) : new Vector3(w + 0.9f, rise, d + 0.9f);
-                Add(Gable, roofTiles, Matrix4x4.TRS(ToUnity(cx, top + 0.4f, cz), Quaternion.Euler(0f, ridgeX ? 90f : 0f, 0f), scale));
+                float span = (ridgeX ? d : w) + 2 * OVER, length = (ridgeX ? w : d) + 2 * OVER, rise = span * 0.26f;
+                Box(soffit, cx, top + 0.34f, cz, w + 2 * OVER, 0.06f, d + 2 * OVER);
+                Add(HipRoof(span, length, rise), Look.Get("RoofTiles"), Matrix4x4.TRS(ToUnity(cx, top + 0.4f, cz), Quaternion.Euler(0f, ridgeX ? 90f : 0f, 0f), Vector3.one));
+                float ridge = length - span;
+                Box(Look.Get("RoofTiles"), cx, top + 0.4f + rise - 0.1f, cz, ridgeX ? ridge : 0.3f, 0.22f, ridgeX ? 0.3f : ridge);
             }
             else
             {
@@ -1040,6 +1079,61 @@ namespace OctoDrive
                     Add(Look.Cylinder, tankWhite, Matrix4x4.TRS(pos + new Vector3(0f, 0.75f, 0.75f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.5f, 0.6f, 0.5f)));
                 }
             }
+        }
+
+        /// <summary>Plaster with water streaks running down from the top, for balcony parapets.</summary>
+        static Texture2D StreakTex(Color wall, int seed)
+        {
+            const int W = 128, H = 64;
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 4 };
+            var px = new Color[W * H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float streak = Mathf.PerlinNoise(x * 0.35f + seed, 0.5f) * Mathf.PerlinNoise(x * 0.09f + seed * 2, 3.3f);
+                    float run = Mathf.Clamp01((y / (float)H) * 1.6f - 0.3f); // strongest just under the cap
+                    var c = wall * (1f - 0.28f * streak * run - 0.05f * Mathf.PerlinNoise(x * 0.2f, y * 0.2f + seed));
+                    c.a = 1f; px[y * W + x] = c;
+                }
+            t.SetPixels(px); t.Apply(true);
+            return t;
+        }
+
+        /// <summary>A hipped roof, base span x length (across x, along z) centred on the origin, ridge along z at
+        /// height rise; UVs in metres up each slope, so the tiles keep their size.</summary>
+        static Mesh HipRoof(float span, float length, float rise)
+        {
+            float hs = span / 2, hl = length / 2, hr = Mathf.Max(0f, (length - span) / 2);
+            Vector3 a = new Vector3(-hs, 0, -hl), b = new Vector3(hs, 0, -hl), c = new Vector3(hs, 0, hl), d = new Vector3(-hs, 0, hl);
+            Vector3 p0 = new Vector3(0, rise, -hr), p1 = new Vector3(0, rise, hr);
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var n = new List<Vector3>(); var t = new List<int>();
+            void Face(params Vector3[] q)
+            {
+                // Base edge q[0] -> q[1]; the rest above it.
+                var along = (q[1] - q[0]).normalized;
+                var normal = Vector3.Cross(q[1] - q[0], q[2] - q[0]).normalized;
+                if (Vector3.Dot(normal, (q[0] + q[1]) / 2f - new Vector3(0, -rise, 0)) < 0f) normal = -normal; // outward
+                int i0 = v.Count;
+                foreach (var p in q)
+                {
+                    var rel = p - q[0];
+                    float u = Vector3.Dot(rel, along), up = (rel - along * u).magnitude;
+                    v.Add(p); uv.Add(new Vector2(u, up)); n.Add(normal);
+                }
+                for (int k = 1; k + 1 < q.Length; k++)
+                {
+                    var cross = Vector3.Cross(q[k] - q[0], q[k + 1] - q[0]);
+                    // Unity's front face: the cross product of the first two edges points along the normal.
+                    if (Vector3.Dot(cross, normal) > 0f) t.AddRange(new[] { i0, i0 + k, i0 + k + 1 });
+                    else t.AddRange(new[] { i0, i0 + k + 1, i0 + k });
+                }
+            }
+            Face(b, c, p1, p0); Face(d, a, p0, p1); // the long slopes
+            Face(a, b, p0); Face(c, d, p1);         // the hipped ends
+            var m = new Mesh { name = "Hip roof" };
+            m.SetVertices(v); m.SetUVs(0, uv); m.SetNormals(n); m.SetTriangles(t, 0);
+            m.RecalculateTangents();
+            return m;
         }
 
         static Mesh gable;

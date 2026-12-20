@@ -50,7 +50,7 @@ namespace OctoDrive
         public static readonly string[] All =
         {
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
-            "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
+            "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "RoofTiles", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
             "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
@@ -83,6 +83,7 @@ namespace OctoDrive
                 case "Apt3": return Facade(name, AptTex(AptWalls[3], 24));
                 case "Apt4": return Facade(name, AptTex(AptWalls[4], 25));
                 case "Apt5": return Facade(name, AptTex(AptWalls[5], 26));
+                case "RoofTiles": { var m = Surface(name, RoofTex(), RoofNormal(), 0.22f, 0f, new Vector2(0.5f, 0.5f)); m.SetFloat("_BumpScale", 1f); m.SetFloat("_Cull", 0f); return m; }
                 case "Tower": { var t = Tex3(name, TowerTex()); t.SetTexture("_OcclusionMap", t.GetTexture("_MetallicGlossMap")); t.EnableKeyword("_OCCLUSIONMAP"); return t; }
                 case "Shop": return Tex3(name, ShopTex(0));
                 case "Shop2": return Tex3(name, ShopTex(1));
@@ -205,9 +206,61 @@ namespace OctoDrive
         public static readonly Color[] AptWalls =
         {
             // A shade under real paint chips: in full sun at 0.88 the walls burnt out to white.
-            new Color(0.78f, 0.74f, 0.65f), new Color(0.80f, 0.67f, 0.56f), new Color(0.80f, 0.75f, 0.54f),
-            new Color(0.77f, 0.67f, 0.66f), new Color(0.70f, 0.71f, 0.70f), new Color(0.67f, 0.73f, 0.67f),
+            // and 20% less saturated than the chips again: pastel read as plastic (round 43).
+            Desat(new Color(0.78f, 0.74f, 0.65f)), Desat(new Color(0.80f, 0.67f, 0.56f)), Desat(new Color(0.80f, 0.75f, 0.54f)),
+            Desat(new Color(0.77f, 0.67f, 0.66f)), Desat(new Color(0.70f, 0.71f, 0.70f)), Desat(new Color(0.67f, 0.73f, 0.67f)),
         };
+
+        static Color Desat(Color c, float by = 0.2f) => Color.Lerp(c, Color.white * c.grayscale, by);
+
+        /// <summary>Roman roof tiles, 2 m square: eight rows of rounded tiles 25 cm wide, each row's lip over the
+        /// row below; dirty terracotta, every tile its own shade within 10%, darker in the valleys.</summary>
+        static Texture2D RoofTex()
+        {
+            const int N = 512, T = 64;
+            var t = NewTex("RoofTiles", N, false);
+            var px = new Color[N * N];
+            var clay = new Color(0.52f, 0.25f, 0.18f);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int row = y / T, ly = y % T;
+                    int col = (x + (row % 2) * T / 2) / T, lx = (x + (row % 2) * T / 2) % T;
+                    float barrel = Mathf.Sin(Mathf.PI * lx / T); // 0 in the valley, 1 on the crown
+                    var c = clay * (0.9f + 0.2f * Hash(col, row, 61)) * (0.72f + 0.28f * barrel);
+                    c *= 1f - 0.18f * Fbm(x / 80f, y / 80f, 62);             // grime and old moss
+                    if (ly > T - 7) c *= 0.55f;                               // the lip of the row above shades this one
+                    c = Color.Lerp(c, new Color(0.25f, 0.24f, 0.20f), 0.15f * Fbm(x / 30f, y / 30f, 63)); // lichen
+                    c.a = 1f;
+                    px[y * N + x] = c;
+                }
+            t.SetPixels(px); t.Apply(true);
+            return t;
+        }
+
+        static Texture2D RoofNormal()
+        {
+            const int N = 512, T = 64;
+            var t = NewTex("RoofTilesNormal", N, true);
+            var h = new float[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int row = y / T, ly = y % T, lx = (x + (row % 2) * T / 2) % T;
+                    h[y * N + x] = 3f * Mathf.Sin(Mathf.PI * lx / T) + 2.5f * (1f - ly / (float)T); // crowns, and each row rising to its lip
+                }
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float dx = (h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N]) * 0.5f;
+                    float dy = (h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x]) * 0.5f;
+                    var n = new Vector3(-dx, -dy, 1f).normalized;
+                    px[y * N + x] = new Color(1f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, n.x * 0.5f + 0.5f);
+                }
+            t.SetPixels(px); t.Apply(true);
+            return t;
+        }
 
         static Material Facade(string name, Color wall, Color glass, int seed) => Facade(name, FacadeTex(wall, glass, seed));
         static Material Facade(string name, (Texture2D, Texture2D, Texture2D) tex)
@@ -618,7 +671,7 @@ namespace OctoDrive
             var glow = NewTex("AptGlow" + seed, N, false);
             var a = new Color[N * N]; var g = new Color[N * N]; var e = new Color[N * N];
             Color pvc = new Color(0.90f, 0.90f, 0.88f), glassC = new Color(0.10f, 0.12f, 0.13f);
-            Color[] drapes = { new Color(0.45f, 0.12f, 0.12f), new Color(0.62f, 0.52f, 0.38f), new Color(0.28f, 0.34f, 0.26f), new Color(0.50f, 0.44f, 0.50f), new Color(0.70f, 0.66f, 0.58f) };
+            Color[] drapes = { Desat(new Color(0.45f, 0.18f, 0.16f), 0.4f), Desat(new Color(0.62f, 0.52f, 0.38f), 0.3f), Desat(new Color(0.30f, 0.34f, 0.27f), 0.4f), Desat(new Color(0.50f, 0.44f, 0.50f), 0.3f), new Color(0.66f, 0.63f, 0.56f) };
             const int L = 30, R = CELL - 30, B = 36, T = 112; // the window opening, in pixels of a cell
             for (int y = 0; y < N; y++)
                 for (int x = 0; x < N; x++)
@@ -638,7 +691,7 @@ namespace OctoDrive
                         bool net = !shutter && h2 > 0.4f;
                         bool drape = !shutter && h3 > 0.45f && (lx < L + 4 + 14 || lx >= R - 4 - 14);
                         if (shutter) { c = new Color(0.70f, 0.68f, 0.63f) * (ly % 5 == 0 ? 0.8f : 1f); s = 0.3f; metal = 0f; }
-                        else if (drape) { c = drapes[(int)(h1 * 97) % drapes.Length] * (0.55f + 0.1f * Mathf.Sin(lx * 1.3f)); metal = 0.05f; }
+                        else if (drape) { c = drapes[(int)(h1 * 97) % drapes.Length] * (0.42f + 0.16f * Mathf.Sin(lx * 0.8f) + 0.05f * Mathf.Sin(ly * 0.21f + lx)); metal = 0.03f; } // folds
                         else if (net) { c = new Color(0.74f, 0.73f, 0.69f) * (0.5f + 0.06f * Mathf.Sin(lx * 0.9f)); metal = 0.12f; }
                         // At night 40% lit: warm lamps, one in eight a TV's blue; through curtains a softer glow.
                         float lit = Hash(cx, cy, seed + 99);
@@ -653,7 +706,10 @@ namespace OctoDrive
                     {
                         float dirt = Fbm(x / 60f, y / 60f, seed) * 0.10f;
                         // Rain carries dust down from each sill.
-                        if (lx >= L && lx < R && ly < B - 5 && ly > 6) dirt += 0.07f * Fbm(x / 6f, y / 90f, seed + 3) * (1f - ly / (float)B);
+                        if (lx >= L && lx < R && ly < B - 5 && ly > 6) dirt += 0.14f * Fbm(x / 6f, y / 90f, seed + 3) * (1f - ly / (float)B);
+                        // Grey streaks down the whole wall from the slab edges, and a darker band under each slab.
+                        dirt += 0.06f * Fbm(x / 4f, y / 200f, seed + 4);
+                        if (ly < 10) dirt += 0.05f;
                         c = sill ? wall * 1.05f : ly < 4 ? wall * 0.88f : wall * (1f - dirt);
                     }
                     c.a = 1f;

@@ -406,6 +406,15 @@ namespace OctoDrive
                 RenderSettings.ambientEquatorColor = new Color(0.50f, 0.47f, 0.52f) * 1.05f;
                 RenderSettings.ambientGroundColor = new Color(0.34f, 0.28f, 0.24f) * 0.8f;
             }
+            else if (mood == Mood.Night)
+            {
+                // At night the walls get little light from the dark sky round the horizon: a dim blue from above,
+                // less sideways, so the upper floors fall away into the dark above the lamps (critic, round 43).
+                RenderSettings.ambientMode = AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = new Color(0.11f, 0.13f, 0.21f);
+                RenderSettings.ambientEquatorColor = new Color(0.075f, 0.075f, 0.095f);
+                RenderSettings.ambientGroundColor = new Color(0.07f, 0.06f, 0.05f);
+            }
             else RenderSettings.ambientMode = AmbientMode.Skybox;
             // At night the glass mirrored a grey cube of the street as if lit: much less of it.
             RenderSettings.reflectionIntensity = mood == Mood.Night ? 0.4f : 1f;
