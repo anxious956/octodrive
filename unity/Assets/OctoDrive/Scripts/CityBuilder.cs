@@ -1255,7 +1255,9 @@ namespace OctoDrive
                     // By shader as well as by name: the chestnut's leaves are just "Chestnut_1..3", and were missed.
                     bool leafy = m.HasProperty(LEAVES_COLOR) || n.Contains("lea") || n.Contains("foliage") || n.Contains("single") || n.Contains("spruce") || n.Contains("willow") || n.Contains("flower") || n.Contains("vegetation");
                     if (!leafy) continue;
-                    var tint = new Color(0.45f, 0.50f, 0.32f);
+                    // Grey olive rather than a saturated green: plane and mulberry crowns in a Turkish street
+                    // are dusty and greyish (critic, round 55).
+                    var tint = new Color(0.47f, 0.50f, 0.37f);
                     if (n.StartsWith("chestnut")) tint *= 0.85f;
                     if (m.HasProperty(LEAVES_COLOR)) m.SetColor(LEAVES_COLOR, m.GetColor(LEAVES_COLOR) * tint);
                     if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", m.GetColor("_BaseColor") * tint);
@@ -1265,6 +1267,28 @@ namespace OctoDrive
                     // through, so a shaded crown is dark green: much less occlusion.
                     const string LEAF_AO = "Vector1_682f99ec21134f4fae0c96f53991898e";
                     if (m.HasProperty(LEAF_AO)) m.SetFloat(LEAF_AO, 0.9f);
+                    // The pack clips its leaf cards at ~0.1, so the soft edges of every card drew solid: a dense
+                    // lump with no sky through it. Clipped harder, the crown opens up.
+                    const string LEAF_CLIP = "Vector1_7c4b0ab460c949e098609f36717c4248";
+                    if (m.HasProperty(LEAF_CLIP)) m.SetFloat(LEAF_CLIP, Mathf.Max(m.GetFloat(LEAF_CLIP), 0.32f));
+                }
+                // Every tree its own shade of green: lighter or darker, yellower or greyer, by up to a tenth.
+                {
+                    const string LEAVES = "Color_118e71b9c10c4eed91eea60a3ba568b1";
+                    float bright = 0.9f + rnd.Next() * 0.2f, warm = (rnd.Next() - 0.5f) * 0.12f;
+                    var shift = new Color(bright * (1f + warm), bright, bright * (1f - warm * 1.5f), 1f);
+                    var block = new MaterialPropertyBlock();
+                    foreach (var r in tree.GetComponentsInChildren<Renderer>())
+                    {
+                        var mats = r.sharedMaterials;
+                        for (int k = 0; k < mats.Length; k++)
+                        {
+                            if (mats[k] == null || !mats[k].HasProperty(LEAVES)) continue;
+                            block.Clear();
+                            block.SetColor(LEAVES, mats[k].GetColor(LEAVES) * shift);
+                            r.SetPropertyBlock(block, k);
+                        }
+                    }
                 }
                 return;
             }
