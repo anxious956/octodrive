@@ -665,6 +665,9 @@ namespace OctoDrive
             new[] { "YILDIZ ECZANE", "ANKA OPTİK", "KIRTASİYE" },
             new[] { "FIRIN", "DOĞAN ŞARKÜTERİ", "BAKLAVA" },
             new[] { "ŞİMŞEK BERBER", "KUAFÖR" },
+            new[] { "ÖZLEM LOKANTASI", "DÖNER SALONU", "PİDECİ" },
+            new[] { "TEKNO GSM", "İLETİŞİM" },
+            new[] { "EMLAK", "SİGORTA" },
         };
 
         Material[] awnings; Material shutterBox;
@@ -948,8 +951,8 @@ namespace OctoDrive
 
             Solid(cx, cz, w - 0.5f, d - 0.5f);
             // Ground floor: shop windows under a sign band, set slightly back.
-            int shops = furn.Next() < 0.5f ? 0 : 1; // which row of shops: grocer, cafe, clothes or chemist, bakery, barber
-            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get(shops == 0 ? "Shop" : "Shop2"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
+            int shops = Mathf.FloorToInt(furn.Next() * 3f) % 3; // which row of shops (Look.ShopKinds)
+            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get(shops == 0 ? "Shop" : shops == 1 ? "Shop2" : "Shop3"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
             ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP - 0.51f, shops);
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f); // cornice over the shops
 
@@ -1052,8 +1055,8 @@ namespace OctoDrive
             var trim = Look.Get("Trim");
 
             Solid(cx, cz, w - 0.5f, d - 0.5f);
-            int shops = furn.Next() < 0.5f ? 0 : 1;
-            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get(shops == 0 ? "Shop" : "Shop2"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
+            int shops = Mathf.FloorToInt(furn.Next() * 3f) % 3;
+            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get(shops == 0 ? "Shop" : shops == 1 ? "Shop2" : "Shop3"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
             ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP - 0.51f, shops);
             Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f);
 

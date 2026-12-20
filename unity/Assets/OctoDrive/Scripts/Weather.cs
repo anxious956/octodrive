@@ -57,7 +57,7 @@ namespace OctoDrive
 
         /// <summary>Copies of the asphalt (patches) that should get wet with it.</summary>
         public static readonly List<Material> RoadCopies = new List<Material>();
-        static readonly string[] Glowing = { "Facade0", "Facade1", "Facade2", "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "Tower", "Shop", "Shop2" };
+        static readonly string[] Glowing = { "Facade0", "Facade1", "Facade2", "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "Tower", "Shop", "Shop2", "Shop3" };
         const int STREET_LIGHTS = 28;
 
         readonly List<UnityEngine.Light> streetLights = new List<UnityEngine.Light>();

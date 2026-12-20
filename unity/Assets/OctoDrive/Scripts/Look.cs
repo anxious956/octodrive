@@ -27,7 +27,7 @@ namespace OctoDrive
                 taxiSign.SetTexture("_BaseMap", tex);
                 taxiSign.EnableKeyword("_EMISSION");
                 taxiSign.SetTexture("_EmissionMap", tex);
-                taxiSign.SetColor("_EmissionColor", new Color(0.5f, 0.45f, 0.3f));
+                taxiSign.SetColor("_EmissionColor", new Color(1.9f, 1.7f, 1.1f)); // x windows x 1.3 at night: over the bloom threshold, the brightest thing on a taxi
                 taxiSign.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             mat = taxiSign;
@@ -80,7 +80,7 @@ namespace OctoDrive
         public static readonly string[] All =
         {
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
-            "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "RoofTiles", "RoofGrime", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
+            "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "RoofTiles", "RoofGrime", "Tower", "Shop", "Shop2", "Shop3", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
             "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
@@ -129,6 +129,7 @@ namespace OctoDrive
                 case "Tower": { var t = Tex3(name, TowerTex()); t.SetTexture("_OcclusionMap", t.GetTexture("_MetallicGlossMap")); t.EnableKeyword("_OCCLUSIONMAP"); return t; }
                 case "Shop": return Tex3(name, ShopTex(0));
                 case "Shop2": return Tex3(name, ShopTex(1));
+                case "Shop3": return Tex3(name, ShopTex(2));
                 case "Trim": return Solid(name, new Color(0.58f, 0.57f, 0.55f), 0.25f);
                 case "Leaves2": return Surface(name, NoiseTex(new Color(0.20f, 0.28f, 0.08f), new Color(0.42f, 0.48f, 0.18f), 22), null, 0.12f, 0f, Vector2.one);
                 case "Roof": return Solid(name, new Color(0.33f, 0.34f, 0.35f), 0.1f);
@@ -636,7 +637,7 @@ namespace OctoDrive
         /// shut behind its shutter. Colour, gloss (smoothness in alpha) and the glow of the lit interior.</summary>
         /// <summary>What is behind each of the four bays of a shop texture: variant 0 a grocer, a cafe, a clothes
         /// shop; variant 1 a chemist, a bakery, a barber. The fourth bay is shut behind its shutter in both.</summary>
-        public static readonly int[][] ShopKinds = { new[] { 0, 1, 2, 3 }, new[] { 4, 5, 6, 3 } };
+        public static readonly int[][] ShopKinds = { new[] { 0, 1, 2, 3 }, new[] { 4, 5, 6, 3 }, new[] { 7, 8, 9, 3 } }; // the third row: an eating house, a phone shop, an estate agent
 
         static (Texture2D, Texture2D, Texture2D) ShopTex(int variant)
         {
@@ -755,6 +756,47 @@ namespace OctoDrive
                             if (wy < 0.1f && ((bx / 12) + (y / 12)) % 2 == 0) room = new Color(0.2f, 0.2f, 0.21f); // chequered floor
                             if (wy > 0.95f && (bx % 56) > 16 && (bx % 56) < 40) room = new Color(1.5f, 1.5f, 1.45f);
                         }
+                        else if (kind == 7)
+                        {
+                            // Eating house (lokanta): white tiles below, warm cream above, a steel counter of trays
+                            // of food at the front and the doner spit glowing at one end.
+                            room = wy < 0.45f ? new Color(0.80f, 0.79f, 0.76f) * (((bx / 10) + Mathf.FloorToInt(wy * 40f)) % 2 == 0 ? 0.96f : 1f)
+                                              : Color.Lerp(new Color(0.70f, 0.58f, 0.40f), new Color(0.78f, 0.66f, 0.46f), wy);
+                            if (wy < 0.3f && fx > 0.06f && fx < 0.64f)
+                            {
+                                room = new Color(0.55f, 0.56f, 0.58f); // steel
+                                if (wy > 0.18f && wy < 0.28f && Mathf.Repeat(bx / 24f, 1f) < 0.82f)
+                                    room = Color.Lerp(new Color(0.55f, 0.22f, 0.08f), new Color(0.75f, 0.55f, 0.20f), Hash(bx / 24, 7, 81)); // trays
+                            }
+                            if (Mathf.Abs(fx - 0.12f) < 0.025f && wy > 0.32f && wy < 0.78f) room = new Color(0.45f, 0.24f, 0.10f) * (0.85f + 0.3f * Mathf.Sin(wy * 60f)); // doner
+                            if (Mathf.Abs(fx - 0.16f) < 0.012f && wy > 0.3f && wy < 0.8f) room = new Color(1.4f, 0.6f, 0.2f); // its grill
+                            if (wy > 0.94f && (bx % 60) > 20 && (bx % 60) < 40) room = new Color(1.4f, 1.3f, 1.1f);
+                        }
+                        else if (kind == 8)
+                        {
+                            // Phone shop: a bright white room, dark wall panels with rows of phones, a counter.
+                            room = Color.Lerp(new Color(0.84f, 0.85f, 0.86f), new Color(0.92f, 0.93f, 0.94f), wy);
+                            if (wy > 0.35f && wy < 0.85f && fx > 0.08f && fx < 0.62f)
+                            {
+                                room = new Color(0.16f, 0.17f, 0.19f);
+                                float row = Mathf.Repeat(wy * 9f, 1f);
+                                if (row > 0.25f && row < 0.85f && Mathf.Repeat(bx / 14f, 1f) > 0.35f) room = Hash(bx / 14, Mathf.FloorToInt(wy * 9f), 83) > 0.5f ? new Color(0.05f, 0.05f, 0.07f) : new Color(0.55f, 0.58f, 0.62f);
+                            }
+                            if (wy < 0.24f && fx > 0.2f && fx < 0.6f) room = new Color(0.90f, 0.90f, 0.90f);
+                            if (wy > 0.94f) room = new Color(1.3f, 1.35f, 1.4f) * (bx % 30 < 20 ? 1f : 0.6f);
+                        }
+                        else if (kind == 9)
+                        {
+                            // Estate agent, closed: a dim office behind a window papered with listings.
+                            room = Color.Lerp(new Color(0.40f, 0.40f, 0.38f), new Color(0.50f, 0.50f, 0.48f), wy);
+                            if (wy < 0.3f && fx > 0.1f && fx < 0.6f) room = new Color(0.30f, 0.24f, 0.18f); // desks
+                            float sx = Mathf.Repeat(fx * 14f, 1f), sy = Mathf.Repeat(wy * 6f, 1f);
+                            if (window && wy > 0.2f && wy < 0.86f && sx > 0.12f && sx < 0.88f && sy > 0.1f && sy < 0.9f && Hash(Mathf.FloorToInt(fx * 14f), Mathf.FloorToInt(wy * 6f), 91) > 0.25f)
+                            {
+                                // A sheet stuck to the glass: white, a photo block and lines of text.
+                                room = new Color(5.5f, 5.5f, 5.3f) * (sy > 0.55f && sx > 0.2f && sx < 0.8f ? 0.55f : (Mathf.Repeat(sy * 9f, 1f) < 0.4f ? 0.85f : 1f));
+                            }
+                        }
                         else
                         {
                             // Clothes: a white room, a rail with a few garments, spot lights.
@@ -773,7 +815,7 @@ namespace OctoDrive
                         metal = 0.3f; smooth = 0.96f - 0.12f * Fbm(x / 18f, y / 18f, 37); // smudged, and mirroring the street more
                         // Lit warm (3500-4000 K), and two of the four bays closed with the lights off: a street
                         // of shops at night is half dark, not a row of white light boxes (critic, round 57).
-                        bool closed = kind == 2 || kind == 6;
+                        bool closed = kind == 2 || kind == 6 || kind == 9;
                         glowC = room * new Color(1f, 0.86f, 0.66f) * (closed ? 0.06f : 0.6f);
                         // Dust and splashes up the bottom of the glass.
                         float grime = window ? Mathf.Clamp01(1f - wy / 0.14f) * (0.6f + 0.4f * Fbm(x / 9f, y / 30f, 38)) : 0f;

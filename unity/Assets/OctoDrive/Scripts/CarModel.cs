@@ -541,11 +541,11 @@ namespace OctoDrive
             return s < 0.12f && c.grayscale > 0.3f && c.grayscale <= 0.7f && v > 0.3f;
         }
 
-        public static float PaintSmooth(Color paint, float gloss) => White(paint) || Look.Taxi(paint) ? gloss : Silver(paint) ? 0.3f : 0.4f; // silver shows the ripples most
-        public static float CoatSmooth(Color paint) => White(paint) || Look.Taxi(paint) ? 0.96f : Black(paint) ? 0.86f : 0.72f;
+        public static float PaintSmooth(Color paint, float gloss) => White(paint) ? gloss : Look.Taxi(paint) ? gloss - 0.12f : Silver(paint) ? 0.3f : 0.4f; // a taxi's paint is dulled by hundreds of kilometres a day // silver shows the ripples most
+        public static float CoatSmooth(Color paint) => White(paint) ? 0.96f : Look.Taxi(paint) ? 0.84f : Black(paint) ? 0.86f : 0.72f;
         /// <summary>A thinner coat on silver: at full strength the doors seen side-on mirrored the street in
         /// rippling bands, like liquid chrome.</summary>
-        public static float CoatMask(Color paint) => White(paint) || Look.Taxi(paint) ? 1f : Black(paint) ? 0.6f : 0.35f;
+        public static float CoatMask(Color paint) => White(paint) ? 1f : Look.Taxi(paint) ? 0.7f : Black(paint) ? 0.6f : 0.35f;
 
         /// <summary>Gives a detailed car's own paint material another colour.</summary>
         public static void Repaint(Material body, Color paint)
