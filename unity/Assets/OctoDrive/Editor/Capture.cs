@@ -28,6 +28,14 @@ namespace OctoDrive.EditorTools
             sim.orbit = 145f;
             Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "5-car");
             sim.orbit = 90f;  Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "8-side");
+            {
+                // The ego's paint as the renderer has it (silver: metallic 0.65, smooth 0.5, coat 0.7 / 0.82).
+                var seen = new HashSet<Material>();
+                foreach (var r in sim.egoCar.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.sharedMaterials)
+                        if (m != null && m.HasProperty("_ClearCoatMask") && seen.Add(m))
+                            Debug.Log($"OctoDrive ego paint {m.name} on {r.name} ({m.shader.name}): colour {m.GetColor("_BaseColor")}, metallic {m.GetFloat("_Metallic"):0.00}, smooth {m.GetFloat("_Smoothness"):0.00}, coat {m.GetFloat("_ClearCoatMask"):0.00} / {m.GetFloat("_ClearCoatSmoothness"):0.00}, keyword {m.IsKeywordEnabled("_CLEARCOAT")}");
+            }
             sim.orbit = 180f; Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "9-front");
             sim.orbit = 35f;  Shot(sim, OctoDriveSim.CameraMode.Orbit, Mood.Day, "10-rear");
             sim.Advance(9f);

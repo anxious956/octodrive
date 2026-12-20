@@ -526,7 +526,7 @@ namespace OctoDrive
 
         /// <summary>How metallic a paint is: white is mostly a solid paint (metallic white read as silver, so
         /// every car looked silver), the rest metallic.</summary>
-        public static float PaintMetal(Color paint) => paint.grayscale > 0.7f ? 0.08f : Silver(paint) ? 0.65f : 0.55f;
+        public static float PaintMetal(Color paint) => paint.grayscale > 0.7f ? 0.08f : Silver(paint) ? 0.5f : 0.55f;
 
         /// <summary>Silver and mid grey: metallic flake paint. Smooth metal on top made it a liquid mirror,
         /// so its base is rough (scattered flake glints) and the gloss comes from the clear coat alone.</summary>
@@ -536,11 +536,11 @@ namespace OctoDrive
             return s < 0.12f && c.grayscale > 0.3f && c.grayscale <= 0.7f && v > 0.3f;
         }
 
-        public static float PaintSmooth(Color paint, float gloss) => Silver(paint) ? 0.5f : gloss;
-        public static float CoatSmooth(Color paint) => Silver(paint) ? 0.82f : 0.96f;
+        public static float PaintSmooth(Color paint, float gloss) => Silver(paint) ? 0.4f : gloss;
+        public static float CoatSmooth(Color paint) => Silver(paint) ? 0.72f : 0.96f;
         /// <summary>A thinner coat on silver: at full strength the doors seen side-on mirrored the street in
         /// rippling bands, like liquid chrome.</summary>
-        public static float CoatMask(Color paint) => Silver(paint) ? 0.7f : 1f;
+        public static float CoatMask(Color paint) => Silver(paint) ? 0.35f : 1f;
 
         /// <summary>Gives a detailed car's own paint material another colour.</summary>
         public static void Repaint(Material body, Color paint)
