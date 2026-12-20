@@ -1,4 +1,4 @@
-﻿// Runs the simulation and keeps the 3D scene in step with it: the city, the traffic, the
+// Runs the simulation and keeps the 3D scene in step with it: the city, the traffic, the
 // self-driving car, the chase camera and the car's display.
 using System.Collections.Generic;
 using UnityEngine;
@@ -66,7 +66,7 @@ namespace OctoDrive
             sim.people.clearToCross = sim.ClearToCross;
             people = new Pedestrians(world.transform, sim.people);
 
-            var egoPaint = new Color(0.62f, 0.63f, 0.65f); // iridium silver metallic
+            var egoPaint = new Color(0.56f, 0.58f, 0.61f); // iridium silver metallic: darker and cooler than the white cars
             egoCar = egoModel != null ? CarModel.FromModel(egoModel, egoModelScale, egoPaint, out egoBrakes)
                                       : Look.Car("Ego", egoPaint, false, out egoBrakes);
             if (egoModel != null) { sim.egoHalfL = 2.47f; sim.egoHalfW = 0.95f; }
