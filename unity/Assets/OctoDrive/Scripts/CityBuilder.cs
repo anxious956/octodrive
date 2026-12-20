@@ -378,7 +378,15 @@ namespace OctoDrive
                             if (!lot) trees.Add(p);
                         }
                     }
-                    else if (roll < 0.70f && PlaceOffice(cx, cz)) { }
+                    else if (roll < 0.60f && central < 0.7f)
+                    {
+                        // Apartments, as most Turkish streets are: four blocks of five to eight floors with
+                        // gaps between them, shops on the ground floor (about half the city's blocks).
+                        foreach (int sx in new[] { -1, 1 })
+                            foreach (int sz in new[] { -1, 1 })
+                                Apartment(cx + sx * 13.5f, cz + sz * 13.5f, 16.5f + apt.Next() * 3f, 16.5f + apt.Next() * 3f, 5 + Mathf.FloorToInt(apt.Next() * 4f));
+                    }
+                    else if (roll < 0.82f && PlaceOffice(cx, cz)) { }
                     else if (roll < 0.36f)
                     {
                         float s = 40f + rnd.Next() * 8f;
@@ -715,7 +723,7 @@ namespace OctoDrive
             new Color(0.86f, 0.86f, 0.85f), new Color(0.86f, 0.86f, 0.85f), new Color(0.88f, 0.87f, 0.84f),
             new Color(0.05f, 0.05f, 0.06f), new Color(0.06f, 0.06f, 0.07f), new Color(0.05f, 0.05f, 0.05f),
             new Color(0.55f, 0.56f, 0.58f), new Color(0.30f, 0.31f, 0.33f),
-            new Color(0.08f, 0.12f, 0.26f), new Color(0.12f, 0.24f, 0.46f), new Color(0.45f, 0.04f, 0.04f),
+            new Color(0.10f, 0.12f, 0.21f), new Color(0.18f, 0.25f, 0.37f), new Color(0.45f, 0.04f, 0.04f),
             new Color(0.55f, 0.50f, 0.42f), new Color(0.14f, 0.22f, 0.18f), new Color(0.26f, 0.17f, 0.11f),
         };
         public readonly List<GameObject> parkedCars = new List<GameObject>();
@@ -723,6 +731,33 @@ namespace OctoDrive
         public GameObject detailModel; public float detailScale = 1f;
         static readonly string[] Plates = { "34 KL 208", "06 BT 771", "35 FN 419", "16 AE 552", "34 ZR 903", "07 MS 126" };
         readonly Dictionary<int, GameObject> parkedTemplates = new Dictionary<int, GameObject>();
+
+        static Material offTail, offHead;
+        /// <summary>A parked car is switched off: its lamps get dark copies of the lamp materials, which the
+        /// night does not light (the shared ones glow on every car at night; critic, round 42).</summary>
+        static void LampsOff(GameObject car)
+        {
+            Material Off(Material lit)
+            {
+                var m = new Material(lit) { name = lit.name + " (off)" };
+                m.SetColor("_EmissionColor", Color.black);
+                m.DisableKeyword("_EMISSION");
+                return m;
+            }
+            if (offTail == null) { offTail = Off(Look.Get("Taillight")); offTail.SetColor("_BaseColor", offTail.GetColor("_BaseColor") * 0.5f); }
+            if (offHead == null) { offHead = Off(Look.Get("Headlight")); offHead.SetColor("_BaseColor", new Color(0.55f, 0.56f, 0.58f)); }
+            Material tail = Look.Get("Taillight"), brake = Look.Get("BrakeOn"), head = Look.Get("Headlight");
+            foreach (var r in car.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials; bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == tail || mats[i] == brake) { mats[i] = offTail; changed = true; }
+                    else if (mats[i] == head) { mats[i] = offHead; changed = true; }
+                }
+                if (changed) r.sharedMaterials = mats;
+            }
+        }
 
         /// <summary>A parked car in simulator coordinates; solid to the driver.</summary>
         void ParkedCar(float x, float z, float heading, float y = 0.17f)
@@ -762,6 +797,7 @@ namespace OctoDrive
                     lod.RecalculateBounds();
                     car = near;
                 }
+                LampsOff(car);
                 car.transform.SetParent(models, false);
                 parkedTemplates[key] = car;
             }
@@ -900,6 +936,129 @@ namespace OctoDrive
                 Add(Look.Cylinder, Look.Get("Bark"), Matrix4x4.TRS(ToUnity(tx, top + 3.6f, tz), Quaternion.identity, new Vector3(2.6f, 1.3f, 2.6f))); // water tank
                 for (int k = 0; k < 4; k++)
                     Box(metal, tx + (k % 2 - 0.5f) * 1.6f, top + 0.35f, tz + (k / 2 - 0.5f) * 1.6f, 0.15f, 2f, 0.15f);
+            }
+        }
+
+        readonly Rng apt = new Rng(6113);
+        /// <summary>Each apartment block: centre x, z and size across x, z (simulator coordinates).</summary>
+        public readonly List<Vector4> apartments = new List<Vector4>();
+        Material[] aptPlaster;
+        Material roofTiles, acUnit, solarPanel, tankWhite;
+
+        /// <summary>An apartment block: shops on the ground floor, plaster floors above with balconies (solid
+        /// parapets in the wall's colour) stacked in columns, air-conditioner boxes, and either a tiled roof or a
+        /// flat one with solar water heaters.</summary>
+        void Apartment(float cx, float cz, float w, float d, int floors)
+        {
+            const float SHOP = 4.6f, BASE = 0.17f, FLOOR = 3f, TILE_W = 13.2f, TILE_H = 12f, DEPTH = 1.3f;
+            if (aptPlaster == null)
+            {
+                aptPlaster = new Material[Look.AptWalls.Length];
+                for (int n = 0; n < aptPlaster.Length; n++) aptPlaster[n] = Look.Solid("Apartment plaster " + n, Look.AptWalls[n] * 0.96f, 0.1f);
+                roofTiles = Look.Solid("Roof tiles", new Color(0.50f, 0.24f, 0.16f), 0.22f);
+                acUnit = Look.Solid("Air conditioner", new Color(0.84f, 0.84f, 0.82f), 0.35f);
+                solarPanel = Look.Solid("Solar collector", new Color(0.07f, 0.09f, 0.12f), 0.85f, 0.3f);
+                tankWhite = Look.Solid("Water tank", new Color(0.80f, 0.80f, 0.78f), 0.5f, 0.4f);
+            }
+            apartments.Add(new Vector4(cx, cz, w, d));
+            int k = Mathf.FloorToInt(apt.Next() * aptPlaster.Length) % aptPlaster.Length;
+            var wall = Look.Get("Apt" + k); var plaster = aptPlaster[k];
+            var trim = Look.Get("Trim");
+
+            Solid(cx, cz, w - 0.5f, d - 0.5f);
+            int shops = furn.Next() < 0.5f ? 0 : 1;
+            Add(FacadeBox(w - 0.5f, SHOP, d - 0.5f, 32f, SHOP, 0f), Look.Get(shops == 0 ? "Shop" : "Shop2"), Matrix4x4.Translate(ToUnity(cx, BASE, cz)));
+            ShopNames(cx, cz, w - 0.5f, d - 0.5f, BASE + SHOP - 0.51f, shops);
+            Box(trim, cx, BASE + SHOP - 0.25f, cz, w + 0.3f, 0.5f, d + 0.3f);
+
+            float upper = floors * FLOOR, y0 = BASE + SHOP;
+            Add(FacadeBox(w, upper, d, TILE_W, TILE_H, 0f), wall, Matrix4x4.Translate(ToUnity(cx, y0, cz)));
+
+            // Balconies on each face, in pairs of bays lined up with the windows of the wall texture
+            // (whole tiles across each face, four bays to a tile).
+            for (int side = 0; side < 4; side++)
+            {
+                bool alongX = side < 2;
+                float len = alongX ? w : d, o = side % 2 == 0 ? -1f : 1f;
+                float wallAt = alongX ? cz + o * d / 2 : cx + o * w / 2;
+                int tiles = Mathf.Max(1, Mathf.RoundToInt(len / TILE_W));
+                float bay = len / (tiles * 4);
+                for (int m = 0; m < tiles * 2; m++)
+                {
+                    float t = -len / 2 + (2 * m + 1) * bay;
+                    bool balcony = apt.Next() < 0.6f;
+                    for (int f = 0; f < floors; f++)
+                    {
+                        float y = y0 + f * FLOOR;
+                        Vector2 At(float along, float out_) => alongX ? new Vector2(cx + along, wallAt + o * out_) : new Vector2(wallAt + o * out_, cz + along);
+                        void B(Material mat, float along, float out_, float yb, float sAlong, float sy, float sOut)
+                        {
+                            var p = At(along, out_);
+                            if (alongX) Box(mat, p.x, yb, p.y, sAlong, sy, sOut); else Box(mat, p.x, yb, p.y, sOut, sy, sAlong);
+                        }
+                        if (balcony)
+                        {
+                            float span = 2f * bay - 0.25f;
+                            B(plaster, t, DEPTH / 2, y - 0.15f, span, 0.2f, DEPTH);              // floor slab
+                            B(plaster, t, DEPTH - 0.06f, y + 0.05f, span, 1.0f, 0.12f);           // parapet
+                            B(plaster, t - span / 2 + 0.06f, DEPTH / 2, y + 0.05f, 0.12f, 1.0f, DEPTH);
+                            B(plaster, t + span / 2 - 0.06f, DEPTH / 2, y + 0.05f, 0.12f, 1.0f, DEPTH);
+                            B(trim, t, DEPTH - 0.06f, y + 1.05f, span + 0.04f, 0.06f, 0.16f);     // capping
+                            if (apt.Next() < 0.3f) B(acUnit, t + span / 2 - 0.6f, 0.35f, y + 0.05f, 0.85f, 0.6f, 0.32f); // AC on the balcony
+                        }
+                        else
+                            for (int b = 0; b < 2; b++)
+                                if (apt.Next() < 0.14f) // AC on the wall beside the window, on a bracket
+                                    B(acUnit, t + (b == 0 ? -bay : bay) + (apt.Next() < 0.5f ? -1f : 1f) * bay * 0.36f, 0.18f, y + 0.45f, 0.8f, 0.55f, 0.32f);
+                    }
+                }
+            }
+
+            float top = y0 + upper;
+            Box(trim, cx, top, cz, w + 0.25f, 0.4f, d + 0.25f); // eaves line
+            if (apt.Next() < 0.55f)
+            {
+                // A hipless tiled roof, ridge along the long side, overhanging the walls.
+                float rise = Mathf.Min(w, d) * 0.28f;
+                bool ridgeX = w > d;
+                var scale = ridgeX ? new Vector3(d + 0.9f, rise, w + 0.9f) : new Vector3(w + 0.9f, rise, d + 0.9f);
+                Add(Gable, roofTiles, Matrix4x4.TRS(ToUnity(cx, top + 0.4f, cz), Quaternion.Euler(0f, ridgeX ? 90f : 0f, 0f), scale));
+            }
+            else
+            {
+                var roof = Look.Get("Roof");
+                Box(roof, cx, top + 0.4f, cz, w - 0.2f, 0.2f, d - 0.2f);
+                Box(trim, cx, top + 0.4f, cz - d / 2 + 0.12f, w, 0.9f, 0.24f); Box(trim, cx, top + 0.4f, cz + d / 2 - 0.12f, w, 0.9f, 0.24f);
+                Box(trim, cx - w / 2 + 0.12f, top + 0.4f, cz, 0.24f, 0.9f, d); Box(trim, cx + w / 2 - 0.12f, top + 0.4f, cz, 0.24f, 0.9f, d);
+                // Solar water heaters: a tilted collector facing south with its tank above.
+                int n = 2 + Mathf.FloorToInt(apt.Next() * 4);
+                for (int i = 0; i < n; i++)
+                {
+                    float sx = cx + (i - (n - 1) / 2f) * 2.6f, sz = cz + (apt.Next() - 0.5f) * (d * 0.4f);
+                    var pos = ToUnity(sx, top + 1.2f, sz);
+                    Add(Look.Cube, solarPanel, Matrix4x4.TRS(pos, Quaternion.Euler(-40f, 0f, 0f), new Vector3(1.1f, 0.06f, 2.0f)));
+                    Add(Look.Cylinder, tankWhite, Matrix4x4.TRS(pos + new Vector3(0f, 0.75f, 0.75f), Quaternion.Euler(0f, 0f, 90f), new Vector3(0.5f, 0.6f, 0.5f)));
+                }
+            }
+        }
+
+        static Mesh gable;
+        /// <summary>A gable roof 1 x 1 x 1: base from -0.5 to 0.5 across x and along z, ridge along z at the top.</summary>
+        static Mesh Gable
+        {
+            get
+            {
+                if (gable != null) return gable;
+                var v = new List<Vector3>(); var t = new List<int>();
+                void Tri(Vector3 a, Vector3 b, Vector3 c) { int i = v.Count; v.Add(a); v.Add(b); v.Add(c); t.AddRange(new[] { i, i + 2, i + 1 }); } // wound to face outward
+                void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d) { Tri(a, b, c); Tri(a, c, d); }
+                Vector3 l0 = new Vector3(-0.5f, 0, -0.5f), l1 = new Vector3(-0.5f, 0, 0.5f), r0 = new Vector3(0.5f, 0, -0.5f), r1 = new Vector3(0.5f, 0, 0.5f);
+                Vector3 p0 = new Vector3(0, 1, -0.5f), p1 = new Vector3(0, 1, 0.5f);
+                Quad(l0, p0, p1, l1); Quad(r1, p1, p0, r0); // the two slopes
+                Tri(l0, r0, p0); Tri(r1, l1, p1);           // the gable ends
+                gable = new Mesh { name = "Gable" };
+                gable.SetVertices(v); gable.SetTriangles(t, 0); gable.RecalculateNormals();
+                return gable;
             }
         }
 

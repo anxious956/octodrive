@@ -134,6 +134,30 @@ namespace OctoDrive.EditorTools
                     cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.8f - cam.position);
                     sim.weather.ReflectFrom(at); // the reflections otherwise show the test car's street
                     RenderTo(sim, "13-traffic");
+                    Debug.Log("OctoDrive capture: detailed copies for 13-traffic:" + sim.NearReport());
+                }
+            }
+            // Apartments from the far pavement, by day and by night: the block nearest the city's middle
+            // that faces a north-south road.
+            if (sim.city != null && sim.city.apartments.Count > 0)
+            {
+                float mid = World.CITY / 2f; Vector4 pick = sim.city.apartments[0]; float best = float.MaxValue;
+                foreach (var a in sim.city.apartments)
+                {
+                    float d = (a.x - mid) * (a.x - mid) + (a.y - mid) * (a.y - mid);
+                    if (d < best) { best = d; pick = a; }
+                }
+                int road = 0; float near = float.MaxValue;
+                for (int k = 0; k < World.N_ROADS; k++) { float dd = Mathf.Abs(World.RoadPos(k) - pick.x); if (dd < near) { near = dd; road = k; } }
+                float roadX = World.RoadPos(road), s = Mathf.Sign(roadX - pick.x);
+                foreach (var mood in new[] { Mood.Day, Mood.Night })
+                {
+                    sim.mood = mood; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                    var cam = sim.mainCamera.transform;
+                    cam.position = World.ToUnity(roadX + s * (World.HALF + 2.5f), 1.6f, pick.y - 14f);
+                    cam.rotation = Quaternion.LookRotation(World.ToUnity(pick.x, 9f, pick.y + 4f) - cam.position);
+                    sim.weather.ReflectFrom(World.ToUnity(pick.x, 0f, pick.y));
+                    RenderTo(sim, mood == Mood.Day ? "14-apartments" : "15-apartments-night");
                 }
             }
             sim.mood = Mood.Day;

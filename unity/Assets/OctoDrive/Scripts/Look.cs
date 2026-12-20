@@ -19,7 +19,7 @@ namespace OctoDrive
             new Color(0.86f, 0.86f, 0.85f), new Color(0.88f, 0.87f, 0.84f), new Color(0.84f, 0.85f, 0.85f), new Color(0.86f, 0.86f, 0.85f), new Color(0.90f, 0.89f, 0.86f),
             new Color(0.55f, 0.56f, 0.58f), new Color(0.40f, 0.41f, 0.43f), new Color(0.62f, 0.63f, 0.64f), new Color(0.24f, 0.25f, 0.27f),
             new Color(0.03f, 0.035f, 0.04f), new Color(0.04f, 0.04f, 0.045f), new Color(0.03f, 0.03f, 0.03f), new Color(0.05f, 0.05f, 0.06f),
-            new Color(0.06f, 0.10f, 0.26f), new Color(0.12f, 0.24f, 0.46f),
+            new Color(0.10f, 0.12f, 0.21f), new Color(0.18f, 0.25f, 0.37f), // navy and a muted mid blue: a bright blue read as electric (round 42)
             new Color(0.50f, 0.04f, 0.04f), new Color(0.32f, 0.04f, 0.06f),
             new Color(0.58f, 0.52f, 0.42f), new Color(0.10f, 0.20f, 0.15f), new Color(0.26f, 0.17f, 0.11f),
         };
@@ -50,7 +50,7 @@ namespace OctoDrive
         public static readonly string[] All =
         {
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
-            "Facade3", "Facade4", "Facade5", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
+            "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
             "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
@@ -76,6 +76,13 @@ namespace OctoDrive
                 case "Facade3": return Facade(name, new Color(0.30f, 0.32f, 0.35f), new Color(0.26f, 0.36f, 0.44f), 14);
                 case "Facade4": return Facade(name, new Color(0.78f, 0.70f, 0.56f), new Color(0.14f, 0.18f, 0.22f), 15);
                 case "Facade5": return Facade(name, new Color(0.42f, 0.20f, 0.16f), new Color(0.10f, 0.13f, 0.16f), 16);
+                // Apartment plaster, as on Turkish streets: cream, peach, pale yellow, pale pink, light grey, pale green.
+                case "Apt0": return Facade(name, AptTex(AptWalls[0], 21));
+                case "Apt1": return Facade(name, AptTex(AptWalls[1], 22));
+                case "Apt2": return Facade(name, AptTex(AptWalls[2], 23));
+                case "Apt3": return Facade(name, AptTex(AptWalls[3], 24));
+                case "Apt4": return Facade(name, AptTex(AptWalls[4], 25));
+                case "Apt5": return Facade(name, AptTex(AptWalls[5], 26));
                 case "Tower": { var t = Tex3(name, TowerTex()); t.SetTexture("_OcclusionMap", t.GetTexture("_MetallicGlossMap")); t.EnableKeyword("_OCCLUSIONMAP"); return t; }
                 case "Shop": return Tex3(name, ShopTex(0));
                 case "Shop2": return Tex3(name, ShopTex(1));
@@ -195,9 +202,17 @@ namespace OctoDrive
             return m;
         }
 
-        static Material Facade(string name, Color wall, Color glass, int seed)
+        public static readonly Color[] AptWalls =
         {
-            var (albedo, gloss, glow) = FacadeTex(wall, glass, seed);
+            // A shade under real paint chips: in full sun at 0.88 the walls burnt out to white.
+            new Color(0.78f, 0.74f, 0.65f), new Color(0.80f, 0.67f, 0.56f), new Color(0.80f, 0.75f, 0.54f),
+            new Color(0.77f, 0.67f, 0.66f), new Color(0.70f, 0.71f, 0.70f), new Color(0.67f, 0.73f, 0.67f),
+        };
+
+        static Material Facade(string name, Color wall, Color glass, int seed) => Facade(name, FacadeTex(wall, glass, seed));
+        static Material Facade(string name, (Texture2D, Texture2D, Texture2D) tex)
+        {
+            var (albedo, gloss, glow) = tex;
             var m = Solid(name, Color.white, 1f, 0f);
             m.SetTexture("_BaseMap", albedo);
             m.SetTexture("_MetallicGlossMap", gloss);
@@ -590,6 +605,66 @@ namespace OctoDrive
         {
             if (!glass) return 1f;
             return Mathf.Max(0.6f, (0.75f + Hash(px, py, 77) * 0.25f) * Mathf.Lerp(0.8f, 1f, up));
+        }
+
+        /// <summary>An apartment wall: four bays (3.3 m) across and four floors (3 m) up. Plaster with streaks of
+        /// dirt under the sills; white PVC windows with a centre mullion; behind them a net curtain, coloured
+        /// drapes drawn to the sides, or a roller shutter part way down; a lit few at night, some by a TV.</summary>
+        static (Texture2D, Texture2D, Texture2D) AptTex(Color wall, int seed)
+        {
+            const int N = 512, CELL = N / 4;
+            var albedo = NewTex("Apt" + seed, N, false);
+            var gloss = NewTex("AptGloss" + seed, N, true);
+            var glow = NewTex("AptGlow" + seed, N, false);
+            var a = new Color[N * N]; var g = new Color[N * N]; var e = new Color[N * N];
+            Color pvc = new Color(0.90f, 0.90f, 0.88f), glassC = new Color(0.10f, 0.12f, 0.13f);
+            Color[] drapes = { new Color(0.45f, 0.12f, 0.12f), new Color(0.62f, 0.52f, 0.38f), new Color(0.28f, 0.34f, 0.26f), new Color(0.50f, 0.44f, 0.50f), new Color(0.70f, 0.66f, 0.58f) };
+            const int L = 30, R = CELL - 30, B = 36, T = 112; // the window opening, in pixels of a cell
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    int cx = x / CELL, cy = y / CELL, lx = x % CELL, ly = y % CELL;
+                    float h1 = Hash(cx, cy, seed), h2 = Hash(cx, cy, seed + 5), h3 = Hash(cx, cy, seed + 9);
+                    bool open = lx >= L && lx < R && ly >= B && ly < T;
+                    bool frame = open && (lx < L + 4 || lx >= R - 4 || ly < B + 4 || ly >= T - 4 || Mathf.Abs(lx - CELL / 2) < 2);
+                    bool sill = !open && lx >= L - 4 && lx < R + 4 && ly >= B - 5 && ly < B;
+                    Color c; float s = 0.1f, metal = 0f, sky = 1f; Color glowC = Color.black;
+                    if (frame) { c = pvc; s = 0.45f; }
+                    else if (open)
+                    {
+                        float f = (ly - B) / (float)(T - B); // 0 at the sill, 1 at the top
+                        c = glassC * (0.75f + h1 * 0.5f); s = 0.9f; metal = 0.25f; sky = Mathf.Lerp(0.75f, 1f, f);
+                        bool shutter = h2 < 0.28f && f > 1f - (0.25f + 0.75f * h3);
+                        bool net = !shutter && h2 > 0.4f;
+                        bool drape = !shutter && h3 > 0.45f && (lx < L + 4 + 14 || lx >= R - 4 - 14);
+                        if (shutter) { c = new Color(0.70f, 0.68f, 0.63f) * (ly % 5 == 0 ? 0.8f : 1f); s = 0.3f; metal = 0f; }
+                        else if (drape) { c = drapes[(int)(h1 * 97) % drapes.Length] * (0.55f + 0.1f * Mathf.Sin(lx * 1.3f)); metal = 0.05f; }
+                        else if (net) { c = new Color(0.74f, 0.73f, 0.69f) * (0.5f + 0.06f * Mathf.Sin(lx * 0.9f)); metal = 0.12f; }
+                        // At night 40% lit: warm lamps, one in eight a TV's blue; through curtains a softer glow.
+                        float lit = Hash(cx, cy, seed + 99);
+                        if (!shutter && lit > 0.6f)
+                        {
+                            glowC = lit > 0.95f ? new Color(0.45f, 0.56f, 0.85f) * 0.35f
+                                  : Color.Lerp(new Color(1f, 0.70f, 0.42f), new Color(1f, 0.86f, 0.66f), Hash(cx, cy, seed + 7));
+                            glowC *= drape || net ? 0.75f : 0.55f;
+                        }
+                    }
+                    else
+                    {
+                        float dirt = Fbm(x / 60f, y / 60f, seed) * 0.10f;
+                        // Rain carries dust down from each sill.
+                        if (lx >= L && lx < R && ly < B - 5 && ly > 6) dirt += 0.07f * Fbm(x / 6f, y / 90f, seed + 3) * (1f - ly / (float)B);
+                        c = sill ? wall * 1.05f : ly < 4 ? wall * 0.88f : wall * (1f - dirt);
+                    }
+                    c.a = 1f;
+                    a[y * N + x] = c;
+                    e[y * N + x] = glowC;
+                    g[y * N + x] = new Color(metal, sky, 0f, s);
+                }
+            albedo.SetPixels(a); albedo.Apply(true);
+            gloss.SetPixels(g); gloss.Apply(true);
+            glow.SetPixels(e); glow.Apply(true);
+            return (albedo, gloss, glow);
         }
 
         static (Texture2D, Texture2D, Texture2D) FacadeTex(Color wall, Color glass, int seed)

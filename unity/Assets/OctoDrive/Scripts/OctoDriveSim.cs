@@ -305,6 +305,20 @@ namespace OctoDrive
         readonly Dictionary<int, NearCar> nearHeld = new Dictionary<int, NearCar>();
         readonly List<int> nearOrder = new List<int>();
 
+        /// <summary>Which traffic car each detailed copy stands in for, with its paint and the car's own: proof the
+        /// copies take each car's colour.</summary>
+        public string NearReport()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var nc in nearCars)
+            {
+                if (nc.npc < 0) continue;
+                Color want = Look.Paints[sim.traffic.npcs[nc.npc].paint], got = nc.paint.GetColor("_BaseColor");
+                sb.Append($" car {nc.npc} paint {sim.traffic.npcs[nc.npc].paint} {(want == got ? "ok" : "WRONG")};");
+            }
+            return sb.ToString();
+        }
+
         /// <summary>Puts the detailed model on the traffic cars nearest the camera, in each car's paint, and
         /// shows the light body on the rest. Called after the camera moves (the captures call it too).</summary>
         public void NearDetail(Vector3 cam, float dt = 0f)
