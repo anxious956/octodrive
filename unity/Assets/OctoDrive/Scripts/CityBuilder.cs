@@ -207,6 +207,9 @@ namespace OctoDrive
             var white = Look.Get("LineWhite");
             var yellow = Look.Get("LineYellow");
             var grime = Look.Get("Grime");
+            var dust = new Material(grime) { name = "Gutter dust" };
+            dust.SetColor("_BaseColor", new Color(0.62f, 0.57f, 0.48f, 0.26f));
+            dust.renderQueue = grime.renderQueue + 1;
             float margin = HALF + 4.5f;
             var segments = new List<Vector2> { new Vector2(-EXT, RoadPos(0) - margin) };
             for (int k = 0; k < N_ROADS - 1; k++) segments.Add(new Vector2(RoadPos(k) + margin, RoadPos(k + 1) - margin));
@@ -236,6 +239,14 @@ namespace OctoDrive
                         foreach (float side in new[] { -1f, 1f })
                             foreach (float w in new[] { 0.5f, 0.3f, 0.15f })
                                 Line(grime, axis, r, side * (HALF - w / 2f), a, b, w, 0.03f);
+                        // Oil dripped down the middle of each lane, between the tyre tracks, and pale dust and
+                        // grit swept into the gutter by the traffic (critic, round 52).
+                        foreach (float lane in new[] { -5.25f, -1.75f, 1.75f, 5.25f })
+                            foreach (float w in new[] { 0.8f, 0.4f })
+                                Line(grime, axis, r, lane, a, b, w, 0.031f);
+                        foreach (float side in new[] { -1f, 1f })
+                            foreach (float w in new[] { 0.35f, 0.2f })
+                                Line(dust, axis, r, side * (HALF - w / 2f), a, b, w, 0.032f);
                         // Patched asphalt here and there: darker, uneven rectangles.
                         foreach (float lane in new[] { -5.25f, -1.75f, 1.75f, 5.25f })
                             for (float p0 = a + 4f + furn.Next() * 14f; p0 < b - 6f; p0 += 15f + furn.Next() * 20f)
@@ -328,11 +339,11 @@ namespace OctoDrive
             {
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32, name = pair.Key.name };
                 mesh.CombineMeshes(pair.Value.ToArray(), true, true);
-                if (pair.Key == white || pair.Key == yellow || pair.Key == grime)
+                if (pair.Key == white || pair.Key == yellow || pair.Key == grime || pair.Key == dust)
                 {
                     // Road paint: UVs flat in world space, 4 m to a tile, for its wear texture.
                     var vs = mesh.vertices; var uv = new Vector2[vs.Length];
-                    if (pair.Key == grime)
+                    if (pair.Key == grime || pair.Key == dust)
                     {
                         // Tyre dirt: a 23.7 m tile turned 37 degrees, so its blotches never line up in rows
                         // along the road (at 4 m they repeated like a grid).
@@ -348,7 +359,7 @@ namespace OctoDrive
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = pair.Key;
-                bool flat = pair.Key.name.StartsWith("Line") || pair.Key.name.StartsWith("Patch") || pair.Key.name == "Manhole" || pair.Key.name == "Grime" || pair.Key.name == "Asphalt" || pair.Key.name == "Ground";
+                bool flat = pair.Key.name.StartsWith("Line") || pair.Key.name.StartsWith("Patch") || pair.Key.name == "Manhole" || pair.Key.name == "Grime" || pair.Key == dust || pair.Key.name == "Asphalt" || pair.Key.name == "Ground";
                 mr.shadowCastingMode = flat ? ShadowCastingMode.Off : ShadowCastingMode.On;
             }
             batches.Clear();
