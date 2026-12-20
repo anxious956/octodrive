@@ -1,4 +1,4 @@
-﻿// The OctoDrive car: an original procedural executive sedan (long bonnet, separate boot, big
+// The OctoDrive car: an original procedural executive sedan (long bonnet, separate boot, big
 // grille, chrome details), 4.95 m long and 1.88 m wide,
 // facing +Z with its wheels on y = 0. The body is a deformed superellipsoid: rounded-rectangle
 // sections whose height and width follow smooth side and plan profiles, closed at both ends.
@@ -482,7 +482,7 @@ namespace OctoDrive
             bool dark = top < 0.3f;
             // The base layer rougher (the clear coat still gives the sharp reflections): at 0.78-0.88 a car's back
             // facing our headlights turned into one burnt-out slab of its own colour at night.
-            float smooth = dark ? 0.6f : 0.52f, metal = dark ? 0.2f : top > 0.7f ? 0.08f : 0.45f; // white: solid paint (PaintMetal)
+            float smooth = dark ? 0.6f : Silver(paint) ? 0.5f : 0.52f, metal = dark ? 0.2f : top > 0.7f ? 0.08f : Silver(paint) ? 0.6f : 0.45f; // white: solid paint (PaintMetal)
             var body = Look.Solid("Paint", paint, smooth, metal);
             var complex = Shader.Find("Universal Render Pipeline/Complex Lit");
             if (complex != null)
@@ -526,13 +526,26 @@ namespace OctoDrive
 
         /// <summary>How metallic a paint is: white is mostly a solid paint (metallic white read as silver, so
         /// every car looked silver), the rest metallic.</summary>
-        public static float PaintMetal(Color paint) => paint.grayscale > 0.7f ? 0.08f : 0.55f;
+        public static float PaintMetal(Color paint) => paint.grayscale > 0.7f ? 0.08f : Silver(paint) ? 0.65f : 0.55f;
+
+        /// <summary>Silver and mid grey: metallic flake paint. Smooth metal on top made it a liquid mirror,
+        /// so its base is rough (scattered flake glints) and the gloss comes from the clear coat alone.</summary>
+        public static bool Silver(Color c)
+        {
+            Color.RGBToHSV(c, out _, out float s, out float v);
+            return s < 0.12f && c.grayscale > 0.3f && c.grayscale <= 0.7f && v > 0.3f;
+        }
+
+        public static float PaintSmooth(Color paint, float gloss) => Silver(paint) ? 0.5f : gloss;
+        public static float CoatSmooth(Color paint) => Silver(paint) ? 0.9f : 0.96f;
 
         /// <summary>Gives a detailed car's own paint material another colour.</summary>
         public static void Repaint(Material body, Color paint)
         {
             body.SetColor("_BaseColor", paint);
             body.SetFloat("_Metallic", PaintMetal(paint));
+            body.SetFloat("_Smoothness", PaintSmooth(paint, 0.52f));
+            if (body.HasProperty("_ClearCoatSmoothness")) body.SetFloat("_ClearCoatSmoothness", CoatSmooth(paint));
         }
 
         public static GameObject FromModel(GameObject model, float scale, Color paint, out List<Renderer> brakeLights, string name = "Ego", string plate = "EsmerSugar")
@@ -557,9 +570,9 @@ namespace OctoDrive
             if (complex != null)
             {
                 body.shader = complex;
-                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", baseSmooth); body.SetFloat("_Metallic", PaintMetal(paint));
+                body.SetColor("_BaseColor", paint); body.SetFloat("_Smoothness", PaintSmooth(paint, baseSmooth)); body.SetFloat("_Metallic", PaintMetal(paint));
                 body.SetFloat("_ClearCoat", 1f); body.EnableKeyword("_CLEARCOAT");
-                body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", 0.96f);
+                body.SetFloat("_ClearCoatMask", 1f); body.SetFloat("_ClearCoatSmoothness", CoatSmooth(paint));
             }
             var map = new Dictionary<string, Material>
             {

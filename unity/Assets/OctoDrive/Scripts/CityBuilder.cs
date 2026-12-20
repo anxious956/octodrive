@@ -331,7 +331,14 @@ namespace OctoDrive
                 {
                     // Road paint: UVs flat in world space, 4 m to a tile, for its wear texture.
                     var vs = mesh.vertices; var uv = new Vector2[vs.Length];
-                    for (int i = 0; i < vs.Length; i++) uv[i] = new Vector2(vs[i].x, vs[i].z) / 4f;
+                    if (pair.Key == grime)
+                    {
+                        // Tyre dirt: a 23.7 m tile turned 37 degrees, so its blotches never line up in rows
+                        // along the road (at 4 m they repeated like a grid).
+                        const float C = 0.7986f, S = 0.6018f;
+                        for (int i = 0; i < vs.Length; i++) uv[i] = new Vector2(vs[i].x * C - vs[i].z * S, vs[i].x * S + vs[i].z * C) / 23.7f;
+                    }
+                    else for (int i = 0; i < vs.Length; i++) uv[i] = new Vector2(vs[i].x, vs[i].z) / 4f;
                     mesh.uv = uv;
                 }
                 mesh.RecalculateBounds();
@@ -955,7 +962,7 @@ namespace OctoDrive
         /// <summary>Height of the eaves of each block in <see cref="hipped"/>.</summary>
         public readonly List<float> hippedTop = new List<float>();
         Material[] aptPlaster;
-        Material acUnit, solarPanel, tankWhite, soffit, stain, potClay, leaf, dishWhite;
+        Material acUnit, solarPanel, tankWhite, soffit, stain, potClay, leaf, dishWhite, gutter;
         Material[] parapets, slabs, cloths;
 
         /// <summary>An apartment block: shops on the ground floor, plaster floors above with balconies (solid
@@ -977,6 +984,7 @@ namespace OctoDrive
                     slabs[n] = Look.Solid("Balcony slab " + n, Look.AptWalls[n] * 0.62f, 0.08f);
                 }
                 soffit = Look.Solid("Eaves soffit", new Color(0.30f, 0.27f, 0.24f), 0.1f);
+                gutter = Look.Solid("Gutter", new Color(0.42f, 0.43f, 0.44f), 0.45f, 0.5f);
                 stain = Look.Solid("Drip stain", new Color(0.30f, 0.29f, 0.27f), 0.2f);
                 potClay = Look.Solid("Flower pot", new Color(0.50f, 0.27f, 0.18f), 0.2f);
                 leaf = Look.Get("Leaves");
@@ -1073,6 +1081,19 @@ namespace OctoDrive
                 float span = (ridgeX ? d : w) + 2 * OVER, length = (ridgeX ? w : d) + 2 * OVER, rise = span * 0.26f;
                 Box(soffit, cx, top + 0.34f, cz, w + 2 * OVER, 0.06f, d + 2 * OVER);
                 Add(HipRoof(span, length, rise), Look.Get("RoofTiles"), Matrix4x4.TRS(ToUnity(cx, top + 0.4f, cz), Quaternion.Euler(0f, ridgeX ? 90f : 0f, 0f), Vector3.one));
+                Add(HipRoof(span, length, rise, 0.015f, new Vector2(4f, 3f)), Look.Get("RoofGrime"), Matrix4x4.TRS(ToUnity(cx, top + 0.4f, cz), Quaternion.Euler(0f, ridgeX ? 90f : 0f, 0f), Vector3.one));
+                // A grey gutter round the eaves, and two downpipes: down from the gutter, bent back to the wall,
+                // then down the wall to the pavement.
+                float gx = w / 2f + OVER - 0.06f, gz = d / 2f + OVER - 0.06f, gy = top + 0.28f;
+                Box(gutter, cx, gy, cz - gz, w + 2 * OVER, 0.12f, 0.12f); Box(gutter, cx, gy, cz + gz, w + 2 * OVER, 0.12f, 0.12f);
+                Box(gutter, cx - gx, gy, cz, 0.12f, 0.12f, d + 2 * OVER); Box(gutter, cx + gx, gy, cz, 0.12f, 0.12f, d + 2 * OVER);
+                foreach (float sd in new[] { -1f, 1f })
+                {
+                    float px = cx + sd * (w / 2f - 0.6f), outer = cz + sd * gz, onWall = cz + sd * (d / 2f + 0.07f);
+                    Box(gutter, px, gy - 0.4f, outer, 0.08f, 0.4f, 0.08f);
+                    Box(gutter, px, gy - 0.48f, (outer + onWall) / 2f, 0.08f, 0.08f, Mathf.Abs(outer - onWall) + 0.08f);
+                    Box(gutter, px, 0f, onWall, 0.09f, gy - 0.4f, 0.09f);
+                }
                 float ridge = length - span;
                 Box(Look.Get("RoofTiles"), cx, top + 0.4f + rise - 0.1f, cz, ridgeX ? ridge : 0.3f, 0.22f, ridgeX ? 0.3f : ridge);
             }
@@ -1114,8 +1135,11 @@ namespace OctoDrive
 
         /// <summary>A hipped roof, base span x length (across x, along z) centred on the origin, ridge along z at
         /// height rise; UVs in metres up each slope, so the tiles keep their size.</summary>
-        static Mesh HipRoof(float span, float length, float rise)
+        /// <param name="lift">Moves each face out along its normal (for a dirt layer over the tiles).</param>
+        /// <param name="uvScale">Divides the UVs (metres along, metres up the slope).</param>
+        static Mesh HipRoof(float span, float length, float rise, float lift = 0f, Vector2 uvScale = default)
         {
+            if (uvScale == default) uvScale = Vector2.one;
             float hs = span / 2, hl = length / 2, hr = Mathf.Max(0f, (length - span) / 2);
             Vector3 a = new Vector3(-hs, 0, -hl), b = new Vector3(hs, 0, -hl), c = new Vector3(hs, 0, hl), d = new Vector3(-hs, 0, hl);
             Vector3 p0 = new Vector3(0, rise, -hr), p1 = new Vector3(0, rise, hr);
@@ -1131,7 +1155,7 @@ namespace OctoDrive
                 {
                     var rel = p - q[0];
                     float u = Vector3.Dot(rel, along), up = (rel - along * u).magnitude;
-                    v.Add(p); uv.Add(new Vector2(u, up)); n.Add(normal);
+                    v.Add(p + normal * lift); uv.Add(new Vector2(u / uvScale.x, up / uvScale.y)); n.Add(normal);
                 }
                 for (int k = 1; k + 1 < q.Length; k++)
                 {
@@ -1365,8 +1389,12 @@ namespace OctoDrive
                     float x = side < 2 ? mid + (side == 0 ? depth : -depth) : mid + t;
                     float z = side < 2 ? mid + t : mid + (side == 2 ? depth : -depth);
                     // Windowed facades like the city's own; fog fades them into the haze.
-                    var facade = h > 50f ? Look.Get("Tower") : facades[Mathf.FloorToInt(r.Next() * facades.Count)];
-                    Add(FacadeBox(w, h, d, 16f, 14f, 0f), facade, Matrix4x4.Translate(ToUnity(x, 0f, z)));
+                    // Most of them flats, as round any Turkish town: the apartment walls (four windows a floor,
+                    // high contrast) read as windows even through the haze, where the office facades went flat.
+                    float pick = r.Next();
+                    bool flats = h <= 50f && pick < 0.7f;
+                    var facade = h > 50f ? Look.Get("Tower") : flats ? Look.Get("Apt" + Mathf.FloorToInt(pick / 0.7f * 6f) % 6) : facades[Mathf.FloorToInt(r.Next() * facades.Count)];
+                    Add(flats ? FacadeBox(w, h, d, 13.2f, 12f, 0f) : FacadeBox(w, h, d, 16f, 14f, 0f), facade, Matrix4x4.Translate(ToUnity(x, 0f, z)));
                     Box(Look.Get("Roof"), x, h, z, w, 0.4f, d);
                 }
         }

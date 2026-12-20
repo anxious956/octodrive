@@ -51,7 +51,7 @@ namespace OctoDrive
         public static readonly string[] All =
         {
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
-            "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "RoofTiles", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
+            "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "RoofTiles", "RoofGrime", "Tower", "Shop", "Shop2", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
             "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
         };
@@ -78,7 +78,7 @@ namespace OctoDrive
                 case "Concrete": return Surface(name, PavementTex(), null, 0.18f, 0f, new Vector2(0.5f, 0.5f));
                 case "Curb": return Solid(name, new Color(0.62f, 0.62f, 0.60f), 0.15f);
                 case "Grass": return Surface(name, NoiseTex(new Color(0.24f, 0.36f, 0.15f), new Color(0.36f, 0.48f, 0.20f), 3), null, 0.05f, 0f, new Vector2(0.2f, 0.2f));
-                case "Ground": return Surface(name, NoiseTex(new Color(0.30f, 0.37f, 0.20f), new Color(0.42f, 0.44f, 0.28f), 5), null, 0.05f, 0f, new Vector2(0.05f, 0.05f));
+                case "Ground": return Surface(name, NoiseTex(new Color(0.17f, 0.21f, 0.11f), new Color(0.27f, 0.25f, 0.16f), 5) /* scrub and earth: the pale green read as the end of the world */, null, 0.05f, 0f, new Vector2(0.05f, 0.05f));
                 case "LineWhite": return Worn(name, new Color(0.86f, 0.86f, 0.84f), 31);
                 case "LineYellow": return Worn(name, new Color(0.85f, 0.65f, 0.15f), 32);
                 case "Grime": return Grime(name);
@@ -95,6 +95,7 @@ namespace OctoDrive
                 case "Apt3": return Facade(name, AptTex(AptWalls[3], 24));
                 case "Apt4": return Facade(name, AptTex(AptWalls[4], 25));
                 case "Apt5": return Facade(name, AptTex(AptWalls[5], 26));
+                case "RoofGrime": return RoofGrime(name);
                 case "RoofTiles": { var m = Surface(name, RoofTex(), RoofNormal(), 0.22f, 0f, new Vector2(0.5f, 0.5f)); m.SetFloat("_BumpScale", 1f); m.SetFloat("_Cull", 0f); return m; }
                 case "Tower": { var t = Tex3(name, TowerTex()); t.SetTexture("_OcclusionMap", t.GetTexture("_MetallicGlossMap")); t.EnableKeyword("_OCCLUSIONMAP"); return t; }
                 case "Shop": return Tex3(name, ShopTex(0));
@@ -178,13 +179,13 @@ namespace OctoDrive
         /// tyres run and along the gutter, soft at the edges and uneven along its length (world-space UVs).</summary>
         static Material Grime(string name)
         {
-            const int N = 256;
+            const int N = 512; // over 23.7 m: blotches of a metre or two, broken up by a second, longer wave
             var t = NewTex("Grime", N, false);
             var px = new Color[N * N];
             for (int y = 0; y < N; y++)
                 for (int x = 0; x < N; x++)
                 {
-                    float a = Mathf.Clamp01(0.25f + 1.3f * (Fbm(x / 40f, y / 40f, 51) - 0.35f)) * (0.8f + 0.2f * Hash(x, y, 52));
+                    float a = Mathf.Clamp01(0.25f + 1.3f * (Fbm(x / 26f, y / 26f, 51) * 0.7f + Fbm(x / 140f, y / 140f, 53) * 0.3f - 0.35f)) * (0.8f + 0.2f * Hash(x, y, 52));
                     px[y * N + x] = new Color(1f, 1f, 1f, a);
                 }
             t.SetPixels(px); t.Apply(true);
@@ -198,6 +199,37 @@ namespace OctoDrive
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.SetOverrideTag("RenderType", "Transparent");
             m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 150;
+            return m;
+        }
+
+        /// <summary>Dirt and moss washed down a tiled roof, thickest along the eaves: laid over the roof with
+        /// UVs of (along / 4 m, up the slope / 3 m), so it fades out a few metres up (clamped above).</summary>
+        static Material RoofGrime(string name)
+        {
+            const int N = 256;
+            var t = NewTex("RoofGrime", N, false);
+            t.wrapModeV = TextureWrapMode.Clamp;
+            var px = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float up = y / (N - 1f);
+                    float fade = Mathf.Pow(1f - up, 2.2f) * (y >= N - 2 ? 0f : 1f);
+                    float streak = 0.55f + 0.45f * Mathf.PerlinNoise(x / 6f, y / 90f + 3f); // runs down the slope
+                    float patch = 0.6f + 0.4f * Fbm(x / 30f, y / 30f, 71);
+                    px[y * N + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(fade * streak * patch));
+                }
+            t.SetPixels(px); t.Apply(true);
+            var m = Base(name, Unlit);
+            m.SetTexture("_BaseMap", t);
+            m.SetColor("_BaseColor", new Color(0.06f, 0.07f, 0.04f, 0.55f)); // soot and moss
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 140;
             return m;
         }
 
@@ -232,14 +264,15 @@ namespace OctoDrive
             const int N = 512, T = 64;
             var t = NewTex("RoofTiles", N, false);
             var px = new Color[N * N];
-            var clay = new Color(0.52f, 0.25f, 0.18f);
+            // Weathered terracotta: duller and darker than new tiles; each tile its own shade, some browner.
+            var clay = new Color(0.44f, 0.245f, 0.19f); var old = new Color(0.33f, 0.22f, 0.18f);
             for (int y = 0; y < N; y++)
                 for (int x = 0; x < N; x++)
                 {
                     int row = y / T, ly = y % T;
                     int col = (x + (row % 2) * T / 2) / T, lx = (x + (row % 2) * T / 2) % T;
                     float barrel = Mathf.Sin(Mathf.PI * lx / T); // 0 in the valley, 1 on the crown
-                    var c = clay * (0.9f + 0.2f * Hash(col, row, 61)) * (0.72f + 0.28f * barrel);
+                    var c = Color.Lerp(clay, old, Hash(col, row, 64) * 0.7f) * (0.88f + 0.24f * Hash(col, row, 61)) * (0.72f + 0.28f * barrel);
                     c *= 1f - 0.18f * Fbm(x / 80f, y / 80f, 62);             // grime and old moss
                     if (ly > T - 7) c *= 0.55f;                               // the lip of the row above shades this one
                     c = Color.Lerp(c, new Color(0.25f, 0.24f, 0.20f), 0.15f * Fbm(x / 30f, y / 30f, 63)); // lichen
