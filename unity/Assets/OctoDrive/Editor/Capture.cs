@@ -35,6 +35,20 @@ namespace OctoDrive.EditorTools
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "4-night");
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Sunset, "6-sunset");
             Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Rain, "7-rain");
+            {
+                // Parked cars must show no lit lamp in any weather.
+                int lit = 0, mats = 0; var litNames = new HashSet<string>();
+                foreach (var pc in sim.city.parkedCars)
+                    foreach (var r in pc.GetComponentsInChildren<Renderer>(true))
+                        foreach (var m in r.sharedMaterials)
+                        {
+                            if (m == null || !m.HasProperty("_EmissionColor")) continue;
+                            mats++;
+                            var e = m.GetColor("_EmissionColor");
+                            if (m.IsKeywordEnabled("_EMISSION") && e.maxColorComponent > 0.01f) { lit++; litNames.Add(m.name + " on " + r.name); }
+                        }
+                Debug.Log($"OctoDrive parked lamps in the rain: {lit} lit materials of {mats} on {sim.city.parkedCars.Count} parked cars: {string.Join(", ", litNames)}");
+            }
             // A street-level look at parked cars: the nearest car park or service lane to the start.
             if (sim.city != null && sim.city.parkedCars.Count > 0)
             {
@@ -162,6 +176,24 @@ namespace OctoDrive.EditorTools
                     cam.rotation = Quaternion.LookRotation(World.ToUnity(pick.x, 13f, pick.y + 2f) - cam.position);
                     sim.weather.ReflectFrom(World.ToUnity(pick.x, 0f, pick.y));
                     RenderTo(sim, mood == Mood.Day ? "14-apartments" : "15-apartments-night");
+                }
+                // A tiled roof from 20 m, level with its eaves, as from a balcony across the street.
+                if (sim.city.hipped.Count > 0)
+                {
+                    int bestI = 0; float bd = float.MaxValue;
+                    for (int q = 0; q < sim.city.hipped.Count; q++)
+                    {
+                        var a = sim.city.apartments[sim.city.hipped[q]];
+                        float d = (a.x - mid) * (a.x - mid) + (a.y - mid) * (a.y - mid);
+                        if (d < bd) { bd = d; bestI = q; }
+                    }
+                    var roofApt = sim.city.apartments[sim.city.hipped[bestI]]; float eaves = sim.city.hippedTop[bestI];
+                    sim.mood = Mood.Day; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                    var cam = sim.mainCamera.transform;
+                    cam.position = World.ToUnity(roofApt.x - roofApt.z / 2f - 14f, eaves + 6f, roofApt.y - roofApt.w / 2f - 12f);
+                    cam.rotation = Quaternion.LookRotation(World.ToUnity(roofApt.x, eaves + 1.5f, roofApt.y) - cam.position);
+                    sim.weather.ReflectFrom(World.ToUnity(roofApt.x, eaves, roofApt.y));
+                    RenderTo(sim, "16-roof");
                 }
             }
             sim.mood = Mood.Day;

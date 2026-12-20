@@ -1,4 +1,4 @@
-﻿// The driving simulation, ported from the web simulator (src/*.ts) so both behave the same.
+// The driving simulation, ported from the web simulator (src/*.ts) so both behave the same.
 // It works in the web simulator's coordinates: metres, roads on the X-Z plane, heading 0 faces +Z
 // and grows when turning left. World.ToUnity converts to Unity's left-handed space for drawing.
 using System;
@@ -810,8 +810,8 @@ namespace OctoDrive
                     float t = World.BLOCK / 2 - END;
                     for (int side = 0; side < 4; side++)
                     {
-                        float many = rnd.Next(); // about twice as many as before: the pavements looked empty
-                        int count = many < 0.1f ? 0 : many < 0.4f ? 1 : many < 0.78f ? 2 : 3;
+                        float many = rnd.Next(); // about 2.2 a side: the streets of flats still looked empty at 1.7
+                        int count = many < 0.05f ? 0 : many < 0.25f ? 1 : many < 0.6f ? 2 : many < 0.88f ? 3 : 4;
                         for (int n = 0; n < count; n++)
                         {
                             float speed = 1.1f + rnd.Next() * 0.5f, phase = rnd.Next() * 200f, pick = rnd.Next();

@@ -363,9 +363,10 @@ namespace OctoDrive
                     float central = 1f - Mathf.Min(1f, Mathf.Sqrt((cx - mid) * (cx - mid) + (cz - mid) * (cz - mid)) / (CITY * 0.6f));
                     float Height() => 9f + rnd.Next() * 16f + central * rnd.Next() * 60f;
 
-                    Pavement(cx, cz, curb, concrete);
+                    float roll = rnd.Next(); // Pavement draws nothing from rnd, so the city stays as it was
+                    // Streets of flats are lined with parked cars, as in any Turkish town.
+                    Pavement(cx, cz, curb, concrete, roll >= 0.14f && roll < 0.60f && central < 0.7f ? 0.82f : 0.55f);
 
-                    float roll = rnd.Next();
                     if (roll < 0.14f)
                     {
                         // A park, or (drawn from a separate random stream, so the rest of the city stays put)
@@ -483,7 +484,7 @@ namespace OctoDrive
         /// parking sign, now and then a fire hydrant. Clear of the trees; solid for the cars.</summary>
         /// <summary>A block's pavement with parking bays cut into it along the kerb (World.BAYS): kerb stones
         /// along the road and round each bay, asphalt in the bays, and cars parked in about half the spaces.</summary>
-        void Pavement(float cx, float cz, Material curb, Material concrete)
+        void Pavement(float cx, float cz, Material curb, Material concrete, float fill)
         {
             const float K = 0.15f, D = BAY_D, B = BLOCK;
             float x0 = cx - B / 2, z0 = cz - B / 2;
@@ -539,7 +540,7 @@ namespace OctoDrive
                     // Parked cars, facing the way the traffic beside them goes (it keeps right).
                     for (float t = a + 0.4f + bayRng.Next() * 1.0f; t + 5f <= b - 0.3f; t += 5f + 0.8f + bayRng.Next() * 2.2f)
                     {
-                        if (bayRng.Next() > 0.55f) continue;
+                        if (bayRng.Next() > fill) continue;
                         float mid = t + 2.5f, inset = D / 2 - 0.05f;
                         switch (side)
                         {
@@ -733,6 +734,7 @@ namespace OctoDrive
         readonly Dictionary<int, GameObject> parkedTemplates = new Dictionary<int, GameObject>();
 
         static Material offTail, offHead;
+        static readonly Dictionary<Material, Material> offOther = new Dictionary<Material, Material>();
         /// <summary>A parked car is switched off: its lamps get dark copies of the lamp materials, which the
         /// night does not light (the shared ones glow on every car at night; critic, round 42).</summary>
         static void LampsOff(GameObject car)
@@ -744,7 +746,7 @@ namespace OctoDrive
                 m.DisableKeyword("_EMISSION");
                 return m;
             }
-            if (offTail == null) { offTail = Off(Look.Get("Taillight")); offTail.SetColor("_BaseColor", offTail.GetColor("_BaseColor") * 0.5f); }
+            if (offTail == null) { offTail = Off(Look.Get("Taillight")); offTail.SetColor("_BaseColor", new Color(0.10f, 0.012f, 0.014f)); offTail.SetFloat("_Smoothness", 0.7f); } // an unlit lens is a dark maroon
             if (offHead == null) { offHead = Off(Look.Get("Headlight")); offHead.SetColor("_BaseColor", new Color(0.55f, 0.56f, 0.58f)); }
             Material tail = Look.Get("Taillight"), brake = Look.Get("BrakeOn"), head = Look.Get("Headlight");
             foreach (var r in car.GetComponentsInChildren<Renderer>(true))
@@ -754,6 +756,12 @@ namespace OctoDrive
                 {
                     if (mats[i] == tail || mats[i] == brake) { mats[i] = offTail; changed = true; }
                     else if (mats[i] == head) { mats[i] = offHead; changed = true; }
+                    else if (mats[i] != null && mats[i].IsKeywordEnabled("_EMISSION"))
+                    {
+                        // The plate lamp and anything else that glows: off in a parked car.
+                        if (!offOther.TryGetValue(mats[i], out var o)) offOther[mats[i]] = o = Off(mats[i]);
+                        mats[i] = o; changed = true;
+                    }
                 }
                 if (changed) r.sharedMaterials = mats;
             }
@@ -944,6 +952,8 @@ namespace OctoDrive
         public readonly List<Vector4> apartments = new List<Vector4>();
         /// <summary>Indices into <see cref="apartments"/> of the blocks with a hipped tiled roof.</summary>
         public readonly List<int> hipped = new List<int>();
+        /// <summary>Height of the eaves of each block in <see cref="hipped"/>.</summary>
+        public readonly List<float> hippedTop = new List<float>();
         Material[] aptPlaster;
         Material acUnit, solarPanel, tankWhite, soffit, stain, potClay, leaf, dishWhite;
         Material[] parapets, slabs, cloths;
@@ -1058,7 +1068,7 @@ namespace OctoDrive
                 // A hipped tiled roof as most Turkish apartments have, overhanging the walls by half a metre,
                 // with a dark soffit under the overhang and a ridge of capping tiles.
                 const float OVER = 0.5f;
-                hipped.Add(apartments.Count - 1);
+                hipped.Add(apartments.Count - 1); hippedTop.Add(top);
                 bool ridgeX = w > d;
                 float span = (ridgeX ? d : w) + 2 * OVER, length = (ridgeX ? w : d) + 2 * OVER, rise = span * 0.26f;
                 Box(soffit, cx, top + 0.34f, cz, w + 2 * OVER, 0.06f, d + 2 * OVER);

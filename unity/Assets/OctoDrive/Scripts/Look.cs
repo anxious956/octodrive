@@ -1,4 +1,4 @@
-﻿// Materials, procedural textures and the procedural car model. The editor setup saves the
+// Materials, procedural textures and the procedural car model. The editor setup saves the
 // materials as assets under Resources/OctoDrive (so player builds keep their shaders); at run
 // time they are loaded from there, or made on the spot if setup has not been run.
 using System.Collections.Generic;
@@ -44,6 +44,7 @@ namespace OctoDrive
             }
             if (m.HasProperty("_BumpMap") && m.GetTexture("_BumpMap") != null) m.EnableKeyword("_NORMALMAP");
             if (m.HasProperty("_MetallicGlossMap") && m.GetTexture("_MetallicGlossMap") != null) m.EnableKeyword("_METALLICSPECGLOSSMAP");
+            if (m.HasProperty("_DetailAlbedoMap") && m.GetTexture("_DetailAlbedoMap") != null) m.EnableKeyword("_DETAIL_MULX2");
         }
 
         /// <summary>Names of every material Make knows, so the editor setup can save them all.</summary>
@@ -62,7 +63,18 @@ namespace OctoDrive
         {
             switch (name)
             {
-                case "Asphalt": return Surface(name, AsphaltTex(), AsphaltNormal(), 0.38f, 0f, new Vector2(0.125f, 0.125f));
+                case "Asphalt":
+                {
+                    var m = Surface(name, AsphaltTex(), AsphaltNormal(), 0.38f, 0f, new Vector2(0.125f, 0.125f));
+                    // Stones in the asphalt, a hand's width apart, seen only close up: the mip maps average the
+                    // detail to neutral grey a few metres off, so it fades out by itself.
+                    var (dAlb, dNrm) = AggregateTex();
+                    m.SetTexture("_DetailAlbedoMap", dAlb); m.SetTextureScale("_DetailAlbedoMap", new Vector2(6.4f, 6.4f)); // on top of the 8 m base tiling: 1.25 m
+                    m.SetFloat("_DetailAlbedoMapScale", 1f);
+                    m.SetTexture("_DetailNormalMap", dNrm); m.SetFloat("_DetailNormalMapScale", 0.45f);
+                    m.EnableKeyword("_DETAIL_MULX2");
+                    return m;
+                }
                 case "Concrete": return Surface(name, PavementTex(), null, 0.18f, 0f, new Vector2(0.5f, 0.5f));
                 case "Curb": return Solid(name, new Color(0.62f, 0.62f, 0.60f), 0.15f);
                 case "Grass": return Surface(name, NoiseTex(new Color(0.24f, 0.36f, 0.15f), new Color(0.36f, 0.48f, 0.20f), 3), null, 0.05f, 0f, new Vector2(0.2f, 0.2f));
@@ -333,7 +345,7 @@ namespace OctoDrive
 
         static Texture2D NewTex(string name, int size, bool linear)
         {
-            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, linear) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, linear) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 16 };
             Made.Add(t);
             return t;
         }
@@ -386,6 +398,65 @@ namespace OctoDrive
                 }
             t.SetPixels(px); t.Apply(true);
             return t;
+        }
+
+        /// <summary>Close-up asphalt: packed stones of 3-12 mm, light and dark, a few hairline cracks,
+        /// over 1.25 m. Albedo is centred on 0.5 (neutral in the x2 detail blend).</summary>
+        static (Texture2D, Texture2D) AggregateTex()
+        {
+            const int N = 512; // 2.4 mm a pixel
+            var alb = NewTex("AsphaltDetail", N, false);
+            var nrm = NewTex("AsphaltDetailNormal", N, true);
+            alb.anisoLevel = 16; nrm.anisoLevel = 16;
+            var h = new float[N * N]; var c = new float[N * N];
+            // Stones: a jittered grid of rounded pebbles, each with its own shade.
+            const int CELL = 4;
+            for (int gy = 0; gy < N / CELL; gy++)
+                for (int gx = 0; gx < N / CELL; gx++)
+                {
+                    if (Hash(gx, gy, 31) < 0.35f) continue;
+                    float cx = (gx + Hash(gx, gy, 32)) * CELL, cy = (gy + Hash(gx, gy, 33)) * CELL;
+                    float r = 1.2f + Hash(gx, gy, 34) * (Hash(gx, gy, 38) > 0.9f ? 3.5f : 1.6f);
+                    float shade = (Hash(gx, gy, 35) - 0.5f) * 0.22f;
+                    int r0 = Mathf.CeilToInt(r);
+                    for (int dy = -r0; dy <= r0; dy++)
+                        for (int dx = -r0; dx <= r0; dx++)
+                        {
+                            int x = ((int)cx + dx + N) % N, y = ((int)cy + dy + N) % N;
+                            float d = Mathf.Sqrt(dx * dx + dy * dy) / r;
+                            if (d > 1f) continue;
+                            float bump = Mathf.Sqrt(1f - d * d);
+                            if (bump > h[y * N + x]) { h[y * N + x] = bump; c[y * N + x] = shade; }
+                        }
+                }
+            // Hairline cracks: a few wandering lines, sunk and dark.
+            for (int k = 0; k < 5; k++)
+            {
+                float x = Hash(k, 0, 41) * N, y = Hash(k, 1, 41) * N, a = Hash(k, 2, 41) * 6.283f;
+                int len = 80 + (int)(Hash(k, 3, 41) * 220);
+                for (int i = 0; i < len; i++)
+                {
+                    a += (Mathf.PerlinNoise(k * 3.1f, i * 0.05f) - 0.5f) * 0.5f;
+                    x += Mathf.Cos(a); y += Mathf.Sin(a);
+                    int ix = ((int)x % N + N) % N, iy = ((int)y % N + N) % N;
+                    h[iy * N + ix] = -0.6f; c[iy * N + ix] = -0.22f;
+                }
+            }
+            var pa = new Color[N * N]; var pn = new Color[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float fine = (Hash(x, y, 36) - 0.5f) * 0.06f;
+                    float v = Mathf.Clamp01(0.5f + c[y * N + x] + fine); // no stain here: at 1.25 m it repeated in rows
+                    pa[y * N + x] = new Color(v, v, v * 1.01f, 1f);
+                    float dx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N];
+                    float dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x];
+                    var n = new Vector3(-dx * 0.8f, -dy * 0.8f, 1f).normalized;
+                    pn[y * N + x] = new Color(1f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, n.x * 0.5f + 0.5f);
+                }
+            alb.SetPixels(pa); alb.Apply(true);
+            nrm.SetPixels(pn); nrm.Apply(true);
+            return (alb, nrm);
         }
 
         static Texture2D AsphaltNormal()
