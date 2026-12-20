@@ -1,4 +1,4 @@
-﻿// The people on the pavements, drawn: simple figures that follow the simulator's walkers (SimCore Walkers).
+// The people on the pavements, drawn: simple figures that follow the simulator's walkers (SimCore Walkers).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -18,12 +18,27 @@ namespace OctoDrive
             new Color(0.08f, 0.09f, 0.11f), new Color(0.55f, 0.55f, 0.56f), new Color(0.12f, 0.17f, 0.30f),
             new Color(0.62f, 0.58f, 0.50f), new Color(0.40f, 0.10f, 0.09f), new Color(0.80f, 0.80f, 0.78f),
             new Color(0.22f, 0.30f, 0.24f), new Color(0.30f, 0.22f, 0.16f),
+            // Coats, T-shirts and jumpers in the colours a Turkish street wears: mustard, rust, teal, burgundy,
+            // olive, dusty pink, camel, khaki, a red anorak. Eight shades looked like one uniform.
+            new Color(0.55f, 0.42f, 0.12f), new Color(0.48f, 0.22f, 0.12f), new Color(0.10f, 0.30f, 0.32f),
+            new Color(0.30f, 0.07f, 0.10f), new Color(0.32f, 0.33f, 0.18f), new Color(0.62f, 0.44f, 0.44f),
+            new Color(0.52f, 0.38f, 0.24f), new Color(0.42f, 0.40f, 0.30f), new Color(0.60f, 0.08f, 0.07f),
+            new Color(0.18f, 0.18f, 0.20f),
         };
         // Jeans, black, charcoal and grey: the bare-skin legs made the figures look like toys.
         static readonly Color[] Bottoms =
         {
             new Color(0.14f, 0.20f, 0.33f), new Color(0.10f, 0.14f, 0.24f), new Color(0.05f, 0.05f, 0.06f),
             new Color(0.16f, 0.16f, 0.17f), new Color(0.34f, 0.34f, 0.35f),
+            new Color(0.22f, 0.32f, 0.48f), new Color(0.55f, 0.48f, 0.36f), new Color(0.30f, 0.27f, 0.20f), // light jeans, beige, khaki
+        };
+        static readonly Color[] Shoes =
+        {
+            new Color(0.04f, 0.04f, 0.045f), new Color(0.80f, 0.80f, 0.78f), new Color(0.22f, 0.13f, 0.08f), new Color(0.35f, 0.35f, 0.37f),
+        };
+        static readonly Color[] Bags =
+        {
+            new Color(0.85f, 0.85f, 0.82f), new Color(0.06f, 0.06f, 0.07f), new Color(0.30f, 0.17f, 0.10f), new Color(0.75f, 0.70f, 0.55f),
         };
         static readonly Color[] Skins =
         {
@@ -40,11 +55,24 @@ namespace OctoDrive
             var root = new GameObject("Pedestrians").transform;
             root.SetParent(parent, false);
             var tops = Mats("Coat", Tops, 0.2f); var bottoms = Mats("Trousers", Bottoms, 0.15f);
-            var skins = Mats("Skin", Skins, 0.3f); var hair = Mats("Hair", Hair, 0.35f); var shoe = Look.Solid("Shoe", new Color(0.04f, 0.04f, 0.045f), 0.4f);
+            var skins = Mats("Skin", Skins, 0.3f); var hair = Mats("Hair", Hair, 0.35f); var shoes = Mats("Shoe", Shoes, 0.4f);
+            var bags = Mats("Bag", Bags, 0.35f);
             Material Pick(Material[] m) => m[Mathf.FloorToInt(rnd.Next() * m.Length) % m.Length];
+            var look = new Rng(6287); // a stream of its own, so the colours above stay as they were
             foreach (var w in walkers.all)
             {
-                var f = Build(root, Pick(tops), Pick(bottoms), Pick(skins), Pick(hair), shoe, 0.92f + rnd.Next() * 0.16f);
+                // 1.55-1.90 m tall (the figure is 1.83 m at scale 1), shoulders +-10%, one in twenty a child.
+                float height = (1.55f + look.Next() * 0.35f) / 1.83f, build = 0.9f + look.Next() * 0.2f;
+                if (look.Next() < 0.05f) height = 0.6f + look.Next() * 0.1f;
+                var f = Build(root, Pick(tops), Pick(bottoms), Pick(skins), Pick(hair), shoes[Mathf.FloorToInt(look.Next() * shoes.Length) % shoes.Length], height, build);
+                if (look.Next() < 0.15f)
+                {
+                    // A shopping bag or a handbag in one hand, swinging with the arm.
+                    var hand = (look.Next() < 0.5f ? f.armR : f.armL).GetChild(0);
+                    bool plastic = look.Next() < 0.5f;
+                    var bag = bags[plastic ? 0 : 1 + Mathf.FloorToInt(look.Next() * 3f) % 3];
+                    Part(hand, Look.Cube, bag, new Vector3(0, -0.56f - (plastic ? 0.2f : 0.14f), 0.02f), plastic ? new Vector3(0.05f, 0.32f, 0.26f) : new Vector3(0.09f, 0.22f, 0.28f), Vector3.zero);
+                }
                 f.w = w;
                 figures.Add(f);
             }
@@ -57,12 +85,12 @@ namespace OctoDrive
             return m;
         }
 
-        static Figure Build(Transform parent, Material top, Material bottom, Material skin, Material hair, Material shoe, float height)
+        static Figure Build(Transform parent, Material top, Material bottom, Material skin, Material hair, Material shoe, float height, float build = 1f)
         {
             var f = new Figure();
             var root = new GameObject("Pedestrian").transform;
             root.SetParent(parent, false);
-            root.localScale = Vector3.one * height;
+            root.localScale = new Vector3(height * build, height, height * build);
             f.root = root;
             // Chest narrower than before, tapering to the waist; hips in the trouser colour.
             Part(root, Look.Capsule, top, new Vector3(0, 1.30f, 0), new Vector3(0.36f, 0.30f, 0.22f), Vector3.zero);

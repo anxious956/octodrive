@@ -78,7 +78,7 @@ namespace OctoDrive
                 case "Concrete": return Surface(name, PavementTex(), null, 0.18f, 0f, new Vector2(0.5f, 0.5f));
                 case "Curb": return Solid(name, new Color(0.62f, 0.62f, 0.60f), 0.15f);
                 case "Grass": return Surface(name, NoiseTex(new Color(0.24f, 0.36f, 0.15f), new Color(0.36f, 0.48f, 0.20f), 3), null, 0.05f, 0f, new Vector2(0.2f, 0.2f));
-                case "Ground": return Surface(name, NoiseTex(new Color(0.17f, 0.21f, 0.11f), new Color(0.27f, 0.25f, 0.16f), 5) /* scrub and earth: the pale green read as the end of the world */, null, 0.05f, 0f, new Vector2(0.05f, 0.05f));
+                case "Ground": return Surface(name, NoiseTex(new Color(0.15f, 0.19f, 0.11f), new Color(0.22f, 0.24f, 0.15f), 5) /* scrub and earth: the pale green read as the end of the world */, null, 0.05f, 0f, new Vector2(0.05f, 0.05f));
                 case "LineWhite": return Worn(name, new Color(0.86f, 0.86f, 0.84f), 31);
                 case "LineYellow": return Worn(name, new Color(0.85f, 0.65f, 0.15f), 32);
                 case "Grime": return Grime(name);

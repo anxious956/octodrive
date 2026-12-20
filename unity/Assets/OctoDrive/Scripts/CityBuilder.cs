@@ -321,6 +321,7 @@ namespace OctoDrive
             BuildSignals();
             BuildSkyline(mid);
             BuildEdge();
+            BuildTreeline();
 
             // Merge everything static into one mesh per material.
             foreach (var pair in batches)
@@ -1375,6 +1376,29 @@ namespace OctoDrive
                 }
             foreach (var t in trees) { Tree(t.x, t.y, t.z, 0.7f + treeRng.Next() * 0.65f); Solid(t.x, t.z, 0.5f, 0.5f); }
             rnd = keep;
+        }
+
+        /// <summary>A belt of woodland round the city, past its outer blocks, with gaps where the roads run
+        /// out: it closes off the bare ground and buries the feet of the far blocks.</summary>
+        void BuildTreeline()
+        {
+            var r = new Rng(4519);
+            // Dark, matt and varied: the street trees' bright leaf colour turned the belt into lime balls in the sun.
+            var crowns = new[] { Look.Solid("Woodland 0", new Color(0.07f, 0.11f, 0.05f), 0.04f), Look.Solid("Woodland 1", new Color(0.10f, 0.13f, 0.06f), 0.04f), Look.Solid("Woodland 2", new Color(0.09f, 0.10f, 0.06f), 0.04f) };
+            var under = Look.Solid("Undergrowth", new Color(0.06f, 0.07f, 0.04f), 0.05f);
+            float lo = RoadPos(0) - PITCH - 28f, hi = RoadPos(N_ROADS - 1) + PITCH + 28f;
+            for (int side = 0; side < 4; side++)
+                for (float t = lo - 20f; t < hi + 20f; t += 5f + r.Next() * 4f)
+                {
+                    bool road = false;
+                    for (int k = 0; k < N_ROADS; k++) if (Mathf.Abs(t - RoadPos(k)) < HALF + 4f) road = true;
+                    if (road) continue;
+                    float depth = (side % 2 == 0 ? lo : hi) + (side % 2 == 0 ? -1f : 1f) * r.Next() * 12f;
+                    float x = side < 2 ? depth : t, z = side < 2 ? t : depth;
+                    float h = 7f + r.Next() * 7f, wd = 7f + r.Next() * 5f;
+                    Add(Look.Sphere, crowns[Mathf.FloorToInt(r.Next() * 3f) % 3], Matrix4x4.TRS(ToUnity(x, h * 0.62f, z), Quaternion.Euler(0f, r.Next() * 360f, 0f), new Vector3(wd, h * 0.8f, wd * (0.8f + r.Next() * 0.4f))));
+                    Box(under, x, 0f, z, wd * 0.8f, h * 0.35f, wd * 0.8f);
+                }
         }
 
         void BuildSkyline(float mid)
