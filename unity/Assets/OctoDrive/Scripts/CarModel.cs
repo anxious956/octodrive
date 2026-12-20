@@ -541,7 +541,7 @@ namespace OctoDrive
             return s < 0.12f && c.grayscale > 0.3f && c.grayscale <= 0.7f && v > 0.3f;
         }
 
-        public static float PaintSmooth(Color paint, float gloss) => White(paint) ? gloss : 0.4f;
+        public static float PaintSmooth(Color paint, float gloss) => White(paint) ? gloss : Silver(paint) ? 0.3f : 0.4f; // silver shows the ripples most
         public static float CoatSmooth(Color paint) => White(paint) ? 0.96f : Black(paint) ? 0.86f : 0.72f;
         /// <summary>A thinner coat on silver: at full strength the doors seen side-on mirrored the street in
         /// rippling bands, like liquid chrome.</summary>
