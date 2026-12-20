@@ -363,8 +363,7 @@ namespace OctoDrive
                     float central = 1f - Mathf.Min(1f, Mathf.Sqrt((cx - mid) * (cx - mid) + (cz - mid) * (cz - mid)) / (CITY * 0.6f));
                     float Height() => 9f + rnd.Next() * 16f + central * rnd.Next() * 60f;
 
-                    Box(curb, cx, 0f, cz, BLOCK, 0.16f, BLOCK);
-                    Slab(concrete, cx, 0f, cz, BLOCK - 0.3f, 0.17f, BLOCK - 0.3f);
+                    Pavement(cx, cz, curb, concrete);
 
                     float roll = rnd.Next();
                     if (roll < 0.14f)
@@ -474,6 +473,64 @@ namespace OctoDrive
 
         /// <summary>Things on the pavement, every 8 to 15 m along each kerb: litter bins, a row of bollards, a
         /// parking sign, now and then a fire hydrant. Clear of the trees; solid for the cars.</summary>
+        /// <summary>A block's pavement with parking bays cut into it along the kerb (World.BAYS): kerb stones
+        /// along the road and round each bay, asphalt in the bays, and cars parked in about half the spaces.</summary>
+        void Pavement(float cx, float cz, Material curb, Material concrete)
+        {
+            const float K = 0.15f, D = BAY_D, B = BLOCK;
+            float x0 = cx - B / 2, z0 = cz - B / 2;
+            var asphalt = Look.Get("Asphalt");
+            void Piece(Material m, float a0, float a1, float b0, float b1, float h, bool slab)
+            {
+                if (a1 - a0 < 0.01f || b1 - b0 < 0.01f) return;
+                if (slab) Slab(m, x0 + (a0 + a1) / 2, m == asphalt ? -0.05f : 0f, z0 + (b0 + b1) / 2, a1 - a0, h, b1 - b0);
+                else Box(m, x0 + (a0 + a1) / 2, 0f, z0 + (b0 + b1) / 2, a1 - a0, h, b1 - b0);
+            }
+            // The stretches of a side that are pavement: between the bays.
+            var open = new List<(float, float)>(); float from = 0f;
+            for (int k = 0; k < BAYS.Length; k += 2) { open.Add((from, BAYS[k])); from = BAYS[k + 1]; }
+            open.Add((from, B));
+            // The middle, then each side's strip; the corners go with the sides along x.
+            Piece(concrete, D, B - D, D, B - D, 0.17f, true);
+            foreach (var (a, b) in open)
+            {
+                float a0 = a == 0f ? K : a, a1 = b == B ? B - K : b;
+                Piece(concrete, a0, a1, K, D, 0.17f, true); Piece(concrete, a0, a1, B - D, B - K, 0.17f, true);
+                Piece(curb, a, b, 0f, K, 0.16f, false); Piece(curb, a, b, B - K, B, 0.16f, false);
+                float c0 = Mathf.Max(a, D), c1 = Mathf.Min(b, B - D);
+                Piece(concrete, K, D, c0, c1, 0.17f, true); Piece(concrete, B - D, B - K, c0, c1, 0.17f, true);
+                Piece(curb, 0f, K, c0, c1, 0.16f, false); Piece(curb, B - K, B, c0, c1, 0.16f, false);
+            }
+            Piece(curb, 0f, K, K, D, 0.16f, false); Piece(curb, 0f, K, B - D, B - K, 0.16f, false);
+            Piece(curb, B - K, B, K, D, 0.16f, false); Piece(curb, B - K, B, B - D, B - K, 0.16f, false);
+            for (int k = 0; k < BAYS.Length; k += 2)
+            {
+                float a = BAYS[k], b = BAYS[k + 1];
+                // Each bay: an asphalt floor, kerb stones on its three pavement sides.
+                Piece(asphalt, a, b, 0f, D, 0.06f, true); Piece(asphalt, a, b, B - D, B, 0.06f, true);
+                Piece(asphalt, 0f, D, a, b, 0.06f, true); Piece(asphalt, B - D, B, a, b, 0.06f, true);
+                Piece(curb, a, b, D - K, D, 0.16f, false); Piece(curb, a, a + K, 0f, D - K, 0.16f, false); Piece(curb, b - K, b, 0f, D - K, 0.16f, false);
+                Piece(curb, a, b, B - D, B - D + K, 0.16f, false); Piece(curb, a, a + K, B - D + K, B, 0.16f, false); Piece(curb, b - K, b, B - D + K, B, 0.16f, false);
+                Piece(curb, D - K, D, a, b, 0.16f, false); Piece(curb, 0f, D - K, a, a + K, 0.16f, false); Piece(curb, 0f, D - K, b - K, b, 0.16f, false);
+                Piece(curb, B - D, B - D + K, a, b, 0.16f, false); Piece(curb, B - D + K, B, a, a + K, 0.16f, false); Piece(curb, B - D + K, B, b - K, b, 0.16f, false);
+                // Parked cars, facing the way the traffic beside them goes (it keeps right).
+                for (int side = 0; side < 4; side++)
+                    for (float t = a + 0.5f + bayRng.Next() * 1.2f; t + 4.6f <= b - 0.3f; t += 4.6f + 0.8f + bayRng.Next() * 2.2f)
+                    {
+                        if (bayRng.Next() > 0.55f) continue;
+                        float mid = t + 2.3f, inset = D / 2 - 0.05f;
+                        switch (side)
+                        {
+                            case 0: ParkedCar(x0 + mid, z0 + inset, Mathf.PI / 2, 0f); break;        // north of an EW road: going +x
+                            case 1: ParkedCar(x0 + mid, z0 + B - inset, -Mathf.PI / 2, 0f); break;   // south of one: going -x
+                            case 2: ParkedCar(x0 + inset, z0 + mid, Mathf.PI, 0f); break;            // east of an NS road: going -z
+                            default: ParkedCar(x0 + B - inset, z0 + mid, 0f, 0f); break;           // west of one: going +z
+                        }
+                    }
+            }
+        }
+        readonly Rng bayRng = new Rng(9907);
+
         void Furniture(List<Vector3> trees, float cx, float cz)
         {
             if (bin == null)
@@ -495,6 +552,7 @@ namespace OctoDrive
                 Add(Look.Cylinder, m, Matrix4x4.TRS(ToUnity(x, y0 + h / 2f, z), Quaternion.identity, new Vector3(2f * r, h / 2f, 2f * r)));
             bool Free(float x, float z)
             {
+                if (World.InBay(x, z) || World.InBay(x + 0.4f, z) || World.InBay(x - 0.4f, z) || World.InBay(x, z + 0.4f) || World.InBay(x, z - 0.4f)) return false;
                 if (Mathf.Abs(Mathf.Repeat(x, PITCH) - ZEBRA_AT) < 2.5f || Mathf.Abs(Mathf.Repeat(z, PITCH) - ZEBRA_AT) < 2.5f) return false; // a zebra's end
                 foreach (var t in trees) if ((t.x - x) * (t.x - x) + (t.z - z) * (t.z - z) < 1.6f * 1.6f) return false;
                 return true;
@@ -631,7 +689,9 @@ namespace OctoDrive
                 float d = m - lampAt;
                 if (Mathf.Abs(d) < 4.5f) j += (d >= 0f ? 4.5f - d : -4.5f - d);
             }
-            trees.Add(alongX ? new Vector3(x + j, 0.17f, z) : new Vector3(x, 0.17f, z + j));
+            var at = alongX ? new Vector3(x + j, 0.17f, z) : new Vector3(x, 0.17f, z + j);
+            if (World.InBay(at.x, at.z) || World.InBay(at.x + 1.2f, at.z) || World.InBay(at.x - 1.2f, at.z) || World.InBay(at.x, at.z + 1.2f) || World.InBay(at.x, at.z - 1.2f)) return; // a parking bay
+            trees.Add(at);
         }
 
         readonly Rng parked = new Rng(7781);
@@ -648,7 +708,7 @@ namespace OctoDrive
         readonly Dictionary<int, GameObject> parkedTemplates = new Dictionary<int, GameObject>();
 
         /// <summary>A parked car in simulator coordinates; solid to the driver.</summary>
-        void ParkedCar(float x, float z, float heading)
+        void ParkedCar(float x, float z, float heading, float y = 0.17f)
         {
             // One built car per paint, copied after that: copies share its meshes and materials. Building
             // every parked car afresh ran the graphics card out of memory.
@@ -669,7 +729,7 @@ namespace OctoDrive
                 car.transform.SetParent(models, false);
                 parkedTemplates[key] = car;
             }
-            car.transform.SetPositionAndRotation(ToUnity(x, 0.17f, z), Quaternion.Euler(0f, -heading * Mathf.Rad2Deg, 0f));
+            car.transform.SetPositionAndRotation(ToUnity(x, y, z), Quaternion.Euler(0f, -heading * Mathf.Rad2Deg, 0f));
             parkedCars.Add(car);
             bool alongZ = Mathf.Abs(Mathf.Cos(heading)) > 0.7f;
             Solid(x, z, alongZ ? 1.9f : 4.5f, alongZ ? 4.5f : 1.9f);

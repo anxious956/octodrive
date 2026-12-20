@@ -33,6 +33,28 @@ namespace OctoDrive
         /// <summary>Junction crossings: centre this far from the junction centre, this wide. A left turner waits
         /// with its centre LEFT_WAIT from the junction centre, its back clear of the crossing.</summary>
         public const float WALK = HALF + 2.2f, WALK_W = 2.8f, LEFT_WAIT = 4.6f;
+
+        /// <summary>Parking bays cut into the pavement along the kerb, BAY_D deep, over these stretches of each
+        /// block side (metres from the block's low corner): clear of the corners, the lamp posts (12, 36) and the
+        /// zebras' ends (24).</summary>
+        public const float BAY_D = 2.2f;
+        public static readonly float[] BAYS = { 14f, 21f, 27f, 33.5f, 38.5f, 55f };
+        public static bool BayAlong(float o)
+        {
+            for (int k = 0; k < BAYS.Length; k += 2) if (o >= BAYS[k] && o <= BAYS[k + 1]) return true;
+            return false;
+        }
+        /// <summary>Is (x, z) in a parking bay (road level, though inside a block)?</summary>
+        public static bool InBay(float x, float z)
+        {
+            int i = Mathf.FloorToInt((x - HALF) / PITCH), j = Mathf.FloorToInt((z - HALF) / PITCH);
+            if (i < 0 || j < 0 || i > N_ROADS - 2 || j > N_ROADS - 2) return false;
+            float lx = x - (RoadPos(i) + HALF), lz = z - (RoadPos(j) + HALF);
+            if (lx < 0f || lz < 0f || lx > BLOCK || lz > BLOCK) return false;
+            if ((lx < BAY_D || lx > BLOCK - BAY_D) && BayAlong(lz)) return true;
+            if ((lz < BAY_D || lz > BLOCK - BAY_D) && BayAlong(lx)) return true;
+            return false;
+        }
         public const float ZEBRA_AT = HALF + 24f, ZEBRA_W = 3f;
         public static bool MidZebra(Axis axis, int road, int span) =>
             span >= 0 && span < N_ROADS - 1 && (road + span + (axis == Axis.NS ? 0 : 1)) % 3 == 0;
@@ -47,7 +69,7 @@ namespace OctoDrive
             {
                 if (Mathf.Abs(x - (RoadPos(i) + HALF + BLOCK / 2)) >= BLOCK / 2) continue;
                 for (int j = -1; j < N_ROADS; j++)
-                    if (Mathf.Abs(z - (RoadPos(j) + HALF + BLOCK / 2)) < BLOCK / 2) return KERB;
+                    if (Mathf.Abs(z - (RoadPos(j) + HALF + BLOCK / 2)) < BLOCK / 2) return InBay(x, z) ? 0f : KERB;
             }
             return 0f;
         }
@@ -185,7 +207,7 @@ namespace OctoDrive
     {
         public const float CRUISE_SPEED = 11f;
         const float WHEELBASE = 2.9f;
-        const float STOP_MARGIN = 1.5f, START_BRAKING = 1.2f, YELLOW_STOP_DECEL = 3f, MAX_BRAKE = 6f;
+        const float STOP_MARGIN = 1.5f, START_BRAKING = 1.2f, YELLOW_STOP_DECEL = 3f, MAX_BRAKE = 6f, EMERGENCY_BRAKE = 9f;
 
         public static (float need, float accel) StopBrake(float v, float dist)
         {
@@ -222,8 +244,8 @@ namespace OctoDrive
         }
 
         /// <summary>Where a car turning off road `rOld` onto the cross road stops for people on the crossing it
-        /// is about to drive over: its front a metre short of the crossing's near edge.</summary>
-        public static float ExitStopAlong(float rOld, int nd) => rOld + nd * (World.WALK - World.WALK_W / 2f - 1f);
+        /// is about to drive over: its front 2.5 m short of the crossing's near edge.</summary>
+        public static float ExitStopAlong(float rOld, int nd) => rOld + nd * (World.WALK - World.WALK_W / 2f - 2.5f);
 
         /// <summary>Sets up a turn at junction k from route r: +1 right, -1 left. The curve runs from just
         /// outside the junction on this lane to just outside it on the cross road's inner lane.</summary>
@@ -357,7 +379,13 @@ namespace OctoDrive
             }
             // Someone on a zebra ahead: stop a metre short of it and wait until they are off the road.
             float zebra = ZebraStop(r.axis, r.road, r.dir, s, people);
-            if (zebra < 60f) accel = Mathf.Min(accel, StopBrake(v, Mathf.Max(0f, zebra)).accel);
+            if (zebra < 60f)
+            {
+                var (need, a) = StopBrake(v, Mathf.Max(0f, zebra));
+                accel = Mathf.Min(accel, a);
+                // Someone stepping out close ahead: brake as hard as the tyres allow, not the comfortable 6 m/s².
+                if (need > MAX_BRAKE) accel = Mathf.Min(accel, -Mathf.Min(EMERGENCY_BRAKE, need * 1.1f));
+            }
             // A turn coming up: slow to turning speed, and for a left turn wait at the junction for a gap.
             if (plan != null && plan.turn != 0 && plan.at >= 0)
             {
@@ -373,7 +401,7 @@ namespace OctoDrive
                 if (!clear && entry < 25f) accel = Mathf.Min(accel, StopBrake(v, Mathf.Max(0f, entry - 0.3f)).accel);
                 plan.go = clear && entry < 0.6f;
             }
-            return new Command { steer = Mathf.Clamp(steer, -0.5f, 0.5f), accel = Mathf.Clamp(accel, -6f, 2.5f) };
+            return new Command { steer = Mathf.Clamp(steer, -0.5f, 0.5f), accel = Mathf.Clamp(accel, -EMERGENCY_BRAKE, 2.5f) };
         }
     }
 
@@ -437,6 +465,12 @@ namespace OctoDrive
                 for (int road = 0; road < World.N_ROADS; road++)
                     foreach (int dir in new[] { 1, -1 })
                         for (int n = 0; n < 2; n++) Spawn(town, axis, road, dir, avoid, -10f, World.CITY + 10f);
+            // And one more each way in the city (queues at the lights were one car long), from a third stream.
+            var busy = new Rng(9161);
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < World.N_ROADS; road++)
+                    foreach (int dir in new[] { 1, -1 })
+                        Spawn(busy, axis, road, dir, avoid, -10f, World.CITY + 10f);
         }
 
         void Spawn(Rng rnd, Axis axis, int road, int dir, IPose avoid, float from, float to)
@@ -547,7 +581,7 @@ namespace OctoDrive
             if (Autopilot.SomeoneOn(n.exitAxis, n.plannedFor, n.exitZp, people))
             {
                 float along = n.exitAxis == Axis.NS ? n.z : n.x;
-                float gap = (n.exitZp - n.exitDir * (World.WALK_W / 2f + 1f) - along) * n.exitDir - World.CAR_HALF_L;
+                float gap = (n.exitZp - n.exitDir * (World.WALK_W / 2f + 2.5f) - along) * n.exitDir - World.CAR_HALF_L;
                 if (gap > -1f) acc = Mathf.Min(acc, Autopilot.StopBrake(n.v, Mathf.Max(0f, gap)).accel);
             }
             n.v = Mathf.Max(0f, n.v + acc * dt);
@@ -718,6 +752,8 @@ namespace OctoDrive
             /// <summary>For someone at a junction crossing: the junction (along the crossed road), else -1. They
             /// only step out in the first seconds of the walk phase (the cross road's green).</summary>
             public int junction = -1;
+            /// <summary>Someone who runs out without looking (tests): no waiting for a gap or the lights.</summary>
+            public bool darter;
             public bool OnCrossing => crosser && (state == 1 || state == 3);
         }
         public readonly List<Walker> all = new List<Walker>();
@@ -745,7 +781,7 @@ namespace OctoDrive
             if (keepOff != null) { obstacles = new List<Rect>(obstacles); obstacles.AddRange(keepOff); }
             var rnd = new Rng(5153);
             const float END = 4f;
-            float[] ins = { 3.2f, 2.9f, 2.6f, 2.35f }; // metres in from the kerb, the wider pavement first
+            float[] ins = { 3.4f, 3.1f, 2.8f }; // metres in from the kerb, the wider pavement first (clear of the parking bays)
             for (int i = 0; i < World.N_ROADS - 1; i++)
                 for (int j = 0; j < World.N_ROADS - 1; j++)
                 {
@@ -888,6 +924,7 @@ namespace OctoDrive
             {
                 Place(w, w.state == 0 ? 0f : 1f, w.state == 0);
                 w.step = 0f; // feet together
+                if (w.darter) { if (w.timer > w.wait) { w.state++; w.timer = 0f; } return; }
                 bool walkSignal = w.junction < 0 || Signals.Phase(w.road, w.junction, w.axis == Axis.NS ? Axis.EW : Axis.NS, lastTime) < 4f;
                 if (w.timer > w.wait && walkSignal && (clearToCross == null || clearToCross(w))) { w.state++; w.timer = 0f; }
                 return;

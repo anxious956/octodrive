@@ -117,6 +117,14 @@ namespace OctoDrive
                 // A walking stance even mid-stride (one foot a little ahead), and a slight sway from side to side,
                 // so no single frame catches someone standing to attention.
                 float stance = w.stopped ? 0f : 5f, sway = w.stopped ? 0f : Mathf.Cos(w.step / STRIDE * Mathf.PI * 2f) * 2f;
+                // Someone waiting to cross is not a statue: weight shifts from foot to foot, a look up and down the road.
+                if (w.crosser && (w.state == 0 || w.state == 2) && !w.stopped)
+                {
+                    float t = w.timer + w.phase;
+                    sway = Mathf.Sin(t * 0.8f) * 2.5f;
+                    stance = 3f + Mathf.Sin(t * 0.8f) * 3f;
+                    f.root.rotation *= Quaternion.Euler(0f, Mathf.Sin(t * 0.37f) * 35f, 0f);
+                }
                 f.root.rotation *= Quaternion.Euler(0, 0, sway);
                 f.legL.localRotation = Quaternion.Euler(swing * 24f + stance, 0, 0);
                 f.legR.localRotation = Quaternion.Euler(-swing * 24f - stance, 0, 0);

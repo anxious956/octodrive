@@ -719,6 +719,60 @@ namespace OctoDrive.EditorTools
             }
         }
 
+        /// <summary>By day at 10 m/s: someone runs out from between the parked cars 15 m ahead, nowhere near a
+        /// crossing. The car must brake hard and stop short of them. Frames drive/dart_XX.</summary>
+        static void DartTest(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            const int ROAD = 2, SPAN = 2;
+            float R = World.RoadPos(ROAD), zp = World.RoadPos(SPAN) + World.HALF + 17.5f; // the first bay: 56 m clear to the next lights
+            foreach (var o in s.traffic.npcs)
+                if (Vector2.Distance(new Vector2(o.x, o.z), new Vector2(R, zp)) < 140f) { o.turning = false; o.turn = 0; o.plannedFor = -1; o.s += 400f * o.dir; o.Place(); }
+            Walkers.Walker w = null; int seen = 0;
+            foreach (var c in s.people.crossers) if (c.junction >= 0 && ++seen == 2) { w = c; break; }
+            w.darter = true; w.axis = Axis.NS; w.road = ROAD; w.zp = zp; w.junction = -1;
+            w.ax = R - World.HALF - 1.0f; w.az = zp; w.bx = R + World.HALF + 1.2f; w.bz = zp; w.len = w.bx - w.ax;
+            w.state = 0; w.timer = 0f; w.wait = 1e9f; w.speed = 2.4f; w.active = true; w.stopped = false;
+            QuietCrossers(s, w);
+            int cover = 0; // parked cars beside the spot it runs from
+            foreach (var r in s.obstacles)
+                if (r.center.x < R - World.HALF && r.center.x > R - World.HALF - World.BAY_D && Mathf.Abs(r.center.y - zp) < 6f && r.height > 3f) cover++;
+            float half = Signals.GREEN + Signals.YELLOW + Signals.ALL_RED;
+            s.time = 2f * half * 50f;
+            s.route = new Route { axis = Axis.NS, road = ROAD, dir = 1, lane = 1 };
+            var lane = new Npc { axis = Axis.NS, road = ROAD, dir = 1, lane = 1, s = zp - 50f };
+            lane.Place();
+            s.ego.Place(lane.x, lane.z, lane.heading, 10f);
+            s.prevX = s.ego.x; s.prevZ = s.ego.z; s.prevHeading = s.ego.heading;
+            s.manual = false; s.egoTurns = false;
+            s.plan.turn = 0; s.plan.at = -1; s.plan.active = false;
+            sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+            sim.mood = Mood.Day;
+            sim.Sync(true);
+            int crashes = s.crashes, frame = 0, trigK = -1;
+            float vAt = float.NaN, peak = 0f, gapMin = 99f, prevV = s.ego.v, closest = 99f, stoppedAt = float.NaN;
+            for (int k = 0; k < 60 * 14; k++)
+            {
+                s.Step(1f / 60f);
+                sim.Sync(false, 1f / 60f);
+                float front = zp - (s.ego.z + s.egoHalfL);
+                if (trigK < 0 && front < 15f) { w.wait = 0f; w.timer = 0f; trigK = k; vAt = s.ego.v; }
+                if (trigK >= 0)
+                {
+                    peak = Mathf.Max(peak, (prevV - s.ego.v) * 60f);
+                    if (w.OnCrossing && Mathf.Abs(w.x - s.ego.x) < World.CAR_HALF_W + 1.5f) gapMin = Mathf.Min(gapMin, front);
+                    closest = Mathf.Min(closest, Vector2.Distance(new Vector2(w.x, w.z), new Vector2(s.ego.x, s.ego.z)) - s.egoHalfL);
+                    if (float.IsNaN(stoppedAt) && s.ego.v < 0.05f) stoppedAt = front;
+                    if ((k - trigK) % 15 == 0 && frame < 12) Frame(sim, $"drive/dart_{frame++:00}.jpg", 0f, false);
+                }
+                prevV = s.ego.v;
+                if (frame >= 12 && w.state >= 2) break;
+            }
+            Debug.Log($"OctoDrive dart test: someone ran out {15f:0} m ahead at {vAt:0.0} m/s from beside {cover} parked cars; hardest braking {peak:0.0} m/s², stopped with the front {stoppedAt:0.0} m from their line, {gapMin:0.0} m while they were in front, closest {closest:0.0} m, crashes {s.crashes - crashes}");
+            w.darter = false; w.active = false;
+            s.manual = true;
+        }
+
         static void EgoYieldTest(OctoDriveSim sim)
         {
             var s = sim.sim;
@@ -762,6 +816,7 @@ namespace OctoDrive.EditorTools
                 if (k % 75 == 0 && frame < 12) Frame(sim, $"drive/yield_{frame++:00}.jpg", 0f, false);
                 if (!float.IsNaN(done) && tt > done + 2f && frame >= 12) break;
             }
+            DartTest(sim);
             Debug.Log($"OctoDrive yield test: the person stepped out at {stepped:0.0} s and was across at {crossed:0.0} s; the turning car stood {stoppedFor:0.0} s for them, came within {closest:0.0} m of them, finished the turn at {done:0.0} s, crashes {s.crashes - crashes}");
             s.manual = true;
         }
