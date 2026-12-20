@@ -1,4 +1,4 @@
-﻿// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
+// One-time project setup, runnable from the menu (OctoDrive > Set up project) or from the command
 // line with -executeMethod OctoDrive.EditorTools.Setup.Run. It creates the URP pipeline with
 // realistic settings, the post-processing profile, the materials and the main scene.
 using System.IO;
@@ -43,7 +43,7 @@ namespace OctoDrive.EditorTools
         {
             string path = Settings + "/OctoDrive URP.asset";
             var existing = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(path);
-            if (existing != null) return existing;
+            if (existing != null) { TuneOcclusion(Settings + "/OctoDrive Renderer.asset"); return existing; }
 
             // URP's own helper, so the renderer gets its default post-processing data.
             var create = typeof(UniversalRenderPipelineAsset).GetMethod("CreateRendererAsset", BindingFlags.NonPublic | BindingFlags.Static);
@@ -88,6 +88,24 @@ namespace OctoDrive.EditorTools
             Set(so, "m_AdditionalLightsPerObjectLimit", 8);
             so.ApplyModifiedPropertiesWithoutUndo();
             return asset;
+        }
+
+        /// <summary>Stronger, wider ambient occlusion on the saved renderer: cars sat on the road without the dark
+        /// band under them, and kerbs, wall feet and balcony undersides had no dark corners (critic, round 52).</summary>
+        static void TuneOcclusion(string rendererPath)
+        {
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
+            if (renderer == null) return;
+            foreach (var f in renderer.rendererFeatures)
+                if (f is ScreenSpaceAmbientOcclusion ao)
+                {
+                    var so = new SerializedObject(ao);
+                    Set(so, "m_Settings.Intensity", 1.7f);
+                    Set(so, "m_Settings.Radius", 0.45f);
+                    Set(so, "m_Settings.DirectLightingStrength", 0.35f);
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                    EditorUtility.SetDirty(ao);
+                }
         }
 
         static void Set(SerializedObject so, string name, object value)
@@ -165,7 +183,7 @@ namespace OctoDrive.EditorTools
                 smh = profile.Add<ShadowsMidtonesHighlights>(true);
                 AssetDatabase.AddObjectToAsset(smh, profile);
             }
-            smh.shadows.Override(new Vector4(0.92f, 0.98f, 1.14f, 0.15f)); // shade lifted and blue-ish, as a camera sees it
+            smh.shadows.Override(new Vector4(0.90f, 0.97f, 1.16f, 0.02f)); // blue-ish shade, barely lifted: sun to shade read as 1.5 stops, a photo has 3
             smh.highlights.Override(new Vector4(1f, 1f, 1f, -0.2f)); // sunlit patches no longer burn out
             if (profile.TryGet(out ColorAdjustments color)) { color.contrast.Override(16f); color.saturation.Override(8f); }
             if (profile.TryGet(out WhiteBalance wb)) wb.temperature.Override(0f); // +6 gave a beige, dirty-filter cast to the day

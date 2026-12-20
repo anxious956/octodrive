@@ -47,7 +47,7 @@ namespace OctoDrive
                 default: return new Preset
                 {
                     // A clear-day sun 40 degrees up, across the streets: sunlit to shade about 3 to 1.
-                    sunAngles = new Vector3(40f, -22f, 0f), sun = new Color(1f, 0.95f, 0.86f), sunPower = 2.7f,
+                    sunAngles = new Vector3(40f, -22f, 0f), sun = new Color(1f, 0.91f, 0.78f), sunPower = 3.0f, // about 5200 K
                     skyTint = new Color(0.52f, 0.60f, 0.72f), skyExposure = 1.15f, atmosphere = 1.05f,
                     fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.1f, exposure = -0.45f,
                     windows = 0.002f, lamps = 0.5f, wet = 0f,
@@ -393,9 +393,11 @@ namespace OctoDrive
                 // The grey photo sky gave the shade almost no light: shaded asphalt came out black, ten times
                 // darker than sunlit. A clear sky's blue fill from above, warm bounce from the street below.
                 RenderSettings.ambientMode = AmbientMode.Trilight;
-                RenderSettings.ambientSkyColor = new Color(0.54f, 0.63f, 0.80f) * 1.45f;
-                RenderSettings.ambientEquatorColor = new Color(0.55f, 0.56f, 0.58f) * 1.3f; // light off the sunlit fronts across the street
-                RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.9f;
+                // A third less fill than before, and bluer, against a warmer, stronger sun: the shade read only
+                // 1.5 stops under the sunlit road, flat and hazy; a photo at noon shows 2.5-3 (critic, round 52).
+                RenderSettings.ambientSkyColor = new Color(0.50f, 0.62f, 0.86f) * 1.0f;
+                RenderSettings.ambientEquatorColor = new Color(0.52f, 0.55f, 0.60f) * 0.88f; // light off the sunlit fronts across the street
+                RenderSettings.ambientGroundColor = new Color(0.34f, 0.32f, 0.29f) * 0.65f;
             }
             else if (mood == Mood.Sunset)
             {

@@ -451,7 +451,7 @@ namespace OctoDrive
                 contactMat.SetFloat("_ZWrite", 0f);
                 contactMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 contactMat.SetTexture("_BaseMap", tex);
-                contactMat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 0.8f));
+                contactMat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 0.9f));
                 contactMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 100;
             }
             var go = new GameObject("Contact shadow", typeof(MeshFilter), typeof(MeshRenderer));
@@ -722,7 +722,7 @@ namespace OctoDrive
                         float dx = Mathf.Max(0f, u - 0.62f) / 0.38f, dy = Mathf.Max(0f, v - 0.80f) / 0.20f;
                         float d = Mathf.Sqrt(dx * dx + dy * dy);
                         float a = 1f - Mathf.SmoothStep(0f, 1f, d);
-                        px[y * BW + x] = new Color(0f, 0f, 0f, a * a * 0.78f);
+                        px[y * BW + x] = new Color(0f, 0f, 0f, a * a * 0.9f); // darker under the car: it floated in shade (critic, round 52)
                     }
                 blobTex.SetPixels(px); blobTex.Apply(true);
             }
