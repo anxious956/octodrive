@@ -1390,22 +1390,28 @@ namespace OctoDrive
                 }
         }
 
-        static readonly string[] NsNames = { "1st Ave", "2nd Ave", "3rd Ave", "4th Ave", "5th Ave", "6th Ave" };
-        static readonly string[] EwNames = { "Oak St", "Elm St", "Pine St", "Maple St", "Cedar St", "Birch St" };
+        // Turkish street names: the long streets are avenues (Cad.), the cross streets streets (Sk.); green
+        // signs with "Maple St" read as an American town (critic, round 58).
+        static readonly string[] NsNames = { "Cumhuriyet Cad.", "Gazi Cad.", "İnönü Cad.", "İstasyon Cad.", "Hürriyet Cad.", "Barış Cad." };
+        static readonly string[] EwNames = { "Ihlamur Sk.", "Çınar Sk.", "Lale Sk.", "Menekşe Sk.", "Gül Sk.", "Papatya Sk." };
+        static readonly string[] Quarters = { "Yıldız Mah.", "Bahçelievler Mah.", "Kültür Mah." };
         static readonly Dictionary<string, Material> signs = new Dictionary<string, Material>();
         static Material signBack;
         /// <summary>Bare aluminium, for the backs of signs.</summary>
         static Material SignBack => signBack != null ? signBack : signBack = Look.Solid("Sign back", new Color(0.42f, 0.43f, 0.45f), 0.3f, 0.6f);
 
-        /// <summary>A green street-name sign with white lettering and border.</summary>
+        /// <summary>A Turkish street-name sign: navy with a white border, the street's name in white and the
+        /// quarter (mahalle) under it in small letters.</summary>
         static Material StreetSign(string name)
         {
             if (signs.TryGetValue(name, out var m) && m != null) return m;
             var white = new Color(0.94f, 0.95f, 0.94f);
+            string quarter = Quarters[name.Length % Quarters.Length];
             var tex = Labels.Render(name, 1.7f, 0.42f, 512, white, s =>
             {
-                s.Rect(0f, 0f, 1.64f, 0.36f, new Color(0.02f, 0.30f, 0.16f));
-                s.Text(name, 0f, -0.01f, 0.2f, white);
+                s.Rect(0f, 0f, 1.64f, 0.36f, new Color(0.10f, 0.20f, 0.45f));
+                s.Text(name, 0f, 0.045f, 0.16f, white);
+                s.Text(quarter, 0f, -0.115f, 0.075f, white, false);
             });
             m = Look.Solid("Street sign " + name, Color.white, 0.35f);
             m.SetTexture("_BaseMap", tex);
