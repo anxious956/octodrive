@@ -39,4 +39,7 @@
 /Assets/Cars/
 /Assets/People/
 /Assets/People.meta
+# Downloaded sound recordings (Freesound, CC0): local only, like the car and people models.
+/Assets/Sounds/
+/Assets/Sounds.meta
 /Assets/Cars.meta
