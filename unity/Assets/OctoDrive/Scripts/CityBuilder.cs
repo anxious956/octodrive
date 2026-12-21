@@ -767,7 +767,8 @@ namespace OctoDrive
             foreach (float lampAt in new[] { World.HALF + 12f, World.HALF + 36f, World.ZEBRA_AT }) // and off the zebras' ends
             {
                 float d = m - lampAt;
-                if (Mathf.Abs(d) < 4.5f) j += (d >= 0f ? 4.5f - d : -4.5f - d);
+                // (6.5 m: with the brighter lamps of round 14 the crowns 4.5 m off still shone neon; the critic, round 15.)
+                if (Mathf.Abs(d) < 6.5f) j += (d >= 0f ? 6.5f - d : -6.5f - d);
             }
             var at = alongX ? new Vector3(x + j, 0.17f, z) : new Vector3(x, 0.17f, z + j);
             if (World.InBay(at.x, at.z) || World.InBay(at.x + 1.2f, at.z) || World.InBay(at.x - 1.2f, at.z) || World.InBay(at.x, at.z + 1.2f) || World.InBay(at.x, at.z - 1.2f)) return; // a parking bay
@@ -1142,12 +1143,31 @@ namespace OctoDrive
 
         /// <summary>The corner kiosks (World.Kiosks): a cream booth under a flat red roof, glass all round its
         /// upper half, papers and drinks behind it, BÜFE over each window.</summary>
+        // Papers, then sweets and packets, water and drinks: half the saturation of shop colours, darker, as
+        // seen through tinted glass.
+        static readonly Color[] KioskDay = {
+            new Color(0.62f, 0.61f, 0.57f), new Color(0.58f, 0.36f, 0.30f), new Color(0.32f, 0.42f, 0.52f),
+            new Color(0.62f, 0.56f, 0.34f), new Color(0.40f, 0.50f, 0.40f), new Color(0.52f, 0.52f, 0.55f) };
+        static Material[] kioskGoods; static Material kioskShelf;
+        /// <summary>At night the kiosks are shut: the goods behind the glass go dark.</summary>
+        public static void KioskNight(bool night)
+        {
+            if (kioskGoods == null) return;
+            for (int g = 0; g < kioskGoods.Length; g++) kioskGoods[g].SetColor("_BaseColor", KioskDay[g] * (night ? 0.18f : 1f));
+            kioskShelf.SetColor("_BaseColor", new Color(0.30f, 0.29f, 0.27f) * (night ? 0.3f : 1f));
+        }
+
         void BuildKiosks()
         {
             var body = Look.Solid("Kiosk body", new Color(0.90f, 0.87f, 0.80f), 0.2f);
             var roofM = Look.Solid("Kiosk roof", new Color(0.62f, 0.09f, 0.08f), 0.35f);
             var glass = Look.Solid("Kiosk glass", new Color(0.16f, 0.20f, 0.22f), 0.85f, 0.2f);
-            var goods = new[] { Look.Solid("Kiosk goods a", new Color(0.85f, 0.25f, 0.12f), 0.3f), Look.Solid("Kiosk goods b", new Color(0.15f, 0.45f, 0.70f), 0.3f), Look.Solid("Kiosk goods c", new Color(0.92f, 0.80f, 0.20f), 0.3f) };
+            if (kioskGoods == null)
+            {
+                kioskGoods = new Material[KioskDay.Length];
+                for (int g = 0; g < KioskDay.Length; g++) kioskGoods[g] = Look.Solid("Kiosk goods " + g, KioskDay[g], 0.3f);
+                kioskShelf = Look.Solid("Kiosk shelf", new Color(0.30f, 0.29f, 0.27f), 0.2f);
+            }
             const float Y = 0.17f;
             foreach (var k in World.Kiosks())
             {
@@ -1156,27 +1176,40 @@ namespace OctoDrive
                 Box(glass, cx, Y + 1.1f, cz, w - 0.06f, 1.35f, d - 0.06f);           // glass all round
                 Box(body, cx, Y + 2.45f, cz, w, 0.3f, d);                           // band over the glass
                 Box(roofM, cx, Y + World.KIOSK_H - 0.16f, cz, w + 0.6f, 0.16f, d + 0.6f); // flat roof, overhanging
-                // Behind the glass, three shelves of goods seen through it on every side: papers and magazines
-                // low, packets in the middle, bottles at the top (the opaque dark glass showed an empty box).
-                // They sit on the glass's face, as the glass hides what is inside.
-                var paper = Look.Solid("Kiosk papers", new Color(0.86f, 0.85f, 0.80f), 0.2f);
+                // Behind the two windows to the roads (the junction's side), goods packed small on three shelves:
+                // papers and magazines low, sweets and packets in the middle, water and drinks at the top, in
+                // washed-out colours, as through tinted glass. The two back sides are wall with a poster frame.
+                // (The critic, round 15: shelves on every side in full colour read as a giant bookcase, glowing at
+                // night.) They sit on the glass's face, as the glass hides what is inside.
                 var rngK = new System.Random(Mathf.RoundToInt(cx * 7f + cz));
+                float jx = World.RoadPos(0), jz = World.RoadPos(0);
+                for (int q = 1; q < World.N_ROADS; q++)
+                {
+                    if (Mathf.Abs(World.RoadPos(q) - cx) < Mathf.Abs(jx - cx)) jx = World.RoadPos(q);
+                    if (Mathf.Abs(World.RoadPos(q) - cz) < Mathf.Abs(jz - cz)) jz = World.RoadPos(q);
+                }
                 foreach (var (nx, nz, len) in new[] { (1f, 0f, d), (-1f, 0f, d), (0f, 1f, w), (0f, -1f, w) })
                 {
                     float fx = cx + nx * (w / 2 - 0.03f + 0.012f), fz = cz + nz * (d / 2 - 0.03f + 0.012f);
                     float tx = -nz, tz = nx;
+                    bool front = nx * (jx - cx) + nz * (jz - cz) > 0f;
+                    if (!front)
+                    {
+                        Box(body, fx, Y + 1.1f, fz, Mathf.Abs(tx) * (len - 0.02f) + Mathf.Abs(nx) * 0.03f, 1.35f, Mathf.Abs(tz) * (len - 0.02f) + Mathf.Abs(nz) * 0.03f);
+                        continue;
+                    }
                     for (int row = 0; row < 3; row++)
                     {
-                        float y0 = Y + 1.2f + row * 0.42f;
-                        Box(paper, fx, y0 - 0.04f, fz, Mathf.Abs(tx) * (len - 0.3f) + Mathf.Abs(nx) * 0.02f, 0.025f, Mathf.Abs(tz) * (len - 0.3f) + Mathf.Abs(nz) * 0.02f); // the shelf
-                        int items = Mathf.FloorToInt((len - 0.4f) / 0.16f);
+                        float y0 = Y + 1.22f + row * 0.4f;
+                        Box(kioskShelf, fx, y0 - 0.03f, fz, Mathf.Abs(tx) * (len - 0.3f) + Mathf.Abs(nx) * 0.02f, 0.02f, Mathf.Abs(tz) * (len - 0.3f) + Mathf.Abs(nz) * 0.02f);
+                        int items = Mathf.FloorToInt((len - 0.4f) / 0.09f);
                         for (int n = 0; n < items; n++)
                         {
-                            if (rngK.NextDouble() < 0.15) continue;
+                            if (rngK.NextDouble() < 0.25) continue;
                             float t = -(len - 0.4f) / 2f + (n + 0.5f) * (len - 0.4f) / items;
-                            float hgt = row == 0 ? 0.28f : row == 1 ? 0.14f + 0.06f * (float)rngK.NextDouble() : 0.26f + 0.06f * (float)rngK.NextDouble();
-                            float wid = row == 2 ? 0.07f : 0.13f;
-                            var m = row == 0 && rngK.NextDouble() < 0.6 ? paper : goods[rngK.Next(3)];
+                            float hgt = row == 0 ? 0.2f + 0.04f * (float)rngK.NextDouble() : row == 1 ? 0.08f + 0.05f * (float)rngK.NextDouble() : 0.18f + 0.06f * (float)rngK.NextDouble();
+                            float wid = row == 2 ? 0.05f : 0.07f;
+                            var m = row == 0 && rngK.NextDouble() < 0.6 ? kioskGoods[0] : kioskGoods[1 + rngK.Next(kioskGoods.Length - 1)];
                             Box(m, fx + tx * t, y0, fz + tz * t, Mathf.Abs(tx) * wid + Mathf.Abs(nx) * 0.02f, hgt, Mathf.Abs(tz) * wid + Mathf.Abs(nz) * 0.02f);
                         }
                     }

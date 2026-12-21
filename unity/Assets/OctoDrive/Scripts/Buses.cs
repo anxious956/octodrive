@@ -28,7 +28,7 @@ namespace OctoDrive
         static GameObject Part(GameObject parent, Mesh mesh, Material m, float x, float y, float z, float sx, float sy, float sz)
             => Look.Part(parent, mesh, m, new Vector3(x, y, z), new Vector3(sx, sy, sz));
 
-        static Material screen, post, arch, grille, busTyre, hub;
+        static Material screen, front, post, arch, grille, busTyre, hub;
 
         /// <summary>Local +z forward, +x the kerb side (doors).</summary>
         public static GameObject Build(Transform parent, int look)
@@ -37,6 +37,8 @@ namespace OctoDrive
             if (screen == null)
             {
                 screen = Look.Solid("Bus windscreen", new Color(0.28f, 0.34f, 0.4f), 0.96f, 0.35f);
+                // The windscreen: dark and glossy (the blue-grey of the back window read as a white panel by night).
+                front = Look.Solid("Bus windscreen front", new Color(0.05f, 0.06f, 0.07f), 0.95f, 0.5f);
                 post = Look.Solid("Bus pillar", new Color(0.1f, 0.1f, 0.11f), 0.5f);
                 arch = Look.Solid("Bus arch", new Color(0.02f, 0.02f, 0.02f), 0.1f);
                 grille = Look.Solid("Bus grille", new Color(0.18f, 0.18f, 0.19f), 0.4f, 0.4f);
@@ -98,7 +100,14 @@ namespace OctoDrive
             }
             // Front: a two-piece windscreen (blue-grey, reflecting) with a pillar down the middle, a dark band for
             // the board above it, wipers, two headlights in the bumper corners, ram's-horn mirrors.
-            Part(go, Look.Cube, screen, 0f, 1.85f, L / 2f + 0.01f, W - 0.16f, 1.75f, 0.02f);
+            Part(go, Look.Cube, front, 0f, 1.85f, L / 2f + 0.01f, W - 0.16f, 1.75f, 0.02f);
+            // The driver behind it on the left: shoulders, head, and the big flat wheel in front of them.
+            float dx = -(W / 2f - 0.62f), fz = L / 2f + 0.022f;
+            Part(go, Look.Cube, seat, dx, 1.72f, fz, 0.5f, 0.36f, 0.004f);   // shoulders
+            Part(go, Look.Cube, seat, dx, 2.06f, fz, 0.22f, 0.28f, 0.004f);  // head
+            Part(go, Look.Cube, seat, dx, 1.42f, fz + 0.002f, 0.5f, 0.06f, 0.004f).transform.localRotation = Quaternion.Euler(0f, 0f, 0f); // the wheel's rim
+            foreach (float e in new[] { -1f, 1f })
+                Part(go, Look.Cube, seat, dx + e * 0.22f, 1.48f, fz + 0.002f, 0.06f, 0.16f, 0.004f);
             Part(go, Look.Cube, post, 0f, 1.85f, L / 2f + 0.02f, 0.06f, 1.75f, 0.02f);
             Part(go, Look.Cube, floor, 0f, 2.84f, L / 2f + 0.01f, W - 0.16f, 0.38f, 0.02f);
             foreach (float x in new[] { -0.55f, 0.55f })
@@ -138,6 +147,12 @@ namespace OctoDrive
             if (cabin == null || on == lit) return;
             lit = on;
             // Warm white (about 4000 K) at some 60 %: the cabin's lights, not a light box.
+            // The windscreen lets the lit cabin through, so the driver shows against it.
+            if (front != null)
+            {
+                if (on) { front.EnableKeyword("_EMISSION"); front.SetColor("_EmissionColor", new Color(1f, 0.86f, 0.68f) * 0.035f); }
+                else { front.DisableKeyword("_EMISSION"); front.SetColor("_EmissionColor", Color.black); }
+            }
             if (on) { cabin.EnableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", new Color(1f, 0.86f, 0.68f) * 0.55f); cabin.SetColor("_BaseColor", new Color(0.3f, 0.27f, 0.22f)); }
             else { cabin.DisableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", Color.black); cabin.SetColor("_BaseColor", new Color(0.04f, 0.05f, 0.06f)); }
         }

@@ -1219,7 +1219,7 @@ namespace OctoDrive
         public readonly List<(float x, float z, int dir)> egoUnseen = new List<(float x, float z, int dir)>();
         public const float UNSEEN_V = 13.9f;
 
-        public bool MainClear(int i, int j, object self, IPose ego, Axis axis, int dir, float arrived, bool turningLeft)
+        public bool MainClear(int i, int j, object self, IPose ego, Axis axis, int dir, float arrived, bool turningLeft, bool turningRight = false)
         {
             float X = World.RoadPos(i), Z = World.RoadPos(j);
             Axis major = axis == Axis.NS ? Axis.EW : Axis.NS;
@@ -1227,6 +1227,9 @@ namespace OctoDrive
             float Jmajor = major == Axis.NS ? Z : X;
             int majorCross = major == Axis.NS ? j : i; // the junction's index along the main road
             bool forEgo = self is not Npc;
+            // Turning right only joins the traffic coming from the left (near half): the far half's cars are no
+            // matter (their nose in the junction still is, as everything in it).
+            int nearDir = axis == Axis.NS ? -dir : dir;
             bool Blocks(IPose c, float halfL, Axis cAxis, int cRoad, int cDir, bool turning, float cArrive, int cGo, bool cLeft)
             {
                 if (Mathf.Abs(c.X - X) < World.HALF + 0.5f && Mathf.Abs(c.Z - Z) < World.HALF + 0.5f) return true; // in it
@@ -1234,6 +1237,7 @@ namespace OctoDrive
                 float along = cAxis == Axis.NS ? c.Z : c.X;
                 if (cAxis == major && cRoad == majorRoad)
                 {
+                    if (turningRight && cDir != nearDir) return false;
                     float d = (Jmajor - along) * cDir - World.HALF - halfL; // to the junction's mouth
                     // Nose into the junction but its middle not yet (the box test above): still coming through
                     // (taken as past the mouth, the ego went and was hit by it).
@@ -1297,7 +1301,7 @@ namespace OctoDrive
                 foreach (var ph in egoUnseen)
                     // (At the limit, not speeding up past it: the rule for seen cars lets them, and one unseen
                     // 78 m out held the car for good.)
-                    if (((Jmajor - (major == Axis.NS ? ph.z : ph.x)) * ph.dir - World.HALF - World.CAR_HALF_L) / UNSEEN_V < Signals.MAIN_GAP)
+                    if ((!turningRight || ph.dir == nearDir) && ((Jmajor - (major == Axis.NS ? ph.z : ph.x)) * ph.dir - World.HALF - World.CAR_HALF_L) / UNSEEN_V < Signals.MAIN_GAP)
                     { WhyHeld = $"unseen main road at ({ph.x - X:0.0},{ph.z - Z:0.0}) dir {ph.dir}"; return false; }
             if (self is Npc && ego != null && egoKnown)
             {
@@ -2129,7 +2133,9 @@ namespace OctoDrive
         float unseenT = -1f, creepTo;
         /// <summary>Someone on or by the crossing over this side road at junction k (the car may not roll onto it).</summary>
         float crossHeld;
-        bool CrossingBusy(int k, bool waiting = true)
+        /// <summary>When and where it last gave up a busy main road and turned right instead, and how often (tests).</summary>
+        public float rerouteT = -99f; public int rerouteAt = -1, reroutes;
+        public bool CrossingBusy(int k, bool waiting = true)
         {
             if (people == null) return false;
             float zp = World.RoadPos(k) - route.dir * World.WALK, R = World.RoadPos(route.road);
@@ -2144,7 +2150,15 @@ namespace OctoDrive
                 // (the critic, round 14: someone about to cross must not find the car's nose on the zebra).
                 // (Only someone who crosses there, within the crossing's width: people walking past the corner on
                 // the main road's pavement held the car at the line for minutes.)
-                if (!w.crosser || Mathf.Abs(along - zp) > World.WALK_W / 2f + 0.5f) continue;
+                if (Mathf.Abs(along - zp) > World.WALK_W / 2f + 0.5f) continue;
+                // Walking up to it along the pavement, under 8 m from the kerb, facing across (round 15).
+                if (waiting && !w.crosser && !w.stopped && w.speed > 0.1f && off < World.HALF + 8f)
+                {
+                    float hx = Mathf.Sin(w.heading), hz = Mathf.Cos(w.heading);
+                    float toward = (route.axis == Axis.NS ? hx : hz) * Mathf.Sign(R - across);
+                    if (toward > 0.7f) return true;
+                }
+                if (!w.crosser) continue;
                 // About to step out: waiting at its kerb with the wait nearly over. (Someone standing there, their
                 // face to the road, was taken as walking up to it, and held the car at the line for minutes.)
                 if (waiting && (w.state == 0 || w.state == 2) && off < World.HALF + 3f && w.timer > w.wait - 1.5f) return true;
@@ -2745,7 +2759,7 @@ namespace OctoDrive
                     // (Only while it can still stop by the line: pulled up half a metre over it, it was no longer
                     // at a line and stood for good.)
                     if (!plan.active && st.cross == egoGoK && ego.v * ego.v / 5f < st.dist - 0.2f
-                        && !traffic.MainClear(Signals.EgoGoI, Signals.EgoGoJ, this, ego, route.axis, route.dir, traffic.egoArriveT, plan.turn < 0 && plan.at == egoGoK))
+                        && !traffic.MainClear(Signals.EgoGoI, Signals.EgoGoJ, this, ego, route.axis, route.dir, traffic.egoArriveT, plan.turn < 0 && plan.at == egoGoK, plan.turn > 0 && plan.at == egoGoK))
                     { Signals.EgoGoI = Signals.EgoGoJ = -1; egoGoK = -1; }
                     else return;
                 }
@@ -2793,7 +2807,15 @@ namespace OctoDrive
             }
             else { Autopilot.SideCreep = 0f; creeping = false; }
             if (!(dur ? egoLineWait >= 1f : there)) return;
-            if (traffic.MainClear(i, j, this, ego, route.axis, route.dir, traffic.egoArriveT, plan.turn < 0 && plan.at == stop.cross))
+            // Held over 30 s at the line of a busy main road, going straight on or left: turn right instead, which
+            // only has to fit in with the traffic from the left, and find the way again from there (the critic,
+            // round 15: drivers do that rather than wait a minute and more).
+            if (egoLineWait > 30f && route.lane == 1 && !(plan.turn > 0 && plan.at == stop.cross) && rerouteAt != stop.cross)
+            {
+                Autopilot.PlanTurn(plan, route, stop.cross, 1);
+                rerouteT = time; rerouteAt = stop.cross; reroutes++;
+            }
+            if (traffic.MainClear(i, j, this, ego, route.axis, route.dir, traffic.egoArriveT, plan.turn < 0 && plan.at == stop.cross, plan.turn > 0 && plan.at == stop.cross))
             { Signals.EgoGoI = i; Signals.EgoGoJ = j; egoGoK = stop.cross; }
         }
 
@@ -2885,7 +2907,7 @@ namespace OctoDrive
             // Done once past the end of the curve along the new road.
             if ((plan.next.Along(ego.x, ego.z) - plan.next.Along(plan.p2.x, plan.p2.y)) * plan.next.dir > 0f)
             {
-                route = plan.next; plan.active = false; plan.turn = 0; plan.go = false; plan.at = -1; turnsTaken++;
+                route = plan.next; plan.active = false; plan.turn = 0; plan.go = false; plan.at = -1; turnsTaken++; rerouteAt = -1;
                 laneHold = 1.5f; // settle out of the turn before moving across
             }
         }

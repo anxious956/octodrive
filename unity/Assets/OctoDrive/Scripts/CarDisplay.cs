@@ -199,6 +199,8 @@ namespace OctoDrive
                     junctionSign = !side ? TrafficSigns.MainRoad : dur ? TrafficSigns.Dur : TrafficSigns.YolVer;
                     bool held = side && nextLight == Light.Red;
                     status = !side ? $"Main road · junction {stop.dist:0} m"
+                           : sim.rerouteAt == stop.cross && sim.time - sim.rerouteT < 8f ? "Rerouting: main road busy · turning right"
+                           : held && Autopilot.SideCreep > 0f && e.v < 0.3f && sim.CrossingBusy(stop.cross, false) ? "Waiting for pedestrian"
                            : held && Autopilot.SideCreep > 0f ? "Rolling forward to see the main road"
                            : held ? (e.v < 0.3f ? (dur ? "Stopped at stop sign · waiting for the main road" : "Giving way to the main road")
                                                  : $"{(dur ? "Stop sign" : "Give way")} ahead · {stop.dist:0} m")
