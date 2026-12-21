@@ -1,7 +1,9 @@
-// The car's sounds, made in code sample by sample (no recordings): a twin-turbo V8 with the burble of a
+// The car's sounds, made in code sample by sample: a twin-turbo V8 with the burble of a
 // cross-plane crank, a nine-speed automatic that shifts by load and blips its downshifts, the turbos, pops on
 // the overrun, the tyres rolling, hissing in the wet and squealing, the wind, rain on the roof, the indicator
-// relay and the horn. Plain C# without UnityEngine, so it can also be run and listened to outside Unity.
+// relay and the horn. With a recording of a real V8 (EngineGrains) the engine itself is that, played at the
+// car's rpm, and the code adds the pops, the turbos and everything else. Plain C# without UnityEngine, so it can
+// also be run and listened to outside Unity.
 using System;
 
 namespace OctoDrive
@@ -21,6 +23,12 @@ namespace OctoDrive
         public volatile int indicator;
         public volatile bool horn;
         public volatile float volume = 0.8f;
+
+        /// <summary>The recorded engine, when there is one; set before the sound starts.</summary>
+        public EngineGrains recorded;
+        Biquad recLp;
+        float recG, recGT;
+        const float RECORDED_LEVEL = 1.5f;
 
         public float Rpm => rpm;
         public int Gear => reverse ? -1 : gear + 1;
@@ -182,6 +190,15 @@ namespace OctoDrive
             for (int b = 0; b < 2; b++) body[b].LowPass(300f + 1300f * thrEff + rpm * 0.12f, 0.8f, fs);
             muffler.LowPass(1300f + 3400f * flap, 0.7f, fs);
             intake.BandPass(900f + rpm * 0.25f, 1.4f, fs);
+            if (recorded != null)
+            {
+                // The recording is all under load (or idling): off the throttle it is played quieter and duller.
+                float on = Clamp01(thrEff / 0.6f);
+                bool idle = recorded.Idling;
+                // Every grain comes at one loudness: idle quieter, and louder with the throttle and the revs.
+                recGT = RECORDED_LEVEL * (idle ? 0.4f : (0.3f + 0.7f * on) * (0.75f + 0.25f * Clamp01(rpm / 5000f)));
+                recLp.LowPass(idle ? 12000f : 700f + 9000f * on * on, 0.7f, fs);
+            }
 
             // Tyres: rolling roar, hiss in the wet, squeal past the grip in a turn or under hard braking.
             float sp = MathF.Min(aV, 45f) / 30f;
@@ -254,6 +271,12 @@ namespace OctoDrive
             bankW = (bankW + 1) & 255;
             float drive = 1.4f + 2.4f * thrEff;
             float engine = muffler.Run(MathF.Tanh(ex * drive)) * (0.7f + 0.3f * rpm / 6500f);
+            var rec = recorded;
+            if (rec != null)
+            {
+                recG += (recGT - recG) * kAmp;
+                engine += recLp.Run(rec.Next(rpm, thrEff)) * recG;
+            }
             // Combustion roar through the intake, the cracks, the turbos and the dump valve.
             float firing = pulse[0] + pulse[1];
             engine += intake.Run(n3) * firing * thrEff * (rpm / 6500f) * 0.5f;
@@ -337,7 +360,8 @@ namespace OctoDrive
         {
             int c = fireIdx; fireIdx = (fireIdx + 1) & 7;
             int b = BANK[c];
-            float a = (0.45f + 0.55f * thrEff) * CYL[c] * (1f + (0.1f + 0.15f * (1f - thrEff)) * Noise());
+            // With a recording the engine's own note is that; the pulses here only carry the pops.
+            float a = recorded != null ? 0f : (0.45f + 0.55f * thrEff) * CYL[c] * (1f + (0.1f + 0.15f * (1f - thrEff)) * Noise());
             if (limiterCut && (c & 1) == 0) a *= 0.03f; // the limiter cutting cylinders
             pulse[b] += a * MathF.Pow(pulseDecay, late);
             bool crack = crackPending > 0;
@@ -396,6 +420,9 @@ namespace OctoDrive
             }
             public float Run(float x)
             {
+                // A whisper of DC keeps a filter left ringing down to silence from reaching the denormal
+                // floats, which the processor handles a hundred times slower (it cost 70% of a core).
+                x += 1e-20f;
                 float y = b0 * x + z1;
                 z1 = b1 * x - a1 * y + z2;
                 z2 = b2 * x - a2 * y;
