@@ -367,6 +367,8 @@ namespace OctoDrive
             display.Sync(sim);
             weather.viewCamera = mainCamera;
             weather.Apply(mood, sun);
+            TrafficSigns.Glow(mood == Mood.Night ? 0.45f : 0f);
+            Buses.Night(mood == Mood.Night);
             syncMs[1] += clock.Elapsed.TotalMilliseconds; clock.Restart();
             PlaceCamera(snapCamera, dt);
             if (mainCamera != null) NearDetail(mainCamera.transform.position, dt);

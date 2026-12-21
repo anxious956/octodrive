@@ -161,7 +161,8 @@ namespace OctoDrive
             // The planned path: along the lane, up to the stop line when the car must stop.
             var r = sim.route;
             float s = r.Along(e.x, e.z);
-            var stop = r.NextStop(s);
+            // (Rolled up past a side road's line to look: still that junction, not the next one's light.)
+            var stop = r.NextStop(s, Autopilot.SideCreep > 0f ? -(World.STOP_DIST - World.HALF) - 0.5f : -0.3f);
             nextLight = null;
             float length = 42f;
             bool stopping = false;
@@ -198,6 +199,7 @@ namespace OctoDrive
                     junctionSign = !side ? TrafficSigns.MainRoad : dur ? TrafficSigns.Dur : TrafficSigns.YolVer;
                     bool held = side && nextLight == Light.Red;
                     status = !side ? $"Main road · junction {stop.dist:0} m"
+                           : held && Autopilot.SideCreep > 0f ? "Rolling forward to see the main road"
                            : held ? (e.v < 0.3f ? (dur ? "Stopped at stop sign · waiting for the main road" : "Giving way to the main road")
                                                  : $"{(dur ? "Stop sign" : "Give way")} ahead · {stop.dist:0} m")
                            : "Main road clear · going";
@@ -433,16 +435,20 @@ namespace OctoDrive
             GUI.DrawTexture(rect, texture, ScaleMode.ScaleAndCrop);
             var big = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold };
             big.normal.textColor = Color.white;
-            var small = new GUIStyle(GUI.skin.label) { fontSize = 13 };
-            small.normal.textColor = new Color(0.8f, 0.82f, 0.86f);
+            var small = new GUIStyle(GUI.skin.label) { fontSize = 20 };
+            small.normal.textColor = Color.white;
             // Orange once 5 km/h over the limit; the limit as its sign beside the speed, the sight under it.
             if (speedKmh > limitKmh + 5f) big.normal.textColor = new Color(1f, 0.6f, 0.15f);
             GUI.Label(new Rect(rect.x + 14, rect.y + 8, 220, 40), $"{speedKmh:0} km/h", big);
             var limitTex = TrafficSigns.Limit(limitKmh).mainTexture;
             GUI.DrawTexture(new Rect(rect.x + 150, rect.y + 10, 36, 36), limitTex, ScaleMode.ScaleToFit, true);
             if (junctionSign != null) GUI.DrawTexture(new Rect(rect.x + 192, rect.y + 8, 40, 40), junctionSign.mainTexture, ScaleMode.ScaleToFit, true);
-            GUI.Label(new Rect(rect.x + 14, rect.y + 46, 300, 20), sightM < 500f ? $"limit {limitKmh} · sight {sightM:0} m" : $"limit {limitKmh}", small);
-            GUI.Label(new Rect(rect.x + 14, rect.yMax - 28, w - 28, 22), status, small);
+            GUI.Label(new Rect(rect.x + 14, rect.y + 46, 320, 28), sightM < 500f ? $"limit {limitKmh} · sight {sightM:0} m" : $"limit {limitKmh}", small);
+            // The status on a dark band across the bottom, to read at a glance.
+            var oldC = GUI.color; GUI.color = new Color(0f, 0f, 0f, 0.55f);
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 36, w, 36), Texture2D.whiteTexture);
+            GUI.color = oldC;
+            GUI.Label(new Rect(rect.x + 14, rect.yMax - 33, w - 28, 30), status, small);
             if (shownLight.HasValue)
             {
                 // The light for our lane, at the top of the screen: three lamps, the lit one bright.

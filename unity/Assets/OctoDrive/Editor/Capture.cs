@@ -312,6 +312,18 @@ namespace OctoDrive.EditorTools
             File.WriteAllBytes(Path.Combine("Captures", "signs.png"), tex.EncodeToPNG());
         }
 
+        /// <summary>The same view again in another weather (the camera kept where it is).</summary>
+        static void RenderIn(OctoDriveSim sim, Mood mood, string name)
+        {
+            var cam = sim.mainCamera.transform;
+            Vector3 p = cam.position; Quaternion r = cam.rotation; var old = sim.mood;
+            sim.mood = mood; sim.Sync(true);
+            cam.position = p; cam.rotation = r;
+            RenderTo(sim, name);
+            sim.mood = old; sim.Sync(true);
+            cam.position = p; cam.rotation = r;
+        }
+
         static void RenderTo(OctoDriveSim sim, string name)
         {
             const int W = 1920, H = 1080;
@@ -352,13 +364,14 @@ namespace OctoDrive.EditorTools
             // renders with a camera of its own: the speed (orange 5 km/h over), "limit · sight" under it, the status.
             var d = sim.display;
             string limitLine = d.SightM < 500f ? $"limit {d.LimitKmh} · sight {d.SightM:0} m" : $"limit {d.LimitKmh}";
-            var top = Labels.Render("hud top", 440f, 64f, 880, new Color(0f, 0f, 0f, 0f), st =>
+            // (Readable: at 7.5 units the limit and status lines were a few pixels high and grey.)
+            var top = Labels.Render("hud top", 440f, 76f, 880, new Color(0f, 0f, 0f, 0f), st =>
             {
-                st.Text($"{d.SpeedKmh:0} km/h", -220f + 62f, 13f, 17f, d.SpeedKmh > d.LimitKmh + 5f ? new Color(1f, 0.6f, 0.15f) : Color.white);
-                st.Text(limitLine, -220f + 72f, -14f, 7.5f, new Color(0.8f, 0.82f, 0.86f), false);
+                st.Text($"{d.SpeedKmh:0} km/h", -220f + 62f, 19f, 17f, d.SpeedKmh > d.LimitKmh + 5f ? new Color(1f, 0.6f, 0.15f) : Color.white);
+                st.Text(limitLine, -220f + 98f, -14f, 15f, Color.white, false);
             });
-            var bottom = Labels.Render("hud status", 440f, 22f, 880, new Color(0f, 0f, 0f, 0f), st =>
-                st.Text(d.Status, 0f, 0f, 7.5f, new Color(0.8f, 0.82f, 0.86f), false));
+            var bottom = Labels.Render("hud status", 440f, 34f, 880, new Color(0f, 0f, 0f, 0.6f), st =>
+                st.Text(d.Status, 0f, 0f, 15f, Color.white, false));
 
             // Put the car's display in the lower-left corner, as on screen.
             RenderTexture.active = main;
@@ -369,8 +382,8 @@ namespace OctoDrive.EditorTools
             {
                 Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture);
                 float k = w / 560f, x0 = 24, y0 = H - h - 24;
-                Graphics.DrawTexture(new Rect(x0, y0, 440f, 64f), top);
-                Graphics.DrawTexture(new Rect(x0, y0 + h - 26f, 440f, 22f), bottom);
+                Graphics.DrawTexture(new Rect(x0, y0, 440f, 76f), top);
+                Graphics.DrawTexture(new Rect(x0, y0 + h - 34f, 440f, 34f), bottom);
                 Graphics.DrawTexture(new Rect(x0 + 150f * k, y0 + 10f * k, 36f * k, 36f * k), TrafficSigns.Limit(d.LimitKmh).mainTexture);
                 if (d.JunctionSign != null) Graphics.DrawTexture(new Rect(x0 + 192f * k, y0 + 8f * k, 40f * k, 40f * k), d.JunctionSign.mainTexture);
             }
@@ -484,6 +497,10 @@ namespace OctoDrive.EditorTools
             sim.Init(11);
             Directory.CreateDirectory("Captures");
             var s = sim.sim;
+            // The city's solid things (buildings, walls, trees, parked cars, kiosks) for the headless tests, so
+            // what the cameras see there is what they see here.
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            File.WriteAllLines("Captures/obstacles.txt", s.obstacles.ConvertAll(r => string.Format(inv, "{0:0.###} {1:0.###} {2:0.###} {3:0.###}", r.xMin, r.yMin, r.width, r.height)));
             foreach (int kind in new[] { Npc.WORKS, Npc.VAN })
             {
                 var b = s.traffic.blockers.Find(x => x.kind == kind);
@@ -569,6 +586,7 @@ namespace OctoDrive.EditorTools
                 cam.position = World.ToUnity(moto.x - fx * 9f, 2.2f, moto.z - fz * 9f);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(moto.x + fx * 6f, 0.8f, moto.z + fz * 6f) - cam.position);
                 RenderTo(sim, "14-moto-split");
+                RenderIn(sim, Mood.Rain, "14-moto-split-rain");
                 cam.position = World.ToUnity(moto.x + fx * 3f + fz * 0.6f, 1.4f, moto.z + fz * 3f - fx * 0.6f);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(moto.x, 0.9f, moto.z) - cam.position);
                 RenderTo(sim, "14-moto-front");
@@ -633,6 +651,7 @@ namespace OctoDrive.EditorTools
                 cam.position = World.ToUnity(bus.x + fx * 14f - rx * 7f, 2.0f, bus.z + fz * 14f - rz * 7f);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + rx * 2f, 1.6f, bus.z + rz * 2f) - cam.position);
                 RenderTo(sim, "15-bus-front");
+                RenderIn(sim, Mood.Night, "15-bus-front-night");
                 for (int i = 0; i < 20 && (s.time % 0.8f) > 0.3f; i++) sim.Advance(0.1f);
                 cam.position = World.ToUnity(bus.x - fx * 20f - rx * 3f, 2.6f, bus.z - fz * 20f - rz * 3f);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + fx * 4f, 1.4f, bus.z + fz * 4f) - cam.position);
@@ -665,6 +684,7 @@ namespace OctoDrive.EditorTools
                 cam.position = World.ToUnity(bx, 1.25f, bz);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(w.x, 0.35f, w.z) - cam.position);
                 RenderTo(sim, kind == 1 ? "16-dog-cross" : "16-cat-cross");
+                if (kind == 1) RenderIn(sim, Mood.Night, "16-dog-cross-night");
                 foreach (var n in s.traffic.blockers)
                     if (Mathf.Abs(n.x - w.x) + Mathf.Abs(n.z - w.z) < 60f)
                         Debug.Log($"OctoDrive near the {(kind == 1 ? "dog" : "cat")} at ({w.x:0.0},{w.z:0.0}), cam ({bx:0.0},{bz:0.0}): blocker kind {n.kind} at ({n.x:0.0},{n.z:0.0}) h {n.heading:0.00} lane {n.lane} halfL {n.halfL:0.0} dir {n.dir}");
@@ -727,6 +747,7 @@ namespace OctoDrive.EditorTools
                 for (int m = 0; m < 30 && Signals.EgoGoI < 0; m++) sim.Advance(0.1f);
                 var st2 = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z), -2f);
                 Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-dur-stop");
+                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "17-dur-stop-night");
                 Debug.Log($"OctoDrive DUR shot after {k * 0.1f:0.0} s, DUR stops {s.durStops}; nose to the line {firstStop:0.00} m at the stop, {st2.dist:0.00} m now at {s.ego.v * 3.6f:0} km/h, let go {Signals.EgoGoI >= 0}");
                 // The main road's diamond at the same junction, from its kerb lane.
                 float mdx = u.major == Axis.EW ? 1f : 0f, mdz = u.major == Axis.NS ? 1f : 0f;
@@ -736,6 +757,29 @@ namespace OctoDrive.EditorTools
                 float X = World.RoadPos(u.i), Z = World.RoadPos(u.j);
                 float back = World.STOP_DIST + 0.3f, out_ = World.HALF + 0.6f;
                 Close(X - dx * back - dz * out_, Z - dz * back + dx * out_, dx, dz, 2.6f, "17-dur-sign");
+            }
+            // The corner kiosk: from the side road's line it hides the main road; the car rolls up to look.
+            {
+                var k = World.KIOSKS[0]; int ui = Signals.UnlitIndex(k.i, k.j);
+                Axis minor = Signals.UNLIT[ui].major == Axis.NS ? Axis.EW : Axis.NS;
+                int road = minor == Axis.NS ? k.i : k.j, cross = minor == Axis.NS ? k.j : k.i; float J = World.RoadPos(cross);
+                s.route = new Route { axis = minor, road = road, dir = k.dir, lane = 1 };
+                s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false; s.egoTurns = false;
+                var p0 = s.route.Point(J - k.dir * 45f); s.PlaceEgo(p0.x, p0.y, s.route.Heading(), 6f);
+                int c0 = s.creeps; float atLine = 99f;
+                for (int m = 0; m < 400; m++)
+                {
+                    sim.Advance(0.1f);
+                    var st = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z), -7.5f);
+                    if (st.cross == cross && Mathf.Abs(s.ego.v) < 0.05f && st.dist > 0f && st.dist < 2f && atLine > 50f) { atLine = st.dist; Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "18-kiosk-line"); }
+                    if (s.creeps > c0 && st.cross == cross && st.dist < -1f && Mathf.Abs(s.ego.v) < 0.05f) { Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "18-kiosk-creep"); Debug.Log($"OctoDrive kiosk: stood {atLine:0.00} m from the line, crept to {-st.dist:0.00} m past it, why held {s.traffic.WhyHeld}"); break; }
+                    if (Signals.EgoGoI >= 0 && st.dist < -1f) { Debug.Log($"OctoDrive kiosk: let go at {-st.dist:0.00} m past the line, creeps {s.creeps - c0}"); break; }
+                }
+                var kr = World.Kiosks()[0];
+                float ex = kr.center.x + k.dir * 9f, ez = kr.center.y - k.dir * 9f;
+                var kc = sim.mainCamera.transform;
+                kc.position = World.ToUnity(ex, 1.7f, ez); kc.rotation = Quaternion.LookRotation(World.ToUnity(kr.center.x, 1.6f, kr.center.y) - kc.position);
+                RenderTo(sim, "18-kiosk");
             }
             for (int road = 0; road < World.N_ROADS; road++)
                 for (int span = 0; span < World.N_ROADS - 1; span++)
@@ -749,6 +793,8 @@ namespace OctoDrive.EditorTools
                     for (int k = 0; k < 200 && (s.route.Along(s.ego.x, s.ego.z) - s0) < 14f; k++) sim.Advance(0.1f);
                     Signals.GreenFor = null;
                     Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-school-drive");
+                    Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Rain, "17-school-drive-rain");
+                    sim.mood = Mood.Day; sim.Sync(true); // (the school frame after it came out in the rain)
                     Debug.Log($"OctoDrive school shot: {s.ego.v * 3.6f:0} km/h, limit {sim.display.LimitKmh}");
                     // The school across the road from its gate: the wall, the gate with its name, the flag, the rails.
                     foreach (var g in World.Schools())

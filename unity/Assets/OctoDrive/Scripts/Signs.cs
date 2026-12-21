@@ -52,6 +52,26 @@ namespace OctoDrive
             return m;
         }
 
+        static float glow = -1f;
+        /// <summary>Night: the faces shine back the headlights and street lamps (retroreflective sheeting), drawn
+        /// as a soft glow of their own colours; 0 by day.</summary>
+        public static void Glow(float k)
+        {
+            if (Mathf.Abs(k - glow) < 1e-3f) return;
+            glow = k;
+            foreach (var m in faces.Values)
+            {
+                if (k > 0f)
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.SetTexture("_EmissionMap", m.GetTexture("_BaseMap"));
+                    m.SetColor("_EmissionColor", Color.white * k);
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                }
+                else { m.DisableKeyword("_EMISSION"); m.SetColor("_EmissionColor", Color.black); }
+            }
+        }
+
         /// <summary>The grey back of a face made here.</summary>
         public static Material Back(Material face) => backs[face.name];
         /// <summary>Height over width of a face (1 but for plates).</summary>
@@ -128,6 +148,27 @@ namespace OctoDrive
             // The Turkish sign: a small child in front, an older one behind with a satchel, holding its hand.
             bool hands = Seg(p, new Vector2(-0.04f, -0.05f), new Vector2(0.07f, -0.08f)) < 0.014f;
             return Child(new Vector2(0.14f, -0.15f), 0.27f, 0.03f, false) || Child(new Vector2(-0.10f, -0.06f), 0.42f, 0.04f, true) || hands ? Ink : White;
+        });
+
+        /// <summary>Pedestrian crossing (Turkish "Yaya geçidi"): a blue square with a white edge, in it a white
+        /// triangle point up, and in that a black figure walking over zebra stripes.</summary>
+        public static Material Crossing => Make("Yaya geçidi", (p, c) =>
+        {
+            float ax = Mathf.Abs(p.x), ay = Mathf.Abs(p.y);
+            if (ax > 0.49f || ay > 0.49f) return Clear;
+            if (ax > 0.45f || ay > 0.45f) return White;
+            float i = Inside(p, new Vector2(0f, 0.39f), new Vector2(0.4f, -0.33f), new Vector2(-0.4f, -0.33f));
+            if (i < 0f) return Blue;
+            // Zebra stripes along the bottom of the triangle.
+            if (p.y < -0.2f && p.y > -0.28f && Mathf.Repeat(p.x + 0.5f, 0.09f) < 0.05f && ax < 0.3f) return Ink;
+            Vector2 q = (p - new Vector2(0f, -0.2f)) / 0.42f; // the walker, feet on the stripes
+            bool walker = (q - new Vector2(0.03f, 0.88f)).magnitude < 0.1f                                   // head
+                || Seg(q, new Vector2(0.02f, 0.74f), new Vector2(-0.01f, 0.38f)) < 0.075f                     // body
+                || Seg(q, new Vector2(-0.01f, 0.38f), new Vector2(-0.2f, 0.02f)) < 0.05f                      // back leg
+                || Seg(q, new Vector2(-0.01f, 0.38f), new Vector2(0.2f, 0.02f)) < 0.05f                       // front leg
+                || Seg(q, new Vector2(0.02f, 0.68f), new Vector2(0.2f, 0.46f)) < 0.04f                        // arm ahead
+                || Seg(q, new Vector2(0.02f, 0.68f), new Vector2(-0.16f, 0.48f)) < 0.04f;                     // arm behind
+            return walker ? Ink : White;
         });
 
         /// <summary>No parking: a blue disc in a red ring with one red bar from top left to bottom right.</summary>

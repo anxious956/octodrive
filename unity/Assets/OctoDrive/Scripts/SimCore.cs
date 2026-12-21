@@ -80,6 +80,37 @@ namespace OctoDrive
         /// <summary>A school by a school stretch: block (i, j) beside it, the gate in its fence facing the zebra at
         /// (gx, gz), (nx, nz) the way out of the gate to the road. The block is the one on the right going up the
         /// road (the other one at the city's edge); a corner block may front two stretches, with a gate on each.</summary>
+        /// <summary>Corner kiosks (büfe) on the pavement by two side roads' lines at junctions with no lights, on
+        /// the right going in: from the line they hide the main road from about 25 m to 60 m out, so a car there has
+        /// to roll up past the line (short of the crossing) to see. (i, j) the junction, the side road's direction.</summary>
+        public static readonly (int i, int j, int dir)[] KIOSKS = { (2, 1, 1), (1, 3, 1) };
+        public const float KIOSK_U0 = 1f, KIOSK_U1 = 4.5f, KIOSK_W0 = 7.5f, KIOSK_W1 = 11f, KIOSK_H = 2.9f;
+        /// <summary>The kiosks' footprints (u: from the side road's kerb along the main road; w: from the main
+        /// road's kerb back along the side road).</summary>
+        public static List<Rect> Kiosks()
+        {
+            var list = new List<Rect>();
+            foreach (var k in KIOSKS)
+            {
+                int u = Signals.UnlitIndex(k.i, k.j); if (u < 0) continue;
+                Axis minor = Signals.UNLIT[u].major == Axis.NS ? Axis.EW : Axis.NS;
+                float X = RoadPos(k.i), Z = RoadPos(k.j);
+                float a0, a1, b0, b1; // x range, z range
+                if (minor == Axis.NS)
+                {   // going dz = dir: right is -dir in x; before the junction is -dir in z
+                    a0 = X - k.dir * (HALF + KIOSK_U0); a1 = X - k.dir * (HALF + KIOSK_U1);
+                    b0 = Z - k.dir * (HALF + KIOSK_W0); b1 = Z - k.dir * (HALF + KIOSK_W1);
+                }
+                else
+                {   // going dx = dir: right is +dir in z; before the junction is -dir in x
+                    b0 = Z + k.dir * (HALF + KIOSK_U0); b1 = Z + k.dir * (HALF + KIOSK_U1);
+                    a0 = X - k.dir * (HALF + KIOSK_W0); a1 = X - k.dir * (HALF + KIOSK_W1);
+                }
+                list.Add(Rect.MinMaxRect(Mathf.Min(a0, a1), Mathf.Min(b0, b1), Mathf.Max(a0, a1), Mathf.Max(b0, b1)));
+            }
+            return list;
+        }
+
         public struct SchoolSite { public Axis axis; public int road, span, i, j; public float gx, gz, nx, nz; }
         public const float SCHOOL_FENCE = 5.8f; // from the block's edge
         static List<SchoolSite> schools;
@@ -252,6 +283,12 @@ namespace OctoDrive
     }
 
     public interface IPose { float X { get; } float Z { get; } float Heading { get; } float V { get; } }
+    /// <summary>A pose as seen (a track, an unseen car taken as there).</summary>
+    public sealed class Pose : IPose
+    {
+        public float X { get; } public float Z { get; } public float Heading { get; } public float V { get; }
+        public Pose(float x, float z, float h, float v) { X = x; Z = z; Heading = h; V = v; }
+    }
 
     /// <summary>One lane of one road, in one direction.</summary>
     public struct Route
@@ -361,6 +398,12 @@ namespace OctoDrive
         /// <summary>Set by the simulation: the ego car has done what a side road's line asks (stood a second at
         /// DUR, slowed at YOL VER) and waits there for the main road.</summary>
         public static bool SideLineReady;
+        /// <summary>Set by the simulation: metres past a side road's line the car may roll to look round what hides
+        /// the main road (0: none).</summary>
+        public static float SideCreep;
+        /// <summary>Set by the simulation when it drives on what its cameras make out: a traffic car as perceived
+        /// (null: not seen). Null: on where the cars truly are.</summary>
+        public static System.Func<Npc, IPose> View;
 
         public static (float need, float accel) StopBrake(float v, float dist)
         {
@@ -496,29 +539,32 @@ namespace OctoDrive
             foreach (var o in npcs)
             {
                 if (o.axis != r.axis || o.road != r.road || o.dir != -r.dir) continue;
+                // Driving on what the cameras make out: one not seen is not there; where and how fast as tracked.
+                float os = o.s, ov = o.v;
+                if (View != null) { var c = View(o); if (c == null) continue; os = r.axis == Axis.NS ? c.Z : c.X; ov = Mathf.Abs(c.V); }
                 if (o.turn < 0 && o.plannedFor == k)
                 {
                     if (o.turning) { turnerFirst = true; return false; } // its curve crosses ours: after it
                     // Waiting opposite: the curves cross, one goes at a time. The one already in the junction first,
                     // else the one that has waited longer (us when level; the traffic uses the same rule).
-                    bool oIn = Mathf.Abs(o.s - J) < World.HALF;
+                    bool oIn = Mathf.Abs(os - J) < World.HALF;
                     if (oIn != egoIn) { if (oIn) { turnerFirst = true; return false; } continue; }
                     if (o.turnWait > egoWait + 0.05f) { turnerFirst = true; return false; }
                     continue;
                 }
                 if (o.turning) continue;
-                float d = (J - o.s) * o.dir;
+                float d = (J - os) * o.dir;
                 if (d < -(World.HALF + World.CAR_HALF_L)) continue;
                 // Standing at a side road's line opposite, not let go: it waits for us.
-                if (o.goAt != k && o.v < 0.5f && Signals.SideRoad(o.axis, o.road, k, out _) && d > World.HALF + o.halfL) continue;
+                if (o.goAt != k && ov < 0.5f && Signals.SideRoad(o.axis, o.road, k, out _) && d > World.HALF + o.halfL) continue;
                 if (Traffic.StopsShort(o, k, J, Signals.Now)) continue;
-                if (d < World.HALF + 1f && o.v < 3f) return false; // standing (or creeping) in the junction
+                if (d < World.HALF + 1f && ov < 3f) return false; // standing (or creeping) in the junction
                 if (o.turn > 0 && o.plannedFor == k) continue; // turning off to its right: not across our curve
                 // When it gets there pulling away as hard as a city driver does (3.5 m/s²; the traffic here pulls away
                 // at 2.2 at most), not at the speed it has now: one just moving off its line on the same green reached
                 // the junction a second after we set off across it.
                 float dd = d + World.HALF;
-                if (dd > 0f && (-o.v + Mathf.Sqrt(o.v * o.v + 7f * dd)) / 3.5f < 4f) return false;
+                if (dd > 0f && (-ov + Mathf.Sqrt(ov * ov + 7f * dd)) / 3.5f < 4f) return false;
             }
             return true;
         }
@@ -729,7 +775,7 @@ namespace OctoDrive
                 bool crawl = false;
                 if (state == Light.Red && Signals.SideRoad(r.axis, r.road, stop.cross, out _))
                 {
-                    float mark = SideLineReady ? 0.3f : 0.8f;
+                    float mark = SideLineReady ? (SideCreep > 0f ? -SideCreep : 0.3f) : 0.8f;
                     sd = stop.dist + 1.5f - mark;
                     // Come up the last metres at a crawl (slowed early, it stood 1.2 m back: StopBrake holds a car
                     // under 0.3 m/s anywhere within 1.5 m of its mark).
@@ -753,6 +799,13 @@ namespace OctoDrive
                 float d = (World.RoadPos(k) - r.dir * World.STOP_DIST - s) * r.dir - World.CAR_HALF_L;
                 if (d > -0.3f || d < -(World.STOP_DIST - World.HALF) || v > 2f) continue;
                 if (plan != null && plan.turn != 0 && plan.at == k) continue; // turning there: the turn's own rules
+                // Rolling up past a side road's line to see round a kiosk: on to its mark at a walk, then wait.
+                if (SideLineReady && SideCreep > 0f && d > -SideCreep - 0.3f && r.LightAt(k, t) != Light.Green && Signals.SideRoad(r.axis, r.road, k, out _))
+                {
+                    float want = d > -SideCreep + 0.05f ? Mathf.Min(0.8f, 0.9f * Mathf.Sqrt(d + SideCreep)) : 0f;
+                    accel = Mathf.Min(accel, want <= 0f ? -3f : (want - v) * 3f);
+                    continue;
+                }
                 if (r.LightAt(k, t) != Light.Green) accel = Mathf.Min(accel, StopBrake(v, 0f).accel);
             }
             // Someone on a zebra ahead: stop a metre short of it and wait until they are off the road.
@@ -1158,6 +1211,12 @@ namespace OctoDrive
         /// <summary>May a car on the side road at junction (i, j), from going `dir` along `axis`, that got to its line at
         /// `arrived`, go now? Nothing in the junction, nothing on the main road reaching it within MAIN_GAP s (or
         /// standing just short of it), and no one at the other side road's line first.</summary>
+        /// <summary>The nearest points along each way of the main road the ego car at a side road's line cannot see
+        /// (set by the simulation when it drives on what it perceives), and the speed a car unseen there is taken at
+        /// (the limit, 50 km/h).</summary>
+        public readonly List<(float x, float z, int dir)> egoUnseen = new List<(float x, float z, int dir)>();
+        public const float UNSEEN_V = 13.9f;
+
         public bool MainClear(int i, int j, object self, IPose ego, Axis axis, int dir, float arrived, bool turningLeft)
         {
             float X = World.RoadPos(i), Z = World.RoadPos(j);
@@ -1213,9 +1272,23 @@ namespace OctoDrive
                 }
                 return false;
             }
+            bool forEgo = self is not Npc;
             foreach (var o in npcs)
-                if (o != self && (!o.still || o.Bus) && Blocks(o, o.halfL, o.axis, o.road, o.dir, o.turning, o.arriveT, o.goAt, o.turn < 0 && o.plannedFor == cross))
-                { if (self is not Npc) WhyHeld = $"{o.axis} r{o.road} d{o.dir} kind {o.kind} at ({o.x - X:0.0},{o.z - Z:0.0}) v {o.v:0.0} turning {o.turning} goAt {o.goAt} arrive {o.arriveT:0.0}"; return false; }
+            {
+                if (o == self || o.still && !o.Bus) continue;
+                // The ego car driving on what it perceives: a car not seen is not there; where and how fast as tracked.
+                IPose c = o;
+                if (forEgo && Autopilot.View != null) { c = Autopilot.View(o); if (c == null) continue; }
+                if (Blocks(c, o.halfL, o.axis, o.road, o.dir, o.turning, o.arriveT, o.goAt, o.turn < 0 && o.plannedFor == cross))
+                { if (forEgo) WhyHeld = $"{o.axis} r{o.road} d{o.dir} kind {o.kind} at ({c.X - X:0.0},{c.Z - Z:0.0}) v {c.V:0.0} turning {o.turning} goAt {o.goAt} arrive {o.arriveT:0.0}"; return false; }
+            }
+            // Where the ego car cannot see along the main road, a car could be coming at the limit, unseen.
+            if (forEgo && Autopilot.View != null)
+                foreach (var ph in egoUnseen)
+                    // (At the limit, not speeding up past it: the rule for seen cars lets them, and one unseen
+                    // 78 m out held the car for good.)
+                    if (((Jmajor - (major == Axis.NS ? ph.z : ph.x)) * ph.dir - World.HALF - World.CAR_HALF_L) / UNSEEN_V < Signals.MAIN_GAP)
+                    { WhyHeld = $"unseen main road at ({ph.x - X:0.0},{ph.z - Z:0.0}) dir {ph.dir}"; return false; }
             if (self is Npc && ego != null && egoKnown)
             {
                 int egoGo = Signals.EgoGoI == i && Signals.EgoGoJ == j ? cross : -1;
@@ -2040,6 +2113,59 @@ namespace OctoDrive
         int lineCross = -1; float lineDist;
         /// <summary>What the car's cameras make of things around it (for its screen).</summary>
         public readonly Perception perception = new Perception();
+        /// <summary>Decide at junctions on what the cameras make out (tracks: seen 3 times of 5, noisy, a step
+        /// late) and on what they cannot see, rather than on where the cars truly are.</summary>
+        public static bool DriveOnPerception = true;
+        float unseenT = -1f, creepTo;
+        /// <summary>Someone on or by the crossing over this side road at junction k (the car may not roll onto it).</summary>
+        bool CrossingBusy(int k)
+        {
+            if (people == null) return false;
+            float zp = World.RoadPos(k) - route.dir * World.WALK, R = World.RoadPos(route.road);
+            foreach (var w in people.all)
+            {
+                if (!w.active) continue;
+                float along = route.axis == Axis.NS ? w.z : w.x, across = route.axis == Axis.NS ? w.x : w.z;
+                if (Mathf.Abs(along - zp) < World.WALK_W / 2f + 1.5f && Mathf.Abs(across - R) < World.HALF + 1f) return true;
+            }
+            return false;
+        }
+        System.Func<Npc, IPose> view;
+        /// <summary>Times it rolled up past a side road's line to see round what hid the main road (tests).</summary>
+        public int creeps;
+        bool creeping;
+
+        /// <summary>From the line of side road junction (i, j): the nearest point each way along the main road, lane
+        /// by lane up to 80 m out, the cameras cannot see.</summary>
+        void FindUnseen(int i, int j)
+        {
+            traffic.egoUnseen.Clear();
+            Axis major = route.axis == Axis.NS ? Axis.EW : Axis.NS;
+            int mroad = major == Axis.NS ? i : j;
+            float Jm = major == Axis.NS ? World.RoadPos(j) : World.RoadPos(i), R = World.RoadPos(mroad);
+            foreach (int cd in new[] { 1, -1 })
+                for (float d = 0f; d <= 80f; d += 2f)
+                {
+                    float along = Jm - cd * (World.HALF + World.CAR_HALF_L + d);
+                    bool hidden = false; float hx = 0f, hz = 0f;
+                    // Past the cameras' reach nothing is hidden, only too far to make out: in rain (a tenth less
+                    // reach) the far end of the 80 m counted as hidden and the car stood at the edge for minutes.
+                    {
+                        float x0 = major == Axis.NS ? R : along, z0 = major == Axis.NS ? along : R;
+                        if (!perception.InCarReach(this, x0, z0)) break;
+                    }
+                    foreach (float off in World.LANE_OFFSETS)
+                    {
+                        float x = major == Axis.NS ? R - cd * off : along, z = major == Axis.NS ? along : R + cd * off;
+                        // A car there is hidden only if none of it shows: nose, middle and tail all behind something.
+                        bool any = false;
+                        foreach (float e in new[] { -2f, 0f, 2f })
+                            if (perception.CanSeePoint(this, major == Axis.NS ? x : x + e, major == Axis.NS ? z + e : z)) { any = true; break; }
+                        if (!any) { hidden = true; hx = x; hz = z; break; }
+                    }
+                    if (hidden) { traffic.egoUnseen.Add((hx, hz, cd)); break; }
+                }
+        }
         /// <summary>True when a person drives with the keyboard; manualCommand is then used instead of the autopilot.</summary>
         public bool manual;
         public Command manualCommand;
@@ -2090,6 +2216,8 @@ namespace OctoDrive
         {
             // Static, so cleared here (a new simulation was let go at a DUR line it had never stopped at).
             Signals.EgoGoI = Signals.EgoGoJ = -1; Autopilot.SideLineReady = false; Signals.EgoCourtesyI = Signals.EgoCourtesyJ = -1;
+            Autopilot.SideCreep = 0f;
+            obstacles.AddRange(World.Kiosks());
             // The web simulator starts here: right-hand lane of the third north-south road.
             PlaceEgo(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);
             bool usual = trafficSeed == 42 && pilotSeed == 7;
@@ -2128,6 +2256,7 @@ namespace OctoDrive
                         }
                     return false;
                 };
+                Autopilot.View = DriveOnPerception ? view ??= (n => { var tr = perception.Of(n); return tr == null ? null : new Pose(tr.x, tr.z, tr.heading, tr.v); }) : null;
                 EgoSideRoad(dt); EgoCourtesy();
                 lastCommand = backingUp ? BackUp() : Arrive(Autopilot.Expert(ego, route, traffic.everything, time, people, plan));
             }
@@ -2353,6 +2482,9 @@ namespace OctoDrive
             sightPeople = night ? (rain ? 34f : 42f) : rain ? 55f : 999f;
             ego.maxDecel = rain ? 7f : 9.5f;
             sightAnimals = night ? (rain ? 18f : 22f) : rain ? 32f : 999f;
+            // Cars are made out as far in rain as in the dry for now: at a tenth less reach one DUR case let
+            // the car go 16 m back and it ran into a car crossing on the main road (round 13, to look into).
+            perception.carVisibility = 1f;
         }
 
         public bool CanSee(Walkers.Walker w, bool overCars)
@@ -2600,7 +2732,8 @@ namespace OctoDrive
             traffic.egoTurning = plan.active;
             Autopilot.SideLineReady = false;
             traffic.egoSideI = traffic.egoSideJ = -1;
-            var stop = route.NextStop(s0, -2f);
+            // (Up to the main road's edge: it may have rolled that far to look.)
+            var stop = route.NextStop(s0, -(World.STOP_DIST - World.HALF) - 0.5f);
             if (stop.cross < 0 || !Signals.SideRoad(route.axis, route.road, stop.cross, out bool dur) || stop.dist > 12f)
             { egoLineWait = 0f; traffic.egoArriveT = -1f; return; }
             traffic.egoSideI = route.axis == Axis.NS ? route.road : stop.cross; traffic.egoSideJ = route.axis == Axis.NS ? stop.cross : route.road;
@@ -2609,8 +2742,28 @@ namespace OctoDrive
             bool there = dur ? stop.dist < 3f && Mathf.Abs(ego.v) < 0.1f : ego.v < 4.5f || egoLineWait > 0f;
             Autopilot.SideLineReady = dur ? egoLineWait >= 1f : egoLineWait > 0.5f;
             if (there && traffic.egoArriveT < 0f) traffic.egoArriveT = time;
-            if (!(dur ? egoLineWait >= 1f : there)) return;
             int i = route.axis == Axis.NS ? route.road : stop.cross, j = route.axis == Axis.NS ? stop.cross : route.road;
+            // What it cannot see along the main road from here (ten times a second): far enough out, it rolls up
+            // past the line (short of the crossing) to look round it.
+            if (DriveOnPerception && stop.dist < 6f && time - unseenT > 0.1f && ego.v < 1.5f) { unseenT = time; FindUnseen(i, j); }
+            if (!DriveOnPerception) traffic.egoUnseen.Clear();
+            bool hiddenNear = false;
+            foreach (var ph in traffic.egoUnseen)
+            {
+                float a = route.axis == Axis.NS ? ph.x : ph.z, Jm = route.axis == Axis.NS ? World.RoadPos(i) : World.RoadPos(j);
+                if ((Jm - a) * ph.dir - World.HALF - World.CAR_HALF_L < Traffic.UNSEEN_V * Signals.MAIN_GAP) hiddenNear = true;
+            }
+            // Rolls up in two goes: past the line to just short of the crossing, then, with no one on or by it,
+            // over it to the main road's edge (nose 0.3 m short of its kerb lane), as far as drivers put their nose.
+            if (Autopilot.SideLineReady && hiddenNear || creeping && stop.dist < 0.3f)
+            {
+                if (!creeping) { creeping = true; creeps++; creepTo = 1.2f; }
+                const float EDGE = World.STOP_DIST - World.HALF - 0.3f;
+                if (hiddenNear && stop.dist < -0.9f && creepTo < EDGE && !CrossingBusy(stop.cross)) creepTo = EDGE;
+                Autopilot.SideCreep = creepTo;
+            }
+            else { Autopilot.SideCreep = 0f; creeping = false; }
+            if (!(dur ? egoLineWait >= 1f : there)) return;
             if (traffic.MainClear(i, j, this, ego, route.axis, route.dir, traffic.egoArriveT, plan.turn < 0 && plan.at == stop.cross))
             { Signals.EgoGoI = i; Signals.EgoGoJ = j; egoGoK = stop.cross; }
         }

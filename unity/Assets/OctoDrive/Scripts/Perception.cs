@@ -34,7 +34,18 @@ namespace OctoDrive
     {
         public const float HZ = 10f;
         /// <summary>Camera reach by bearing from the nose: ahead, to the sides, behind (m).</summary>
-        public const float FRONT = 90f, SIDE = 55f, BACK = 45f;
+        public const float FRONT = 120f, SIDE = 90f, BACK = 60f;
+        /// <summary>How far cars are made out, as a share of the reach: their lights show at night, so only rain
+        /// shortens it (cars waiting at a side road's line look 70 m along the main road).</summary>
+        public float carVisibility = 1f;
+        /// <summary>A parked saloon's footprint (the cameras, high on the windscreen, see over one to a car beyond).</summary>
+        static bool CarSized(Rect o)
+        {
+            float l = Mathf.Max(o.width, o.height), w = Mathf.Min(o.width, o.height);
+            return l >= 3.5f && l <= 7f && w >= 1.5f && w <= 2.6f;
+        }
+        /// <summary>The smallest solid thing (its longer side, m) that hides a car behind it.</summary>
+        const float CAR_HIDER = 1.2f;
         public readonly List<Track> tracks = new List<Track>();
         readonly Dictionary<object, Track> byKey = new Dictionary<object, Track>();
         /// <summary>Set by the Unity side: which traffic cars are taxis.</summary>
@@ -56,8 +67,7 @@ namespace OctoDrive
                 parked = new List<Rect>();
                 foreach (var o in sim.obstacles)
                 {
-                    float l = Mathf.Max(o.width, o.height), w = Mathf.Min(o.width, o.height);
-                    if (l >= 3.5f && l <= 7f && w >= 1.5f && w <= 2.6f) parked.Add(o);
+                    if (CarSized(o)) parked.Add(o);
                 }
             }
             timer += dt;
@@ -79,21 +89,16 @@ namespace OctoDrive
             foreach (var t in tracks) t.touched = false;
             Array.Clear(counts, 0, counts.Length);
 
-            bool InRange(float x, float z, out float d)
-            {
-                float dx = x - e.x, dz = z - e.z; d = Mathf.Sqrt(dx * dx + dz * dz);
-                if (d < 0.1f) return true;
-                float c = (dx * sn + dz * cs) / d; // cos of the bearing from the nose
-                float reach = c >= 0f ? Mathf.Lerp(SIDE, FRONT, c * c) : Mathf.Lerp(SIDE, BACK, c * c);
-                return d < reach * visibility;
-            }
+            bool InRange(float x, float z, out float d) => Reach(e, x, z, visibility, out d);
+            bool CarInRange(float x, float z, out float d) => Reach(e, x, z, carVisibility, out d);
 
             // Other cars: hidden by solid things and by parked cars, not by each other (the cameras sit high
             // enough to see over one car to the next, mostly).
             foreach (var n in sim.traffic.npcs)
             {
-                if (!InRange(n.x, n.z, out float d)) continue;
-                if (!Clear(sim.obstacles, ax, az, n.x, n.z, null)) continue;
+                if (!CarInRange(n.x, n.z, out float d)) continue;
+                // (A tree trunk, a post or a bin hides none of a car: only buildings, walls, kiosks, parked cars.)
+                if (!Clear(sim.obstacles, ax, az, n.x, n.z, null, CAR_HIDER, true)) continue;
                 var kind = n.Bus ? Kind.Bus : n.Bike ? Kind.Bike : n.Moto ? Kind.Moto : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
                 if ((n.Bike || n.Moto) && d > 60f * visibility) continue; // small: seen nearer than a car
                 See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false);
@@ -161,7 +166,10 @@ namespace OctoDrive
             float sigma = exact ? 0f : 0.1f + 0.01f * d;
             float mx = x + (rng.Next() - 0.5f) * 2f * sigma, mz = z + (rng.Next() - 0.5f) * 2f * sigma;
             t.x = Mathf.Lerp(t.x, mx, 0.6f); t.z = Mathf.Lerp(t.z, mz, 0.6f);
-            t.heading = heading; t.v = v; t.kind = kind; t.crossing = crossing;
+            // Speed from the tracker: noisy as the position is, smoothed.
+            float vm = exact ? v : Mathf.Max(0f, v + (rng.Next() - 0.5f) * 2f * (0.1f + 0.012f * d));
+            t.v = t.touched || t.hits > 0 ? Mathf.Lerp(t.v, vm, 0.5f) : vm;
+            t.heading = heading; t.kind = kind; t.crossing = crossing;
             t.conf = Mathf.Min(1f, t.conf + (1f / HZ) / 0.3f); // sure within 0.3 s
             t.lastSeen = time; t.touched = true;
             return t;
@@ -169,17 +177,44 @@ namespace OctoDrive
 
         public static bool Child(Walkers.Walker w) => w.child;
 
+        static bool Reach(Ego e, float x, float z, float vis, out float d)
+        {
+            float sn = Mathf.Sin(e.heading), cs = Mathf.Cos(e.heading);
+            float dx = x - e.x, dz = z - e.z; d = Mathf.Sqrt(dx * dx + dz * dz);
+            if (d < 0.1f) return true;
+            float c = (dx * sn + dz * cs) / d; // cos of the bearing from the nose
+            float reach = c >= 0f ? Mathf.Lerp(SIDE, FRONT, c * c) : Mathf.Lerp(SIDE, BACK, c * c);
+            return d < reach * vis;
+        }
+
+        /// <summary>The track of this thing (a traffic car, a person), if it is shown (seen 3 times of 5).</summary>
+        public Track Of(object key) => byKey.TryGetValue(key, out var t) && t.shown ? t : null;
+
+        /// <summary>Could the cameras see a car at this point now (in reach, no building, wall or parked car
+        /// between)? For what the car cannot see round a corner.</summary>
+        /// <summary>Within the cameras' reach for a car (nothing said about what stands in the way).</summary>
+        public bool InCarReach(Simulation sim, float x, float z) => Reach(sim.ego, x, z, carVisibility, out _);
+
+        public bool CanSeePoint(Simulation sim, float x, float z)
+        {
+            var e = sim.ego;
+            if (!Reach(e, x, z, carVisibility, out _)) return false;
+            float sn = Mathf.Sin(e.heading), cs = Mathf.Cos(e.heading);
+            return Clear(sim.obstacles, e.x + sn * 0.5f, e.z + cs * 0.5f, x, z, null, CAR_HIDER, true);
+        }
+
         /// <summary>Walking at the kerb towards the road, close ahead of us.</summary>
         static bool Stepping(Simulation sim, Walkers.Walker w) => w.darter;
 
         /// <summary>Is the line between the two points clear of the solid boxes (other than `skip`)?</summary>
-        static bool Clear(List<Rect> solids, float ax, float az, float bx, float bz, Rect? skip)
+        static bool Clear(List<Rect> solids, float ax, float az, float bx, float bz, Rect? skip, float minSize = 0.3f, bool overCars = false)
         {
             float minX = Mathf.Min(ax, bx), maxX = Mathf.Max(ax, bx), minZ = Mathf.Min(az, bz), maxZ = Mathf.Max(az, bz);
             foreach (var r in solids)
             {
                 if (r.xMax < minX || r.xMin > maxX || r.yMax < minZ || r.yMin > maxZ) continue;
-                if (r.width < 0.3f && r.height < 0.3f) continue;
+                if (r.width < minSize && r.height < minSize) continue;
+                if (overCars && CarSized(r)) continue;
                 if (skip.HasValue && r == skip.Value) continue;
                 if (r.Contains(new Vector2(bx, bz)) || r.Contains(new Vector2(ax, az))) continue;
                 float t0 = 0f, t1 = 1f, dx = bx - ax, dz = bz - az;

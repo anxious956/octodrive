@@ -9,7 +9,7 @@ namespace OctoDrive
 {
     public static class Buses
     {
-        static Material body, band, glass, tyre, rim, floor;
+        static Material body, band, glass, cabin, tyre, rim, floor;
         static readonly string[] Routes = { "12 MERKEZ", "34 SAHİL", "7 ÇARŞI", "21 GAR", "5 HASTANE", "48 KAMPÜS" };
         static readonly Color[] Bands = { new Color(0.05f, 0.45f, 0.5f), new Color(0.1f, 0.3f, 0.65f), new Color(0.75f, 0.2f, 0.1f) };
 
@@ -18,6 +18,7 @@ namespace OctoDrive
             if (body != null) return;
             body = Look.Solid("Bus body", new Color(0.92f, 0.93f, 0.94f), 0.6f, 0.1f);
             glass = Look.Solid("Bus glass", new Color(0.04f, 0.05f, 0.06f), 0.92f);
+            cabin = Look.Solid("Bus side windows", new Color(0.04f, 0.05f, 0.06f), 0.92f);
             tyre = Look.Solid("Bus tyre", new Color(0.04f, 0.04f, 0.04f), 0.2f);
             rim = Look.Solid("Bus rim", new Color(0.6f, 0.62f, 0.64f), 0.6f, 0.6f);
             floor = Look.Solid("Bus bumper", new Color(0.12f, 0.12f, 0.13f), 0.4f);
@@ -72,7 +73,7 @@ namespace OctoDrive
             // Side windows: a dark band split by pillars into six panes each side, doors on the kerb side.
             foreach (float x in new[] { -W / 2f - 0.01f, W / 2f + 0.01f })
             {
-                Part(go, Look.Cube, glass, x, 2.05f, -0.4f, 0.02f, 1.2f, L - 2.4f);
+                Part(go, Look.Cube, cabin, x, 2.05f, -0.4f, 0.02f, 1.2f, L - 2.4f);
                 for (int k = 0; k <= 6; k++)
                     Part(go, Look.Cube, body, x * 1.001f, 2.05f, -0.4f - (L - 2.4f) / 2f + k * (L - 2.4f) / 6f, 0.025f, 1.22f, 0.12f);
             }
@@ -118,6 +119,16 @@ namespace OctoDrive
         }
 
         static readonly Dictionary<string, Material> boards = new Dictionary<string, Material>();
+        static bool lit;
+        /// <summary>After dark the cabin lights are on: the side windows glow a cool white.</summary>
+        public static void Night(bool on)
+        {
+            if (cabin == null || on == lit) return;
+            lit = on;
+            if (on) { cabin.EnableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", new Color(0.75f, 0.8f, 0.78f) * 0.9f); cabin.SetColor("_BaseColor", new Color(0.55f, 0.58f, 0.56f)); }
+            else { cabin.DisableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", Color.black); cabin.SetColor("_BaseColor", new Color(0.04f, 0.05f, 0.06f)); }
+        }
+
         static Material Destination(string text)
         {
             if (boards.TryGetValue(text, out var m)) return m;

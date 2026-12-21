@@ -290,12 +290,12 @@ namespace OctoDrive
                         // A blue "pedestrian crossing" sign on a post at each end, facing the traffic that comes to it.
                         foreach (int side in new[] { -1, 1 })
                         {
-                            float across = r + side * (HALF + 0.55f), along = zp - side * (ZEBRA_W / 2f + 0.6f);
+                            // On the right of the traffic driving on that side (right of (dx,dz) is (-dz,dx)), just
+                            // before the stripes, facing it.
+                            int d = axis == Axis.NS ? -side : side;
+                            float across = r + side * (HALF + 0.55f), along = zp - d * (ZEBRA_W / 2f + 0.6f);
                             float px = axis == Axis.NS ? across : along, pz = axis == Axis.NS ? along : across;
-                            Box(Look.Get("Metal"), px, 0.17f, pz, 0.07f, 2.6f, 0.07f);
-                            Solid(px, pz, 0.2f, 0.2f);
-                            float yaw = axis == Axis.NS ? 0f : 90f;
-                            Box(ZebraSign, px, 2.05f, pz, axis == Axis.NS ? 0.62f : 0.03f, 0.62f, axis == Axis.NS ? 0.03f : 0.62f);
+                            SignPost(px, pz, axis == Axis.NS ? 0f : d, axis == Axis.NS ? d : 0f, (TrafficSigns.Crossing, 0.6f));
                         }
                     }
 
@@ -331,6 +331,7 @@ namespace OctoDrive
             BuildStreetLamps();
             BuildSignals();
             BuildTrafficSigns();
+            BuildKiosks();
             BuildSkyline(mid);
             BuildEdge();
             BuildTreeline();
@@ -770,6 +771,7 @@ namespace OctoDrive
             }
             var at = alongX ? new Vector3(x + j, 0.17f, z) : new Vector3(x, 0.17f, z + j);
             if (World.InBay(at.x, at.z) || World.InBay(at.x + 1.2f, at.z) || World.InBay(at.x - 1.2f, at.z) || World.InBay(at.x, at.z + 1.2f) || World.InBay(at.x, at.z - 1.2f)) return; // a parking bay
+            foreach (var k in World.Kiosks()) if (at.x > k.xMin - 1.5f && at.x < k.xMax + 1.5f && at.z > k.yMin - 1.5f && at.z < k.yMax + 1.5f) return; // a corner kiosk
             trees.Add(at);
         }
 
@@ -1012,10 +1014,38 @@ namespace OctoDrive
             float bw = 42f, bd = 13f, floors = 3, fh = 3.6f, bh = 0.6f + floors * fh;
             float bx = cx - nx * 12.5f, bz = cz - nz * 12.5f;
             float sx = Mathf.Abs(tx) * bw + Mathf.Abs(nx) * bd, sz = Mathf.Abs(tz) * bw + Mathf.Abs(nz) * bd;
-            var facade = new Material(Look.Get("Facade0")) { name = "School facade" };
-            facade.SetColor("_BaseColor", new Color(1.0f, 0.93f, 0.74f));
+            // Painted plaster in one of the pastels Turkish schools wear (yellow, apricot, salmon), white bands at
+            // each floor, white-framed windows with sills (a textured facade read as a plain box).
+            // (Darker than the paint chip: under the noon sun the tone curve bleached paler ones to plain white.)
+            Color[] pastel = { new Color(0.80f, 0.56f, 0.20f), new Color(0.80f, 0.45f, 0.24f), new Color(0.72f, 0.36f, 0.31f) };
+            int hue = name.Length % pastel.Length;
+            var plaster = Look.Solid("School plaster " + hue, pastel[hue], 0.12f);
+            var white = Look.Solid("School trim", new Color(0.95f, 0.95f, 0.93f), 0.3f);
+            var pane = Look.Solid("School glass", new Color(0.18f, 0.24f, 0.28f), 0.9f, 0.2f);
             Box(schoolPillar, bx, BASE, bz, sx + 0.3f, 0.6f, sz + 0.3f); // a plinth
-            Add(FacadeBox(sx, bh - 0.6f, sz, 16f, 14f, 0f), facade, Matrix4x4.Translate(ToUnity(bx, BASE + 0.6f, bz)));
+            Box(plaster, bx, BASE + 0.6f, bz, sx, bh - 0.6f, sz);
+            for (int f = 1; f < floors; f++) Box(white, bx, BASE + 0.6f + f * fh - 0.12f, bz, sx + 0.14f, 0.24f, sz + 0.14f);
+            for (int side = 0; side < 4; side++)
+            {
+                float ox = side == 0 ? 1 : side == 1 ? -1 : 0, oz = side == 2 ? 1 : side == 3 ? -1 : 0;
+                float ax = -oz, az = ox;
+                float half = ox != 0 ? sz / 2f : sx / 2f, depth = ox != 0 ? sx / 2f : sz / 2f;
+                bool front = Mathf.Approximately(ox, nx) && Mathf.Approximately(oz, nz);
+                int cols = Mathf.FloorToInt((2f * half - 2f) / 3f);
+                for (int f = 0; f < floors; f++)
+                    for (int c = 0; c < cols; c++)
+                    {
+                        float t = -half + 1f + 1.5f + c * ((2f * half - 2f - 3f) / Mathf.Max(1, cols - 1));
+                        if (front && f == 0 && Mathf.Abs(t) < 4f) continue; // the entrance
+                        float wx = bx + ox * depth + ax * t, wz = bz + oz * depth + az * t, y0 = BASE + 0.6f + f * fh + 0.85f;
+                        float W(float along, float outw) => Mathf.Abs(ax) * along + Mathf.Abs(ox) * outw;
+                        float D(float along, float outw) => Mathf.Abs(az) * along + Mathf.Abs(oz) * outw;
+                        Box(white, wx + ox * 0.03f, y0 - 0.1f, wz + oz * 0.03f, W(1.75f, 0.1f), 1.95f, D(1.75f, 0.1f));          // frame
+                        Box(pane, wx + ox * 0.07f, y0, wz + oz * 0.07f, W(1.5f, 0.06f), 1.7f, D(1.5f, 0.06f));                   // glass
+                        Box(white, wx + ox * 0.1f, y0, wz + oz * 0.1f, W(0.07f, 0.04f), 1.7f, D(0.07f, 0.04f));                  // mullion
+                        Box(white, wx + ox * 0.12f, y0 - 0.16f, wz + oz * 0.12f, W(1.95f, 0.26f), 0.08f, D(1.95f, 0.26f));      // sill
+                    }
+            }
             Box(Look.Get("Trim"), bx, BASE + bh, bz, sx + 0.4f, 0.5f, sz + 0.4f);
             Box(Look.Get("Roof"), bx, BASE + bh + 0.5f, bz, sx - 0.4f, 0.1f, sz - 0.4f);
             Solid(bx, bz, sx, sz);
@@ -1025,6 +1055,12 @@ namespace OctoDrive
             Box(schoolWall, fx + nx * 1.6f, BASE + 3.4f, fz + nz * 1.6f, Mathf.Abs(tx) * 6.5f + Mathf.Abs(nx) * 3.2f, 0.25f, Mathf.Abs(tz) * 6.5f + Mathf.Abs(nz) * 3.2f);
             foreach (int e in new[] { -1, 1 })
                 Box(schoolPillar, fx + nx * 2.9f + tx * e * 2.9f, BASE, fz + nz * 2.9f + tz * e * 2.9f, 0.3f, 3.4f, 0.3f);
+            // Three steps down from the landing.
+            for (int k = 0; k < 3; k++)
+            {
+                float o = 3.15f + k * 0.35f, hgt = 0.3f - (k + 1) * 0.075f;
+                Box(schoolWall, fx + nx * o, BASE, fz + nz * o, Mathf.Abs(tx) * 5f + Mathf.Abs(nx) * 0.35f, hgt, Mathf.Abs(tz) * 5f + Mathf.Abs(nz) * 0.35f);
+            }
             Board(name + " building", name, fx + nx * 0.08f, BASE + 4.9f, fz + nz * 0.08f, nx, nz, 16f, 1.3f, new Color(0.62f, 0.10f, 0.10f), Color.white);
 
             // Wall and railings round it, with a gate toward each school stretch.
@@ -1100,6 +1136,35 @@ namespace OctoDrive
                         foreach (float y in new[] { 0.94f, 0.55f })
                             Box(barrierYellow, mx, BASE + y, mz, Mathf.Abs(gtx) * 1.6f + 0.05f, 0.06f, Mathf.Abs(gtz) * 1.6f + 0.05f);
                     }
+            }
+        }
+
+        /// <summary>The corner kiosks (World.Kiosks): a cream booth under a flat red roof, glass all round its
+        /// upper half, papers and drinks behind it, BÜFE over each window.</summary>
+        void BuildKiosks()
+        {
+            var body = Look.Solid("Kiosk body", new Color(0.90f, 0.87f, 0.80f), 0.2f);
+            var roofM = Look.Solid("Kiosk roof", new Color(0.62f, 0.09f, 0.08f), 0.35f);
+            var glass = Look.Solid("Kiosk glass", new Color(0.16f, 0.20f, 0.22f), 0.85f, 0.2f);
+            var goods = new[] { Look.Solid("Kiosk goods a", new Color(0.85f, 0.25f, 0.12f), 0.3f), Look.Solid("Kiosk goods b", new Color(0.15f, 0.45f, 0.70f), 0.3f), Look.Solid("Kiosk goods c", new Color(0.92f, 0.80f, 0.20f), 0.3f) };
+            const float Y = 0.17f;
+            foreach (var k in World.Kiosks())
+            {
+                float cx = k.center.x, cz = k.center.y, w = k.width, d = k.height;
+                Box(body, cx, Y, cz, w, 1.1f, d);                                   // the lower half
+                Box(glass, cx, Y + 1.1f, cz, w - 0.06f, 1.35f, d - 0.06f);           // glass all round
+                Box(body, cx, Y + 2.45f, cz, w, 0.3f, d);                           // band over the glass
+                Box(roofM, cx, Y + World.KIOSK_H - 0.16f, cz, w + 0.6f, 0.16f, d + 0.6f); // flat roof, overhanging
+                // Shelves of papers and bottles just inside the glass.
+                for (int n = 0; n < 6; n++)
+                {
+                    float f = (n + 0.5f) / 6f;
+                    Box(goods[n % 3], cx - w / 2 + 0.2f + f * (w - 0.4f), Y + 1.15f, cz - d / 2 + 0.18f, (w - 0.4f) / 6.5f, 0.3f + 0.1f * (n % 2), 0.12f);
+                    Box(goods[(n + 1) % 3], cx - w / 2 + 0.2f + f * (w - 0.4f), Y + 1.15f, cz + d / 2 - 0.18f, (w - 0.4f) / 6.5f, 0.3f + 0.1f * (n % 2), 0.12f);
+                }
+                // BÜFE on all four sides.
+                foreach (var (nx, nz, len) in new[] { (1f, 0f, d), (-1f, 0f, d), (0f, 1f, w), (0f, -1f, w) })
+                    Board("Kiosk sign", "BÜFE", cx + nx * (w / 2 + 0.02f), Y + 2.6f, cz + nz * (d / 2 + 0.02f), nx, nz, len * 0.8f, 0.28f, new Color(0.62f, 0.09f, 0.08f), Color.white);
             }
         }
 
