@@ -27,6 +27,7 @@ namespace OctoDrive
         float nextDist;
         string status = "";
         float speedKmh;
+        float camYaw = float.NaN, camAt = -1f;
 
         static Vector3 V(float x, float y, float z) => ToUnity(x, VIZ_Y + y, z);
 
@@ -60,6 +61,33 @@ namespace OctoDrive
                         Quad(line, RoadPos(k) + off, (s.x + s.y) / 2, 0.12f, s.y - s.x, 0.01f);
                         Quad(line, (s.x + s.y) / 2, RoadPos(k) + off, s.y - s.x, 0.12f, 0.01f);
                     }
+            // The lane lines between the two lanes each way (dashes, 3 m in 9), and the zebra crossings, at the
+            // junctions and mid-block: the road read as one grey slab.
+            foreach (var sg in segs)
+                for (float a = sg.x + 1f; a + 3f < sg.y; a += 9f)
+                    for (int k = 0; k < N_ROADS; k++)
+                        foreach (float off in new[] { -3.5f, 3.5f })
+                        {
+                            Quad(line, RoadPos(k) + off, a + 1.5f, 0.12f, 3f, 0.01f);
+                            Quad(line, a + 1.5f, RoadPos(k) + off, 3f, 0.12f, 0.01f);
+                        }
+            void Zebra(Axis axis, int k, float at)
+            {
+                for (float c = -HALF + 0.6f; c < HALF - 0.3f; c += 1.1f)
+                    if (axis == Axis.NS) Quad(line, RoadPos(k) + c, at, 0.55f, ZEBRA_W, 0.012f);
+                    else Quad(line, at, RoadPos(k) + c, ZEBRA_W, 0.55f, 0.012f);
+            }
+            for (int k = 0; k < N_ROADS; k++)
+                for (int j = 0; j < N_ROADS; j++)
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        Zebra(Axis.NS, k, RoadPos(j) + side * (HALF + 2.6f));
+                        Zebra(Axis.EW, k, RoadPos(j) + side * (HALF + 2.6f));
+                    }
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int k = 0; k < N_ROADS; k++)
+                    for (int zs = 0; zs < N_ROADS - 1; zs++)
+                        if (MidZebra(axis, k, zs)) Zebra(axis, k, ZebraPos(zs));
             foreach (var pair in batches)
             {
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
@@ -157,10 +185,16 @@ namespace OctoDrive
             if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
             else if (sim.time - sim.arrivedAt < 4f) status = "Arrived";
 
+            // Low behind the car, as Tesla's screen: 8 m back, 4.5 m up, looking down the road. The view turns
+            // after the car a little late, so a lane change reads as the car moving, not the world swinging.
             Vector3 car = V(e.x, 0f, e.z);
-            Vector3 fwd = Yaw(e.heading) * Vector3.forward;
-            camera.transform.position = car - fwd * 9f + Vector3.up * 9f;
-            camera.transform.rotation = Quaternion.LookRotation(car + fwd * 12f - camera.transform.position, Vector3.up);
+            float want = e.heading;
+            float camDt = sim.time - camAt; camAt = sim.time;
+            bool snap = float.IsNaN(camYaw) || camDt <= 0f || camDt > 0.5f; // a new drive, or a jump (the captures)
+            camYaw = snap ? want : camYaw + Mathf.DeltaAngle(camYaw * Mathf.Rad2Deg, want * Mathf.Rad2Deg) * Mathf.Deg2Rad * Mathf.Min(1f, camDt * 3f);
+            Vector3 fwd = Yaw(camYaw) * Vector3.forward;
+            camera.transform.position = car - fwd * 8f + Vector3.up * 4.5f;
+            camera.transform.rotation = Quaternion.LookRotation(car + fwd * 11f - camera.transform.position, Vector3.up);
         }
 
         void BuildPath(Route r, float from, float length)
@@ -184,12 +218,12 @@ namespace OctoDrive
         {
             switch (k)
             {
-                case Kind.Car: return Look.Car("Seen car", new Color(0.44f, 0.46f, 0.50f), true, out _);
-                case Kind.Taxi: return Look.Car("Seen taxi", new Color(0.95f, 0.78f, 0.15f), true, out _);
+                case Kind.Car: return LeadMark(Look.Car("Seen car", new Color(0.44f, 0.46f, 0.50f), true, out _));
+                case Kind.Taxi: return LeadMark(Look.Car("Seen taxi", new Color(0.95f, 0.78f, 0.15f), true, out _));
                 case Kind.Parked: return Look.Car("Seen parked car", new Color(0.24f, 0.25f, 0.28f), true, out _);
                 case Kind.Van:
                 {
-                    var go = new GameObject("Seen van");
+                    var go = LeadMark(new GameObject("Seen van"));
                     Look.Part(go, Look.Cube, Look.Get("VizPerson"), new Vector3(0f, 1.0f, 0f), new Vector3(2f, 2f, 5.3f));
                     Look.Part(go, Look.Cube, Look.Get("LampYellow"), new Vector3(0f, 2.05f, 0f), new Vector3(1.2f, 0.1f, 0.5f)); // hazards on
                     return go;
@@ -207,13 +241,32 @@ namespace OctoDrive
                     Look.Part(go, Look.Cube, Look.Get("VizStop"), new Vector3(0f, 0.6f, -7f), new Vector3(2.6f, 0.4f, 0.1f));
                     return go;
                 }
+                case Kind.Bike:
+                {
+                    // A rider on a bicycle: two wheels, a frame, a figure leaning over the bars.
+                    var go = LeadMark(new GameObject("Seen cyclist"), 0.9f, 2.2f);
+                    var m = Look.Get("VizPerson"); var dark = Look.Get("VizLine");
+                    foreach (float z in new[] { -0.55f, 0.55f })
+                        Look.Part(go, Look.Cylinder, dark, new Vector3(0f, 0.34f, z), new Vector3(0.68f, 0.03f, 0.68f)).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    Look.Part(go, Look.Cube, dark, new Vector3(0f, 0.55f, 0f), new Vector3(0.06f, 0.06f, 1.1f));
+                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 1.15f, -0.05f), new Vector3(0.42f, 0.45f, 0.42f)).transform.localRotation = Quaternion.Euler(35f, 0f, 0f);
+                    Look.Part(go, Look.Sphere, m, new Vector3(0f, 1.55f, 0.3f), new Vector3(0.26f, 0.26f, 0.26f));
+                    return go;
+                }
                 case Kind.Pedestrian:
                 case Kind.Child:
                 {
+                    // A small figure: legs, body, arms, head (a single capsule read as a bowling pin).
                     var go = new GameObject(k == Kind.Child ? "Seen child" : "Seen person");
                     float h = k == Kind.Child ? 0.65f : 1f;
                     var m = Look.Get(k == Kind.Child ? "VizChild" : "VizPerson");
-                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 0.85f * h, 0f), new Vector3(0.55f, 0.85f * h, 0.55f));
+                    foreach (float x in new[] { -0.12f, 0.12f })
+                    {
+                        Look.Part(go, Look.Capsule, m, new Vector3(x, 0.45f * h, 0f), new Vector3(0.16f, 0.45f * h, 0.16f));
+                        Look.Part(go, Look.Capsule, m, new Vector3(x * 2.6f, 1.15f * h, 0f), new Vector3(0.12f, 0.32f * h, 0.12f));
+                    }
+                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 1.2f * h, 0f), new Vector3(0.42f, 0.38f * h, 0.26f));
+                    Look.Part(go, Look.Sphere, m, new Vector3(0f, 1.72f * h, 0f), new Vector3(0.26f * Mathf.Max(h, 0.8f), 0.28f * Mathf.Max(h, 0.8f), 0.26f * Mathf.Max(h, 0.8f)));
                     Look.Part(go, Look.Cylinder, m, new Vector3(0f, 0.01f, 0f), new Vector3(1.3f, 0.01f, 1.3f)); // a ring on the ground
                     return go;
                 }
@@ -228,12 +281,24 @@ namespace OctoDrive
             }
         }
 
+        /// <summary>A blue plate under a car's icon, lit when it is the car we follow.</summary>
+        static GameObject LeadMark(GameObject car, float w = 2.5f, float l = 5.4f)
+        {
+            var m = Look.Part(car, Look.Cube, Look.Get("VizPath"), new Vector3(0f, 0.005f, 0f), new Vector3(w, 0.01f, l));
+            m.name = "Lead mark"; m.SetActive(false);
+            return car;
+        }
+
+        Light? shownLight;
+
         void ShowTracks(Perception p)
         {
+            shownLight = null;
             foreach (Kind k in System.Enum.GetValues(typeof(Kind))) used[k] = 0;
             foreach (var t in p.tracks)
             {
-                if (t.conf < 0.3f) continue;
+                if (t.conf < 0.02f) continue;
+                if (t.kind == Kind.Light) shownLight = t.light;
                 if (!pools.TryGetValue(t.kind, out var pool)) pools[t.kind] = pool = new List<GameObject>();
                 int i = used[t.kind]++;
                 if (i == pool.Count)
@@ -246,6 +311,10 @@ namespace OctoDrive
                 var icon = pool[i];
                 icon.SetActive(true);
                 icon.transform.SetPositionAndRotation(V(t.x, 0.02f, t.z), Yaw(t.heading));
+                // Grows in as it is picked up and shrinks away as it is lost, rather than popping.
+                icon.transform.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, Mathf.SmoothStep(0f, 1f, t.conf));
+                var mark = icon.transform.Find("Lead mark");
+                if (mark != null && mark.gameObject.activeSelf != t.lead) mark.gameObject.SetActive(t.lead);
                 if (t.kind == Kind.Pedestrian || t.kind == Kind.Child)
                 {
                     // Someone on or stepping into the road: drawn in warning colour.
@@ -259,7 +328,7 @@ namespace OctoDrive
                 for (int i = used[pair.Key]; i < pair.Value.Count; i++) pair.Value[i].SetActive(false);
             var c = p.counts;
             int cars = c[(int)Kind.Car] + c[(int)Kind.Taxi], people = c[(int)Kind.Pedestrian] + c[(int)Kind.Child];
-            string extra = (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "");
+            string extra = (c[(int)Kind.Bike] > 0 ? $" · {c[(int)Kind.Bike]} cyclist" : "") + (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "");
             seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}{extra}";
         }
 
@@ -297,6 +366,17 @@ namespace OctoDrive
             small.normal.textColor = new Color(0.8f, 0.82f, 0.86f);
             GUI.Label(new Rect(rect.x + 14, rect.y + 8, 220, 40), $"{speedKmh:0} km/h", big);
             GUI.Label(new Rect(rect.x + 14, rect.yMax - 28, w - 28, 22), status, small);
+            if (shownLight.HasValue)
+            {
+                // The light for our lane, at the top of the screen: three lamps, the lit one bright.
+                float lx = rect.x + w / 2f - 11f, ly = rect.y + 8f;
+                var old = GUI.color;
+                GUI.color = new Color(0.1f, 0.1f, 0.11f, 0.95f); GUI.DrawTexture(new Rect(lx, ly, 22f, 58f), Texture2D.whiteTexture);
+                Color[] on = { new Color(1f, 0.2f, 0.15f), new Color(1f, 0.7f, 0.1f), new Color(0.2f, 0.95f, 0.45f) };
+                int lit = shownLight == Light.Red ? 0 : shownLight == Light.Yellow ? 1 : 2;
+                for (int i = 0; i < 3; i++) { GUI.color = i == lit ? on[i] : on[i] * 0.25f; GUI.DrawTexture(new Rect(lx + 4f, ly + 4f + i * 17.5f, 14f, 14f), Texture2D.whiteTexture); }
+                GUI.color = old;
+            }
             var right = new GUIStyle(small) { alignment = TextAnchor.UpperRight };
             GUI.Label(new Rect(rect.x + 14, rect.y + 12, w - 28, 22), seenLine, right);
         }

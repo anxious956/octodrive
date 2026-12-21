@@ -72,6 +72,12 @@ namespace OctoDrive
             foreach (var n in sim.traffic.npcs)
             {
                 int i = npcCars.Count;
+                if (n.Bike)
+                {
+                    var bike = Cyclists.Build(world.transform, i);
+                    npcCars.Add(bike); npcBrakes.Add(new List<Renderer>());
+                    continue;
+                }
                 var car = Look.Car("Car", Look.Paints[n.paint], false, out var brakes);
                 car.transform.SetParent(world.transform, false);
                 // The parked cars' two silhouettes (saloon, hatchback), so the traffic is not a row of clones.
@@ -100,7 +106,7 @@ namespace OctoDrive
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade)) weather.Grade = grade;
             weather.AddGlow(city.modelGlow);
-            weather.trafficCars = new List<Npc>(sim.traffic.npcs);
+            weather.trafficCars = sim.traffic.npcs.FindAll(n => !n.Bike);
             sim.perception.isTaxi = n => Look.Taxi(Look.Paints[n.paint]);
             display = new CarDisplay();
             display.Build(world.transform, sim);
@@ -334,6 +340,7 @@ namespace OctoDrive
                 float lead = Application.isPlaying ? (alpha - 1f) * c.v * DT : 0f;
                 npcCars[n].transform.SetPositionAndRotation(World.ToUnity(c.x + Mathf.Sin(c.heading) * lead, 0f, c.z + Mathf.Cos(c.heading) * lead), World.Yaw(c.heading));
                 SetBrakes(npcBrakes[n], c.braking);
+                if (c.Bike) { Cyclists.Animate(npcCars[n], c.v, dt); continue; }
                 var wheels = npcCars[n].GetComponent<WheelRig>();
                 if (wheels != null) wheels.Drive(c.v, 0f, dt);
             }
@@ -344,6 +351,7 @@ namespace OctoDrive
             sim.people?.Update(sim.time);
             people?.Update();
             syncMs[0] += clock.Elapsed.TotalMilliseconds; clock.Restart();
+            sim.perception.visibility = mood == Mood.Rain ? 0.6f : mood == Mood.Night ? 0.7f : 1f;
             display.Sync(sim);
             weather.viewCamera = mainCamera;
             weather.Apply(mood, sun);
@@ -390,7 +398,7 @@ namespace OctoDrive
             foreach (var nc in nearCars)
                 if (nc.npc >= 0 && Dist(nc.npc) > NEAR_OUT) { npcCars[nc.npc].SetActive(true); nearHeld.Remove(nc.npc); nc.npc = -1; nc.car.SetActive(false); }
             nearOrder.Clear();
-            for (int n = 0; n < npcCars.Count; n++) if (!nearHeld.ContainsKey(n) && Dist(n) < NEAR_IN) nearOrder.Add(n);
+            for (int n = 0; n < npcCars.Count; n++) if (!npcs[n].Bike && !nearHeld.ContainsKey(n) && Dist(n) < NEAR_IN) nearOrder.Add(n);
             nearOrder.Sort((a, b) => Dist(a).CompareTo(Dist(b)));
             foreach (int n in nearOrder)
             {

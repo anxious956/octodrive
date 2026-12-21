@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace OctoDrive
 {
-    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works }
+    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works, Bike }
 
     public class Track
     {
@@ -22,6 +22,11 @@ namespace OctoDrive
         public Light light; public int junction;
         /// <summary>Moving across our way within the next seconds: drawn in warning colours.</summary>
         public bool crossing;
+        /// <summary>The car we follow (drawn in blue, as Tesla's screen does).</summary>
+        public bool lead;
+        /// <summary>Shown on the screen: seen on 3 of the last 5 looks, and until 5 are missed.</summary>
+        public bool shown; internal int hits;
+        internal bool mislabel;
         internal object key; internal bool touched;
     }
 
@@ -34,12 +39,14 @@ namespace OctoDrive
         readonly Dictionary<object, Track> byKey = new Dictionary<object, Track>();
         /// <summary>Set by the Unity side: which traffic cars are taxis.</summary>
         public Func<Npc, bool> isTaxi;
+        /// <summary>How far the cameras see, as a share of their clear-day reach (night, rain: less).</summary>
+        public float visibility = 1f;
         readonly Rng rng = new Rng(80085u);
         float timer; int nextId = 1;
         List<Rect> parked;
 
         /// <summary>Counts by class of what is seen now, for the screen's summary line.</summary>
-        public readonly int[] counts = new int[8];
+        public readonly int[] counts = new int[9];
 
         public void Update(Simulation sim, float dt)
         {
@@ -58,10 +65,10 @@ namespace OctoDrive
             foreach (var t in tracks)
             {
                 t.x += Mathf.Sin(t.heading) * t.v * dt; t.z += Mathf.Cos(t.heading) * t.v * dt;
-                if (!t.seen) t.conf -= dt / 1.2f;
+                t.conf = Mathf.MoveTowards(t.conf, t.shown ? 1f : 0f, dt / 0.25f); // fade in and out over a quarter second
             }
             if (timer >= 1f / HZ) { timer = 0f; Look(sim); }
-            tracks.RemoveAll(t => { if (t.conf > 0f) return false; byKey.Remove(t.key); return true; });
+            tracks.RemoveAll(t => { if (t.hits > 0 || t.conf > 0f) return false; byKey.Remove(t.key); return true; });
         }
 
         void Look(Simulation sim)
@@ -78,7 +85,7 @@ namespace OctoDrive
                 if (d < 0.1f) return true;
                 float c = (dx * sn + dz * cs) / d; // cos of the bearing from the nose
                 float reach = c >= 0f ? Mathf.Lerp(SIDE, FRONT, c * c) : Mathf.Lerp(SIDE, BACK, c * c);
-                return d < reach;
+                return d < reach * visibility;
             }
 
             // Other cars: hidden by solid things and by parked cars, not by each other (the cameras sit high
@@ -87,7 +94,8 @@ namespace OctoDrive
             {
                 if (!InRange(n.x, n.z, out float d)) continue;
                 if (!Clear(sim.obstacles, ax, az, n.x, n.z, null)) continue;
-                var kind = isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
+                var kind = n.Bike ? Kind.Bike : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
+                if (n.Bike && d > 60f * visibility) continue; // small: seen nearer than a car
                 See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false);
             }
             // Things standing in the road: a double-parked van, roadworks behind cones.
@@ -101,7 +109,7 @@ namespace OctoDrive
             if (sim.people != null)
                 foreach (var w in sim.people.all)
                 {
-                    if (!w.active || !InRange(w.x, w.z, out float d)) continue;
+                    if (!w.active || !InRange(w.x, w.z, out float d) || d > 45f * visibility) continue; // people are small: nearer
                     bool child = Child(w);
                     if (!sim.CanSee(w, !child)) continue;
                     var kind = child ? Kind.Child : Kind.Pedestrian;
@@ -130,6 +138,10 @@ namespace OctoDrive
             foreach (var t in tracks)
             {
                 t.seen = t.touched;
+                t.hits = t.seen ? Math.Min(5, t.hits + 1) : t.hits - 1;
+                if (t.hits >= 3) t.shown = true;
+                if (t.hits <= 0) t.shown = false;
+                t.lead = t.key == (object)sim.leadCar;
                 if (t.seen) counts[(int)t.kind]++;
             }
         }
@@ -139,10 +151,13 @@ namespace OctoDrive
             if (!byKey.TryGetValue(key, out var t))
             {
                 t = new Track { id = nextId++, key = key, kind = kind, x = x, z = z, heading = heading, v = v };
+                // Now and then a taxi is taken for a car and a car for a taxi, and keeps that label (3%).
+                t.mislabel = (kind == Kind.Taxi || kind == Kind.Car) && rng.Next() < 0.03f;
                 byKey[key] = t; tracks.Add(t);
             }
+            if (t.mislabel) kind = kind == Kind.Taxi ? Kind.Car : kind == Kind.Car ? Kind.Taxi : kind;
             // Measuring noise grows with distance; smoothed, as a tracker smooths it.
-            float sigma = exact ? 0f : 0.05f + 0.006f * d;
+            float sigma = exact ? 0f : 0.1f + 0.01f * d;
             float mx = x + (rng.Next() - 0.5f) * 2f * sigma, mz = z + (rng.Next() - 0.5f) * 2f * sigma;
             t.x = Mathf.Lerp(t.x, mx, 0.6f); t.z = Mathf.Lerp(t.z, mz, 0.6f);
             t.heading = heading; t.v = v; t.kind = kind; t.crossing = crossing;

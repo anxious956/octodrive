@@ -476,7 +476,7 @@ namespace OctoDrive
             probeCamera.RenderToCubemap(cube);
         }
 
-        ParticleSystem.Particle[] drops;
+        ParticleSystem.Particle[] drops; int rainFrame;
         /// <summary>No drops within a few metres of the lens: up close a streak fills the view as a blurred bar
         /// (the shader's camera fade did not catch them).</summary>
         void ClearNearCamera(Vector3 camera)
@@ -503,7 +503,8 @@ namespace OctoDrive
                 for (int i = 0; i < streetLights.Count; i++) streetLights[i].transform.position = lampSpots[i];
             }
             rain.transform.position = camera + Vector3.up * 18f;
-            ClearNearCamera(camera);
+            // Every third frame: a drop falls under a metre in that time, and it enters the cleared column 8 m up.
+            if (now || ++rainFrame % 3 == 0) ClearNearCamera(camera);
             if (trafficCars != null && carLights[0].enabled)
             {
                 trafficCars.Sort((a, b) => (World.ToUnity(a.x, 0f, a.z) - camera).sqrMagnitude.CompareTo((World.ToUnity(b.x, 0f, b.z) - camera).sqrMagnitude));

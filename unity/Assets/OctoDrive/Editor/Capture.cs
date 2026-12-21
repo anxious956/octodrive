@@ -470,15 +470,21 @@ namespace OctoDrive.EditorTools
                 string tag = kind == Npc.WORKS ? "works" : "van";
                 s.route = new Route { axis = b.axis, road = b.road, dir = b.dir, lane = b.lane };
                 s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false;
-                var p = s.route.Point(b.s - b.dir * (b.halfL + 40f));
-                s.PlaceEgo(p.x, p.y, s.route.Heading(), 8f);
-                sim.Advance(2.5f);
-                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"12-{tag}-a");
-                sim.Advance(2.5f);
-                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"12-{tag}-b");
-                sim.Advance(2.5f);
-                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"12-{tag}-c");
-                Debug.Log($"OctoDrive hazard {tag}: crashes {s.crashes}, lane changes {s.laneChanges}, ego lane {s.route.lane}");
+                // Start mid-block behind it, clear of the junction behind (teleporting into a junction meets the
+                // cross traffic), at town-street pace.
+                float rear = b.s - b.dir * b.halfL;
+                float toJ = (rear - World.RoadPos(Mathf.FloorToInt(rear / World.PITCH + (b.dir > 0 ? 0f : 1f)))) * b.dir;
+                float behind = Mathf.Clamp(toJ - World.HALF - 4f, 6f, 30f);
+                var p = s.route.Point(rear - b.dir * behind);
+                s.PlaceEgo(p.x, p.y, s.route.Heading(), 4f);
+                int c0 = s.crashes, l0 = s.laneChanges;
+                string[] names = { "a", "b", "c", "d" };
+                foreach (var n in names)
+                {
+                    sim.Advance(2f);
+                    Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"12-{tag}-{n}");
+                }
+                Debug.Log($"OctoDrive hazard {tag}: started {behind:0} m behind, crashes {s.crashes - c0}, lane changes {s.laneChanges - l0}, ego lane {s.route.lane}");
                 // From the pavement, looking along the road at it.
                 var cam = sim.mainCamera.transform;
                 var at = World.ToUnity(b.x, 0f, b.z);
@@ -486,6 +492,29 @@ namespace OctoDrive.EditorTools
                 cam.position = back + Vector3.up * 2.4f;
                 cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.5f - cam.position);
                 RenderTo(sim, $"12-{tag}-still");
+            }
+            // A cyclist in the kerb lane: come up behind it, follow, go round.
+            var bike = s.traffic.npcs.Find(n => n.Bike && n.s > World.HALF + 60f && n.s < World.CITY - 120f);
+            if (bike != null)
+            {
+                s.route = new Route { axis = bike.axis, road = bike.road, dir = bike.dir, lane = 1 };
+                s.plan.at = -1; s.plan.turn = 0;
+                var p = s.route.Point(bike.s - bike.dir * 20f);
+                s.PlaceEgo(p.x, p.y, s.route.Heading(), 5f);
+                int c0 = s.crashes, l0 = s.laneChanges;
+                foreach (var n in new[] { "a", "b", "c", "d" })
+                {
+                    sim.Advance(2f);
+                    Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"13-bike-{n}");
+                }
+                Debug.Log($"OctoDrive cyclist: crashes {s.crashes - c0}, lane changes {s.laneChanges - l0}, ego lane {s.route.lane}, bike v {bike.v:0.0}");
+                // Close, from the side of the road.
+                var cam = sim.mainCamera.transform;
+                var at = World.ToUnity(bike.x, 0.9f, bike.z);
+                float sx = Mathf.Cos(bike.heading), sz = -Mathf.Sin(bike.heading); // its right
+                cam.position = World.ToUnity(bike.x + sx * 3.5f + Mathf.Sin(bike.heading) * 3f, 1.5f, bike.z + sz * 3.5f + Mathf.Cos(bike.heading) * 3f);
+                cam.rotation = Quaternion.LookRotation(at - cam.position);
+                RenderTo(sim, "13-bike-still");
             }
         }
 

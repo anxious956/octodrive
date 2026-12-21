@@ -35,7 +35,7 @@ namespace OctoDrive
             GUI.color = old;
         }
 
-        /// <summary>Draws the map and takes clicks on it. Returns true while it is open.</summary>
+        /// <summary>Draws the map and takes clicks on it.</summary>
         public static void Draw(Simulation sim)
         {
             var a = Area();
