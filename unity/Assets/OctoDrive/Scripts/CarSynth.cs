@@ -26,7 +26,7 @@ namespace OctoDrive
 
         /// <summary>The recorded engine, when there is one; set before the sound starts.</summary>
         public EngineGrains recorded;
-        Biquad recLp;
+        Biquad recLp, bassLp, bassBp;
         float recG, recGT;
         const float RECORDED_LEVEL = 1.5f;
 
@@ -96,6 +96,7 @@ namespace OctoDrive
             crackBp.BandPass(1700f, 0.9f, fs);
             bovBp.BandPass(2500f, 1.2f, fs);
             dcL.HighPass(22f, 0.7f, fs); dcR.HighPass(22f, 0.7f, fs);
+            bassLp.LowPass(220f, 0.7f, fs); bassBp.BandPass(380f, 0.7f, fs);
             rainBp.BandPass(5200f, 0.5f, fs);
             wetHp.HighPass(2600f, 0.7f, fs);
             hornBp.BandPass(1900f, 0.9f, fs); hornLp.LowPass(3800f, 0.7f, fs);
@@ -197,14 +198,15 @@ namespace OctoDrive
                 bool idle = recorded.Idling;
                 // Every grain comes at one loudness: idle quieter, and louder with the throttle and the revs.
                 recGT = RECORDED_LEVEL * (idle ? 0.4f : (0.3f + 0.7f * on) * (0.75f + 0.25f * Clamp01(rpm / 5000f)));
-                recLp.LowPass(idle ? 12000f : 700f + 9000f * on * on, 0.7f, fs);
+                // Idling there's no engine above 2.5 kHz in the recording, only its hiss.
+                recLp.LowPass(idle ? 2500f : 700f + 9000f * on * on, 0.7f, fs);
             }
 
             // Tyres: rolling roar, hiss in the wet, squeal past the grip in a turn or under hard braking.
             float sp = MathF.Min(aV, 45f) / 30f;
             roadT = 0.30f * MathF.Pow(sp, 1.3f);
             treadT = 0.06f * sp * sp;
-            roadLp.LowPass(160f + 900f * sp, 0.7f, fs);
+            roadLp.LowPass(140f + 550f * sp, 0.7f, fs); // a rumble, not a hiss
             treadBp.BandPass(620f + 260f * sp, 1.2f, fs);
             float r01 = Clamp01(rain);
             wetT = aV > 0.5f ? r01 * (0.02f + 0.30f * MathF.Pow(Clamp01(aV / 25f), 1.2f)) : 0f;
@@ -275,7 +277,14 @@ namespace OctoDrive
             if (rec != null)
             {
                 recG += (recGT - recG) * kAmp;
-                engine += recLp.Run(rec.Next(rpm, thrEff)) * recG;
+                float rv = recLp.Run(rec.Next(rpm, thrEff));
+                // An idling V8 is all 56 and 112 Hz, which a laptop's speakers can't play: left alone only the
+                // recording's hiss came through. The low notes' overtones, made by bending them, carry the
+                // rumble up where small speakers reach (the ear hears the missing low note from them).
+                float low = bassLp.Run(rv);
+                float bent = MathF.Tanh(low * 30f + 0.4f) - 0.38f;
+                rv += bassBp.Run(bent) * 0.2f;
+                engine += rv * recG;
             }
             // Combustion roar through the intake, the cracks, the turbos and the dump valve.
             float firing = pulse[0] + pulse[1];

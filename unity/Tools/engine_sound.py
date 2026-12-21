@@ -31,6 +31,22 @@ def load(ffmpeg):
     return np.frombuffer(raw, np.int16).astype(float) / 32768
 
 
+def denoise(x):
+    """Takes the hiss and the street out from under the engine: the steady background in each frequency band
+    (its quietest tenth over the whole recording, when the engine's notes are elsewhere) is subtracted twice over,
+    down to a floor of -24 dB, with the gains smoothed in time and frequency so nothing warbles."""
+    N, hop = 2048, 512
+    f, t, X = ss.stft(x, SR, nperseg=N, noverlap=N - hop)
+    mag = np.abs(X)
+    noise = np.percentile(mag, 10, axis=1, keepdims=True)
+    # Gentler at the bottom, where the engine's own notes are strong and steady.
+    over = np.where(f[:, None] < 250, 1.2, 2.2)
+    gain = np.clip(1 - over * noise / (mag + 1e-12), 0.063, 1.0)
+    gain = ss.convolve2d(gain, np.ones((3, 3)) / 9, mode="same", boundary="symm")
+    _, y = ss.istft(X * gain, SR, nperseg=N, noverlap=N - hop)
+    return y[:len(x)]
+
+
 def track(x):
     """The firing frequency (Hz) every 10 ms: the strongest harmonic series, kept smooth (Viterbi)."""
     N, hop = 8192, SR // 100
@@ -63,6 +79,7 @@ def main():
     # A steady 85 Hz hum under the whole recording (not the engine: it holds still as the revs climb).
     b, a = ss.iirnotch(85.0, 25, SR); x = ss.filtfilt(b, a, x)
     b, a = ss.butter(2, 28, "highpass", fs=SR); x = ss.filtfilt(b, a, x)
+    x = denoise(x)
     f0 = track(x)
     hop = SR // 100
     out, rows = [], []
@@ -81,7 +98,7 @@ def main():
     k = int(0.12 * SR)
     power = np.convolve(y * y, np.ones(k) / k, mode="same")
     rms = np.sqrt(np.array([power[min(len(y) - 1, s + hop // 2)] for s, _, _ in rows]) + 1e-9)
-    gains = np.clip(np.percentile(rms, 90) / rms, 0.5, 3.0)
+    gains = np.clip(np.percentile(rms, 90) / rms, 0.5, 2.0)  # not more: lifting a quiet part lifts its hiss too
     rows = [(s, r, l, g) for (s, r, l), g in zip(rows, gains)]
     wavfile.write(os.path.join(OUT, "engine.wav"), SR, (y * 32767).astype(np.int16))
     with open(os.path.join(OUT, "engine.txt"), "w") as f:
