@@ -83,7 +83,7 @@ namespace OctoDrive.EditorTools
             Set(so, "m_SoftShadowsSupported", true);
             Set(so, "m_SoftShadowQuality", 2);
             Set(so, "m_ShadowDepthBias", 1.3f);
-            Set(so, "m_ShadowNormalBias", 1.6f); // no speckled self-shadow on the car's curved paint
+            Set(so, "m_ShadowNormalBias", 0.4f); // at 1.6 it shrank every caster and sun leaked through the seams between them as thin bright lines over the road (critic, round 6); the car's paint stays clean at 0.4
             Set(so, "m_SupportsCameraDepthTexture", true);
             Set(so, "m_SupportsCameraOpaqueTexture", true);
             Set(so, "m_AdditionalLightsPerObjectLimit", 8);

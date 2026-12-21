@@ -30,6 +30,7 @@ namespace OctoDrive
         public CarDisplay display;
         public Weather weather;
         public Pedestrians people;
+        public Animals animals;
         GameObject world;
         public GameObject egoCar;
         public readonly List<GameObject> npcCars = new List<GameObject>();
@@ -62,6 +63,7 @@ namespace OctoDrive
             city.Build(world.transform);
             sim = MakeSim(seed);
             people = new Pedestrians(world.transform, sim.people);
+            animals = new Animals(world.transform, sim.people);
 
             var egoPaint = new Color(0.56f, 0.58f, 0.61f); // iridium silver metallic: darker and cooler than the white cars
             egoCar = egoModel != null ? CarModel.FromModel(egoModel, egoModelScale, egoPaint, out egoBrakes)
@@ -358,6 +360,7 @@ namespace OctoDrive
             sim.people?.SetMood((int)mood, mood == Mood.Rain || mood == Mood.Night);
             sim.people?.Update(sim.time);
             people?.Update();
+            animals?.Update(sim.time);
             syncMs[0] += clock.Elapsed.TotalMilliseconds; clock.Restart();
             sim.perception.visibility = mood == Mood.Rain ? 0.6f : mood == Mood.Night ? 0.7f : 1f;
             display.Sync(sim);

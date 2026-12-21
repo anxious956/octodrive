@@ -291,6 +291,21 @@ namespace OctoDrive
                     Look.Part(fig, Look.Cylinder, m, new Vector3(0f, 0.01f, 0f), new Vector3(1.3f, 0.01f, 1.3f)); // a ring on the ground
                     return go;
                 }
+                case Kind.Animal:
+                {
+                    // A four-legged figure (body, head with ears, tail), the children's orange: small, low and quick.
+                    var go = new GameObject("Seen animal");
+                    var m = Look.Get("VizChild");
+                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 0.55f, 0f), new Vector3(0.34f, 0.42f, 0.34f)).transform.localEulerAngles = new Vector3(90f, 0f, 0f);
+                    Look.Part(go, Look.Sphere, m, new Vector3(0f, 0.8f, 0.55f), new Vector3(0.3f, 0.28f, 0.34f));
+                    foreach (float x in new[] { -0.1f, 0.1f }) Look.Part(go, Look.Cube, m, new Vector3(x, 0.98f, 0.52f), new Vector3(0.07f, 0.14f, 0.05f));
+                    foreach (float x in new[] { -0.12f, 0.12f })
+                        foreach (float z in new[] { -0.28f, 0.28f })
+                            Look.Part(go, Look.Capsule, m, new Vector3(x, 0.22f, z), new Vector3(0.1f, 0.22f, 0.1f));
+                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 0.72f, -0.55f), new Vector3(0.07f, 0.2f, 0.07f)).transform.localEulerAngles = new Vector3(-40f, 0f, 0f);
+                    Look.Part(go, Look.Cylinder, m, new Vector3(0f, 0.01f, 0f), new Vector3(1.1f, 0.01f, 1.1f));
+                    return go;
+                }
                 default:
                 {
                     var go = new GameObject("Seen light");
@@ -336,10 +351,10 @@ namespace OctoDrive
                 icon.transform.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, Mathf.SmoothStep(0f, 1f, t.conf));
                 var mark = icon.transform.Find("Lead mark");
                 if (mark != null && mark.gameObject.activeSelf != t.lead) mark.gameObject.SetActive(t.lead);
-                if (t.kind == Kind.Pedestrian || t.kind == Kind.Child)
+                if (t.kind == Kind.Pedestrian || t.kind == Kind.Child || t.kind == Kind.Animal)
                 {
                     // Someone on or stepping into the road: drawn in warning colour.
-                    var want = t.crossing ? warn : Look.Get(t.kind == Kind.Child ? "VizChild" : "VizPerson");
+                    var want = t.crossing ? warn : Look.Get(t.kind == Kind.Pedestrian ? "VizPerson" : "VizChild");
                     foreach (var r in icon.GetComponentsInChildren<Renderer>()) r.sharedMaterial = want;
                 }
                 if (t.kind == Kind.Light)
@@ -349,7 +364,7 @@ namespace OctoDrive
                 for (int i = used[pair.Key]; i < pair.Value.Count; i++) pair.Value[i].SetActive(false);
             var c = p.counts;
             int cars = c[(int)Kind.Car] + c[(int)Kind.Taxi], people = c[(int)Kind.Pedestrian] + c[(int)Kind.Child];
-            string extra = (c[(int)Kind.Bus] > 0 ? $" · {c[(int)Kind.Bus]} bus" : "") + (c[(int)Kind.Moto] > 0 ? $" · {c[(int)Kind.Moto]} motorbike" : "") + (c[(int)Kind.Bike] > 0 ? $" · {c[(int)Kind.Bike]} cyclist" : "") + (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "");
+            string extra = (c[(int)Kind.Bus] > 0 ? $" · {c[(int)Kind.Bus]} bus" : "") + (c[(int)Kind.Moto] > 0 ? $" · {c[(int)Kind.Moto]} motorbike" : "") + (c[(int)Kind.Bike] > 0 ? $" · {c[(int)Kind.Bike]} cyclist" : "") + (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "") + (c[(int)Kind.Animal] > 0 ? $" · {c[(int)Kind.Animal]} animal" : "");
             seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}{extra}";
         }
 

@@ -513,6 +513,33 @@ namespace OctoDrive
                 float theirs = Mathf.Max(0f, n.V * Mathf.Cos(rel));
                 accel = Mathf.Min(accel, Idm.Follow(v, CRUISE_SPEED, gap - World.CAR_HALF_L - reachAlong, v - theirs));
             }
+            // Keep a crossing clear: a queue standing just past one leaves no room for this car beyond it, so it stops
+            // short of the crossing instead of on it (it stood on a zebra in a queue).
+            {
+                float Near(float c, float w) => (c - r.dir * w / 2f - s) * r.dir - World.CAR_HALF_L;
+                void Keep(float c, float w)
+                {
+                    float dn = Near(c, w);
+                    if (dn < 0.3f || dn > 30f) return;
+                    float far = c + r.dir * w / 2f;
+                    foreach (var n in npcs)
+                    {
+                        if (n.v > 2f) continue;
+                        float along = r.Along(n.X, n.Z);
+                        if (Mathf.Abs(r.Across(n.X, n.Z) - r.CentreAt(along)) > 1.9f) continue;
+                        float past = (along - r.dir * n.halfL - far) * r.dir;
+                        if (past > -0.5f && past < 2f * World.CAR_HALF_L + Idm.MIN_GAP) { accel = Mathf.Min(accel, StopBrake(v, Mathf.Max(0f, dn - 0.5f)).accel); return; }
+                    }
+                }
+                for (int k = 0; k < World.N_ROADS; k++)
+                {
+                    Keep(World.RoadPos(k) + r.dir * World.WALK, World.WALK_W); // the crossing beyond a junction
+                    // and the one before it: a car turning off ahead and stopped for people just past it (it followed
+                    // it over on green, then stood on the crossing through the whole red).
+                    Keep(World.RoadPos(k) - r.dir * World.WALK, World.WALK_W);
+                }
+                for (int sp = 0; sp < World.N_ROADS - 1; sp++) if (World.MidZebra(r.axis, r.road, sp)) Keep(World.ZebraPos(sp), World.ZEBRA_W);
+            }
             // Where the car itself will go (not where the lane goes): its box swept along the arc it is steering, up to
             // the distance it needs to stop. The lane path bends round things, but the car lags its path through a
             // lane change and cuts the corner; this stops it short of a tail it would clip.
@@ -547,6 +574,16 @@ namespace OctoDrive
                 var brake = StopBrake(v, stop.dist);
                 if (state == Light.Red || (state == Light.Yellow && brake.need <= YELLOW_STOP_DECEL))
                     accel = Mathf.Min(accel, brake.accel);
+            }
+            // Crept a little over the line (behind a car turning off ahead) but not into the junction, and the light
+            // not green: wait there. The line behind it was no longer the next stop, and it went on into the junction
+            // on red, into a car crossing on its green.
+            for (int k = 0; k < World.N_ROADS; k++)
+            {
+                float d = (World.RoadPos(k) - r.dir * World.STOP_DIST - s) * r.dir - World.CAR_HALF_L;
+                if (d > -0.3f || d < -(World.STOP_DIST - World.HALF) || v > 2f) continue;
+                if (plan != null && plan.turn != 0 && plan.at == k) continue; // turning there: the turn's own rules
+                if (r.LightAt(k, t) != Light.Green) accel = Mathf.Min(accel, StopBrake(v, 0f).accel);
             }
             // Someone on a zebra ahead: stop a metre short of it and wait until they are off the road.
             float zebra = ZebraStop(r.axis, r.road, r.dir, s, people, World.CAR_HALF_L, true);
@@ -1211,6 +1248,8 @@ namespace OctoDrive
     public partial class Walkers
     {
         public const float RADIUS = 0.3f;
+        /// <summary>Street dogs and cats (off in tests that compare with days before them).</summary>
+        public static bool WithAnimals = true;
         public class Walker
         {
             public float ax, az, bx, bz, len, speed, phase;
@@ -1231,6 +1270,9 @@ namespace OctoDrive
             public float carWait;
             /// <summary>A child (set by the figures: one in twenty is small).</summary>
             public bool child;
+            /// <summary>Not a person: 1 a street dog, 2 a cat. A lying dog (speed 0) stays put on the pavement.</summary>
+            public int animal;
+            public bool Dog => animal == 1; public bool Cat => animal == 2; public bool Lying => animal == 1 && !crosser && speed == 0f;
             public bool OnCrossing => crosser && (state == 1 || state == 3);
         }
         public readonly List<Walker> all = new List<Walker>();
@@ -1251,9 +1293,14 @@ namespace OctoDrive
         /// or after dark.</summary>
         public void SetMood(int mood, bool fewer)
         {
+            // Only when it changes (it is called every frame: set each time, it brought back everyone who had gone,
+            // the people off the buses standing about for good).
+            if (mood == moodSet) return;
+            moodSet = mood;
             shift = Mathf.Repeat(mood * 0.37f, 1f);
-            for (int i = 0; i < all.Count; i++) all[i].active = !fewer || i % 2 == 0;
+            for (int i = 0; i < all.Count; i++) if (all[i].busStop < 0) all[i].active = !fewer || i % 2 == 0;
         }
+        int moodSet = -1;
 
         readonly uint salt;
 
@@ -1323,6 +1370,74 @@ namespace OctoDrive
                     }
                 }
             AddCrossers();
+            if (WithAnimals) AddAnimals(obstacles);
+        }
+
+        /// <summary>Street dogs and cats, as any Turkish town has: dogs lying about the pavements (most with a
+        /// council ear tag) or trotting along them; now and then a dog or a cat crosses a street mid-block, out of
+        /// nowhere, between the parked cars. They go when a car could still stop for them, if only just.</summary>
+        void AddAnimals(List<Rect> obstacles)
+        {
+            var rnd = new Rng(7019u + salt);
+            bool Free(float x, float z, float r)
+            {
+                foreach (var o in obstacles) if (x > o.xMin - r && x < o.xMax + r && z > o.yMin - r && z < o.yMax + r) return false;
+                return true;
+            }
+            // Crossing mid-block, clear of the junctions and a zebra (people cross there; the animals anywhere else).
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < World.N_ROADS; road++)
+                    for (int span = 0; span < World.N_ROADS - 1; span++)
+                    {
+                        float roll = rnd.Next(), at = rnd.Next(), pace = rnd.Next(), first = rnd.Next(), lazy = rnd.Next();
+                        int kind = roll < 0.10f ? 1 : roll < 0.18f ? 2 : 0;
+                        if (kind == 0) continue;
+                        float lo = World.RoadPos(span) + World.STOP_DIST + 6f, hi = World.RoadPos(span + 1) - World.STOP_DIST - 6f;
+                        float zp = Mathf.Lerp(lo, hi, at);
+                        if (World.MidZebra(axis, road, span) && Mathf.Abs(zp - World.ZebraPos(span)) < 8f) zp = World.ZebraPos(span) + (at < 0.5f ? -9f : 9f);
+                        float r = World.RoadPos(road), e = World.HALF + 1.0f;
+                        var w = new Walker
+                        {
+                            crosser = true, animal = kind, axis = axis, road = road, zp = zp,
+                            speed = kind == 1 ? 1.5f + pace * 0.6f : 2.6f + pace * 0.8f,
+                            wait = (kind == 1 ? 20f : 30f) + lazy * 40f, phase = pace * 200f,
+                            state = first < 0.5f ? 0 : 2, timer = first * 30f,
+                        };
+                        if (axis == Axis.NS) { w.ax = r - e; w.az = zp; w.bx = r + e; w.bz = zp; }
+                        else { w.ax = zp; w.az = r - e; w.bx = zp; w.bz = r + e; }
+                        w.len = 2f * e;
+                        Place(w, w.state == 0 ? 0f : 1f, w.state == 0);
+                        all.Add(w); crossers.Add(w);
+                    }
+            // On the pavements: a dog lying in the sun, or one wandering up and down.
+            for (int i = 0; i < World.N_ROADS - 1; i++)
+                for (int j = 0; j < World.N_ROADS - 1; j++)
+                {
+                    float cx = World.RoadPos(i) + World.HALF + World.BLOCK / 2, cz = World.RoadPos(j) + World.HALF + World.BLOCK / 2;
+                    for (int side = 0; side < 4; side++)
+                    {
+                        float roll = rnd.Next(), at = rnd.Next(), inset = 2.9f + rnd.Next() * 0.8f, pace = rnd.Next();
+                        if (roll > 0.13f) continue;
+                        bool walks = roll < 0.05f;
+                        float e = World.BLOCK / 2 - inset, t = (at - 0.5f) * (World.BLOCK - 16f), half = walks ? 7f : 0.5f;
+                        Vector2 a, b;
+                        switch (side)
+                        {
+                            case 0: a = new Vector2(cx + t - half, cz - e); b = new Vector2(cx + t + half, cz - e); break;
+                            case 1: a = new Vector2(cx + t - half, cz + e); b = new Vector2(cx + t + half, cz + e); break;
+                            case 2: a = new Vector2(cx - e, cz + t - half); b = new Vector2(cx - e, cz + t + half); break;
+                            default: a = new Vector2(cx + e, cz + t - half); b = new Vector2(cx + e, cz + t + half); break;
+                        }
+                        bool clear = true;
+                        for (float f = 0f; f <= 1f && clear; f += 0.1f) { var p = Vector2.Lerp(a, b, f); clear = Free(p.x, p.y, 1.3f); } // trunks flare out wider than their solid box
+                        if (!clear) continue;
+                        all.Add(new Walker
+                        {
+                            animal = 1, ax = a.x, az = a.y, bx = b.x, bz = b.y, len = Vector2.Distance(a, b),
+                            speed = walks ? 0.8f + pace * 0.4f : 0f, phase = pace * 100f,
+                        });
+                    }
+                }
         }
 
         public void Update(float time)
@@ -1354,10 +1469,13 @@ namespace OctoDrive
             {
                 var st = stops[i];
                 var r = new Route { axis = st.axis, road = st.road, dir = st.dir, lane = 1 };
-                float rp = World.RoadPos(st.road), kerb = rp - st.dir * (World.HALF + 1.2f), far = rp + st.dir * (World.HALF + 1.2f);
-                float zp = st.s + st.dir * 7.3f; // just past the bus's front (it stands with its middle at the stop)
+                // The kerb beside the bus: NS lanes lie at road - dir * offset, EW ones at road + dir * offset (taken as
+                // NS for both, on EW roads they came out from the far side).
+                float side = st.axis == Axis.NS ? -st.dir : st.dir;
+                float rp = World.RoadPos(st.road), kerb = rp + side * (World.HALF + 1.2f), far = rp - side * (World.HALF + 1.2f);
+                float zp = st.s + st.dir * 6.9f; // a step past the bus's front (it stands with its middle at the stop): right by its nose
                 var w = new Walker { crosser = true, axis = st.axis, road = st.road, zp = zp, busStop = i, active = false, speed = 1.4f };
-                // NS road: across is x; the kerb side of a lane is road - dir * offset.
+                // NS road: across is x.
                 if (st.axis == Axis.NS) { w.ax = kerb; w.az = zp; w.bx = far; w.bz = zp; }
                 else { w.ax = zp; w.az = kerb; w.bx = zp; w.bz = far; }
                 w.len = Mathf.Abs(far - kerb);
@@ -1551,7 +1669,7 @@ namespace OctoDrive
                         if (b.axis == ax && b.road == rd && b.dir == dr && b.lane == ln)
                         {
                             float d = (b.s - from) * dr - b.halfL;
-                            if (d > -b.halfL * 2f && d < 35f) return true;
+                            if (d > -b.halfL * 2f && d < 50f) return true; // (at 35 roadworks 35 m on were missed: no room left to move over before them)
                         }
                     return false;
                 };
@@ -1579,7 +1697,23 @@ namespace OctoDrive
                 string key = route.axis + ":" + route.road + ":" + stop.cross + ":" + route.dir;
                 if (key != lastRedKey) { redRuns++; lastRedKey = key; }
             }
+            // Or the front into the junction itself on red, going straight (past the line on green, stopped, then on
+            // into the junction once it had turned red: the line check above never saw that).
+            float sAlong = route.Along(ego.x, ego.z);
+            int edgeNow = -1;
+            for (int k = 0; k < World.N_ROADS; k++)
+            {
+                float d = (World.RoadPos(k) - route.dir * World.HALF - sAlong) * route.dir - egoHalfL;
+                if (d <= 0f && d > -1.5f) edgeNow = k;
+            }
+            if (edgeNow >= 0 && edgeNow != edgeLast && !(plan.turn != 0 && plan.at == edgeNow) && !plan.active && route.LightAt(edgeNow, time) == Light.Red)
+            {
+                string key = route.axis + ":" + route.road + ":" + edgeNow + ":" + route.dir;
+                if (key != lastRedKey) { redRuns++; lastRedKey = key; }
+            }
+            edgeLast = edgeNow;
         }
+        int edgeLast = -1;
 
         public void PlaceEgo(float x, float z, float h, float speed = 0f)
         {
@@ -1652,7 +1786,7 @@ namespace OctoDrive
                 foreach (var w in people.all)
                     if (w.active && World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, w.x, w.z, 0f, Walkers.RADIUS, Walkers.RADIUS))
                     {
-                        what = "a person";
+                        what = w.Dog ? "a dog" : w.Cat ? "a cat" : "a person";
                         w.stopped = true; w.stoppedAt = time;
                         break;
                     }
@@ -1804,6 +1938,7 @@ namespace OctoDrive
                 float d = gap * Mathf.Sign(vAlong) - World.CAR_HALF_L - World.ZEBRA_W / 2f;
                 if (d < -(2f * World.CAR_HALF_L + World.ZEBRA_W)) return true; // gone past
                 if (d < 0f) return false;                                     // on it
+                if (w.animal != 0) return d > v * v / 10f + 0.6f * v + 2f;   // an animal: when it could only just stop
                 return d > v * v / 6f + v + 3f;
             }
             if (!Safe(ego)) return false;

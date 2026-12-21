@@ -545,21 +545,91 @@ namespace OctoDrive.EditorTools
             }
             if (bus != null)
             {
-                // Someone off it crosses in front of it; then wait for the lamps' bright half-second.
+                // A clear view: traffic beside and behind the bus sent on (a car in the inner lane hid the person).
+                float ahead2 = 160f;
+                if ((s.ego.x - bus.x) * (s.ego.x - bus.x) + (s.ego.z - bus.z) * (s.ego.z - bus.z) < 45f * 45f)
+                {
+                    // Our own car too (it stood in the inner lane beside the bus, hiding the person).
+                    var r = new Route { axis = bus.axis, road = bus.road, dir = bus.dir, lane = 0 };
+                    s.route = r; s.plan.at = -1; s.plan.turn = 0;
+                    var p = r.Point(bus.s + bus.dir * 140f); s.PlaceEgo(p.x, p.y, r.Heading());
+                }
+                foreach (var n in s.traffic.npcs)
+                    if (n != bus && (n.x - bus.x) * (n.x - bus.x) + (n.z - bus.z) * (n.z - bus.z) < 45f * 45f)
+                    {
+                        n.turning = false; n.turn = 0; n.axis = bus.axis; n.road = bus.road; n.dir = bus.dir; n.lane = 0; n.laneT = 1f;
+                        n.s = bus.s + bus.dir * ahead2; n.v = 0f; ahead2 += 12f; n.Place();
+                    }
+                // Someone off it crosses in front of it (from the start: one may already have gone when it pulled in);
+                // then wait for the lamps' bright half-second.
+                foreach (var w in s.people.all) if (w.busStop == bus.served) { w.active = false; w.state = 0; }
                 s.people.Release(bus.served, true, 0f);
-                sim.Advance(2.6f);
-                for (int i = 0; i < 20 && (s.time % 0.8f) > 0.3f; i++) sim.Advance(0.1f);
                 var cam = sim.mainCamera.transform;
                 float h = bus.heading, fx = Mathf.Sin(h), fz = Mathf.Cos(h), rx = -fz, rz = fx; // forward, the kerb side
-                cam.position = World.ToUnity(bus.x - fx * 20f - rx * 3f, 2.6f, bus.z - fz * 20f - rz * 3f);
-                cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + fx * 4f, 1.4f, bus.z + fz * 4f) - cam.position);
-                RenderTo(sim, "15-bus-stop");
+                // First the moment they step out past the bus's outer side, as the car behind sees it: from the inner
+                // lane, 14 m behind the bus's tail, at a driver's eye height.
+                Walkers.Walker rider = null;
+                foreach (var w in s.people.all) if (w.busStop == bus.served) rider = w;
+                sim.Advance(0.1f); // (draws the cars where they were moved to)
+                Debug.Log($"OctoDrive bus rider {(rider == null ? "none" : rider.active ? "out" : "not out")}");
+                for (int i = 0; i < 80 && rider != null; i++)
+                {
+                    float out_ = (rider.x - bus.x) * rx + (rider.z - bus.z) * rz; // towards the kerb from the bus's middle
+                    if (rider.active && rider.state == 1 && out_ < -bus.halfW - 0.25f) break;
+                    sim.Advance(0.1f);
+                }
+                if (rider != null) Debug.Log($"OctoDrive bus rider at ({rider.x:0.0},{rider.z:0.0}) state {rider.state} active {rider.active} timer {rider.timer:0.0} wait {rider.wait:0.0}; bus ({bus.x:0.0},{bus.z:0.0}) h {bus.heading:0.00} stop zp {rider.zp:0.0} axis {rider.axis}");
+                cam.position = World.ToUnity(bus.x - fx * (bus.halfL + 14f) - rx * 3.5f, 1.25f, bus.z - fz * (bus.halfL + 14f) - rz * 3.5f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + fx * 20f - rx * 3.5f, 1.1f, bus.z + fz * 20f - rz * 3.5f) - cam.position);
+                RenderTo(sim, "15-bus-dart");
                 cam.position = World.ToUnity(bus.x + fx * 14f - rx * 7f, 2.0f, bus.z + fz * 14f - rz * 7f);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + rx * 2f, 1.6f, bus.z + rz * 2f) - cam.position);
                 RenderTo(sim, "15-bus-front");
+                for (int i = 0; i < 20 && (s.time % 0.8f) > 0.3f; i++) sim.Advance(0.1f);
+                cam.position = World.ToUnity(bus.x - fx * 20f - rx * 3f, 2.6f, bus.z - fz * 20f - rz * 3f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + fx * 4f, 1.4f, bus.z + fz * 4f) - cam.position);
+                RenderTo(sim, "15-bus-stop");
                 Debug.Log($"OctoDrive bus at a stop, t={s.time:0}");
             }
             else Debug.Log("OctoDrive bus: none at a stop in 120 s");
+            AnimalShots(sim);
+        }
+
+        /// <summary>A dog and a cat crossing the street mid-block, from a driver's eye height 12 m back, and a dog
+        /// lying on the pavement, close up.</summary>
+        static void AnimalShots(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            var cam = sim.mainCamera.transform;
+            foreach (int kind in new[] { 1, 2 })
+            {
+                var w = s.people.crossers.Find(x => x.animal == kind && x.active);
+                if (w == null) { Debug.Log($"OctoDrive animals: no {(kind == 1 ? "dog" : "cat")} crossing"); continue; }
+                w.state = 1; w.timer = 0.42f * w.len / w.speed;
+                sim.Advance(0.1f);
+                bool ns = w.axis == Axis.NS;
+                // Behind it along the road, a little to the side of its path, looking at it.
+                float bx = ns ? w.x + 1.2f : w.zp - 12f, bz = ns ? w.zp - 12f : w.z + 1.2f;
+                cam.position = World.ToUnity(bx, 1.25f, bz);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(w.x, 0.35f, w.z) - cam.position);
+                RenderTo(sim, kind == 1 ? "16-dog-cross" : "16-cat-cross");
+            }
+            var dog = s.people.all.Find(x => x.Lying && x.active);
+            if (dog == null) { Debug.Log("OctoDrive animals: no dog lying"); return; }
+            float Road(float x, float z)
+            {
+                float best = 999f;
+                for (int k = 0; k < World.N_ROADS; k++) best = Mathf.Min(best, Mathf.Min(Mathf.Abs(x - World.RoadPos(k)), Mathf.Abs(z - World.RoadPos(k))));
+                return best;
+            }
+            var along = new Vector2(dog.bx - dog.ax, dog.bz - dog.az).normalized;
+            var side = new Vector2(-along.y, along.x);
+            if (Road(dog.x + side.x * 2.5f, dog.z + side.y * 2.5f) > Road(dog.x - side.x * 2.5f, dog.z - side.y * 2.5f)) side = -side; // towards the road
+            var c = new Vector2(dog.x, dog.z) + side * 2.4f + along * 2.6f;
+            cam.position = World.ToUnity(c.x, 1.3f, c.y);
+            cam.rotation = Quaternion.LookRotation(World.ToUnity(dog.x, 0.25f, dog.z) - cam.position);
+            RenderTo(sim, "16-dog-lying");
+            Debug.Log("OctoDrive animals shot");
         }
 
         public static void SeedTest()
@@ -853,7 +923,7 @@ namespace OctoDrive.EditorTools
             Walkers.Walker who = null; Vector2 start = default, target = default; float along = 0f;
             foreach (var w in s.people.all)
             {
-                if (!w.active) continue;
+                if (!w.active || w.animal != 0) continue;
                 var a = new Vector2(w.ax, w.az); var b = new Vector2(w.bx, w.bz);
                 var dir = (b - a) / w.len; var n = new Vector2(-dir.y, dir.x);
                 for (float d = 4f; d < w.len - 4f && who == null; d += 2f)

@@ -26,7 +26,7 @@ namespace OctoDrive
         static GameObject Part(GameObject parent, Mesh mesh, Material m, float x, float y, float z, float sx, float sy, float sz)
             => Look.Part(parent, mesh, m, new Vector3(x, y, z), new Vector3(sx, sy, sz));
 
-        static Material screen, post, arch, grille;
+        static Material screen, post, arch, grille, busTyre, hub;
 
         /// <summary>Local +z forward, +x the kerb side (doors).</summary>
         public static GameObject Build(Transform parent, int look)
@@ -38,6 +38,8 @@ namespace OctoDrive
                 post = Look.Solid("Bus pillar", new Color(0.1f, 0.1f, 0.11f), 0.5f);
                 arch = Look.Solid("Bus arch", new Color(0.02f, 0.02f, 0.02f), 0.1f);
                 grille = Look.Solid("Bus grille", new Color(0.18f, 0.18f, 0.19f), 0.4f, 0.4f);
+                busTyre = Look.Solid("Bus tyre", new Color(0.075f, 0.075f, 0.08f), 0.15f);
+                hub = Look.Solid("Bus hub", new Color(0.52f, 0.53f, 0.55f), 0.55f, 0.85f);
             }
             var go = new GameObject("Bus");
             go.transform.SetParent(parent, false);
@@ -53,10 +55,19 @@ namespace OctoDrive
             foreach (float z in new[] { L / 2f - 2.6f, -L / 2f + 3.3f })
                 foreach (float x in new[] { -1f, 1f })
                 {
-                    Part(go, Look.Cube, arch, x * (W / 2f + 0.005f), 0.62f, z, 0.02f, 1.24f, 1.3f);
-                    Part(go, Look.Cylinder, tyre, x * (W / 2f - 0.16f), 0.5f, z, 1.0f, 0.15f, 1.0f).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-                    Part(go, Look.Cylinder, rim, x * (W / 2f - 0.0f), 0.5f, z, 0.6f, 0.02f, 0.6f).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
-                    Part(go, Look.Cylinder, floor, x * (W / 2f + 0.01f), 0.5f, z, 0.22f, 0.02f, 0.22f).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    // A round arch (a dark disc behind the tyre: above it, a half-round opening in the side, critic
+                    // round 6: the box arch hung below the body), a dark grey tyre, a small steel wheel with ten nuts.
+                    void Disc(Material m, float off, float d) =>
+                        Part(go, Look.Cylinder, m, x * (W / 2f + off), 0.5f, z, d, 0.004f, d).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    Disc(arch, 0.015f, 1.26f);
+                    Disc(busTyre, 0.02f, 1.0f);
+                    Disc(rim, 0.026f, 0.56f);
+                    Disc(hub, 0.03f, 0.2f);
+                    for (int n = 0; n < 10; n++)
+                    {
+                        float a = n * Mathf.PI / 5f;
+                        Part(go, Look.Cylinder, hub, x * (W / 2f + 0.034f), 0.5f + Mathf.Sin(a) * 0.15f, z + Mathf.Cos(a) * 0.15f, 0.035f, 0.006f, 0.035f).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    }
                 }
             // Side windows: a dark band split by pillars into six panes each side, doors on the kerb side.
             foreach (float x in new[] { -W / 2f - 0.01f, W / 2f + 0.01f })

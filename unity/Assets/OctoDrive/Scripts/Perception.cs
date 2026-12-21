@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace OctoDrive
 {
-    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works, Bike, Moto, Bus }
+    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works, Bike, Moto, Bus, Animal }
 
     public class Track
     {
@@ -46,7 +46,7 @@ namespace OctoDrive
         List<Rect> parked;
 
         /// <summary>Counts by class of what is seen now, for the screen's summary line.</summary>
-        public readonly int[] counts = new int[11];
+        public readonly int[] counts = new int[12];
 
         public void Update(Simulation sim, float dt)
         {
@@ -109,10 +109,10 @@ namespace OctoDrive
             if (sim.people != null)
                 foreach (var w in sim.people.all)
                 {
-                    if (!w.active || !InRange(w.x, w.z, out float d) || d > 45f * visibility) continue; // people are small: nearer
-                    bool child = Child(w);
-                    if (!sim.CanSee(w, !child)) continue;
-                    var kind = child ? Kind.Child : Kind.Pedestrian;
+                    if (!w.active || !InRange(w.x, w.z, out float d) || d > (w.animal != 0 ? 35f : 45f) * visibility) continue; // people are small: nearer; a dog or cat nearer still
+                    bool child = Child(w), low = child || w.animal != 0;
+                    if (!sim.CanSee(w, !low)) continue; // a child, a dog or a cat is hidden by a parked car
+                    var kind = w.animal != 0 ? Kind.Animal : child ? Kind.Child : Kind.Pedestrian;
                     bool crossing = w.OnCrossing || Stepping(sim, w);
                     See(w, kind, w.x, w.z, w.heading, w.stopped ? 0f : w.speed, d, sim.time, crossing);
                 }

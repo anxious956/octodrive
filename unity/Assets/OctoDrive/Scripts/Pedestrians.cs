@@ -7,7 +7,7 @@ namespace OctoDrive
 {
     public class Pedestrians
     {
-        class Figure { public Transform root, legL, legR, armL, armR; public Walkers.Walker w; public float stride = STRIDE; }
+        class Figure { public Transform root, legL, legR, armL, armR, kneeL, kneeR; public Walkers.Walker w; public float stride = STRIDE; }
 
         readonly List<Figure> figures = new List<Figure>();
         public IEnumerable<Transform> Figures { get { foreach (var f in figures) yield return f.root; } }
@@ -34,7 +34,7 @@ namespace OctoDrive
         };
         static readonly Color[] Shoes =
         {
-            new Color(0.04f, 0.04f, 0.045f), new Color(0.80f, 0.80f, 0.78f), new Color(0.22f, 0.13f, 0.08f), new Color(0.35f, 0.35f, 0.37f),
+            new Color(0.04f, 0.04f, 0.045f), new Color(0.58f, 0.58f, 0.57f), new Color(0.22f, 0.13f, 0.08f), new Color(0.35f, 0.35f, 0.37f),
         };
         static readonly Color[] Bags =
         {
@@ -61,6 +61,7 @@ namespace OctoDrive
             var look = new Rng(6287); // a stream of its own, so the colours above stay as they were
             foreach (var w in walkers.all)
             {
+                if (w.animal != 0) continue; // drawn by Animals
                 // 1.55-1.90 m tall (the figure is 1.83 m at scale 1), shoulders +-10%, one in twenty a child.
                 float height = (1.55f + look.Next() * 0.35f) / 1.83f, build = 0.9f + look.Next() * 0.2f;
                 if (look.Next() < 0.05f) height = 0.6f + look.Next() * 0.1f;
@@ -101,14 +102,35 @@ namespace OctoDrive
             Part(root, Look.Capsule, bottom, new Vector3(0, 0.96f, 0), new Vector3(0.32f, 0.12f, 0.21f), Vector3.zero);
             Part(root, Look.Cylinder, skin, new Vector3(0, 1.58f, 0), new Vector3(0.09f, 0.05f, 0.09f), Vector3.zero); // neck
             Part(root, Look.Sphere, skin, new Vector3(0, 1.71f, 0.01f), new Vector3(0.19f, 0.23f, 0.21f), Vector3.zero); // head
-            Part(root, Look.Sphere, hair, new Vector3(0, 1.75f, -0.03f), new Vector3(0.205f, 0.20f, 0.225f), Vector3.zero); // hair cap
-            f.legL = Limb(root, bottom, shoe, new Vector3(-0.085f, 0.96f, 0), new Vector3(0.12f, 0.88f, 0.14f), 0f, false);
-            f.legR = Limb(root, bottom, shoe, new Vector3(0.085f, 0.96f, 0), new Vector3(0.12f, 0.88f, 0.14f), 0f, false);
+            Part(root, Look.Sphere, hair, new Vector3(0, 1.765f, -0.045f), new Vector3(0.205f, 0.19f, 0.215f), Vector3.zero); // hair cap, back off the face
+            Part(root, Look.Sphere, skin, new Vector3(0, 1.69f, 0.115f), new Vector3(0.035f, 0.05f, 0.045f), Vector3.zero); // nose
+            Part(root, Look.Sphere, skin, new Vector3(-0.095f, 1.70f, -0.005f), new Vector3(0.025f, 0.05f, 0.035f), Vector3.zero); // ears
+            Part(root, Look.Sphere, skin, new Vector3(0.095f, 1.70f, -0.005f), new Vector3(0.025f, 0.05f, 0.035f), Vector3.zero);
+            f.legL = Leg(root, bottom, shoe, new Vector3(-0.085f, 0.96f, 0), out f.kneeL);
+            f.legR = Leg(root, bottom, shoe, new Vector3(0.085f, 0.96f, 0), out f.kneeR);
             // Arms hang a few degrees away from the body, with hands.
             f.armL = Limb(root, top, skin, new Vector3(-0.21f, 1.47f, 0), new Vector3(0.085f, 0.56f, 0.09f), -4f, true);
             f.armR = Limb(root, top, skin, new Vector3(0.21f, 1.47f, 0), new Vector3(0.085f, 0.56f, 0.09f), 4f, true);
             return f;
         }
+
+        /// <summary>A leg from the hip: thigh, a knee that bends, shin, and a shoe rounded at the toe on a darker sole.</summary>
+        static Transform Leg(Transform root, Material trousers, Material shoe, Vector3 hip, out Transform knee)
+        {
+            var p = new GameObject("Leg").transform;
+            p.SetParent(root, false);
+            p.localPosition = hip;
+            Part(p, Look.Capsule, trousers, new Vector3(0, -0.22f, 0), new Vector3(0.13f, 0.25f, 0.15f), Vector3.zero);
+            knee = new GameObject("Knee").transform;
+            knee.SetParent(p, false);
+            knee.localPosition = new Vector3(0, -0.44f, 0);
+            Part(knee, Look.Capsule, trousers, new Vector3(0, -0.21f, 0), new Vector3(0.11f, 0.23f, 0.125f), Vector3.zero);
+            Part(knee, Look.Capsule, shoe, new Vector3(0, -0.465f, 0.045f), new Vector3(0.105f, 0.135f, 0.075f), new Vector3(90f, 0, 0));
+            Part(knee, Look.Cube, Sole, new Vector3(0, -0.495f, 0.045f), new Vector3(0.1f, 0.022f, 0.255f), Vector3.zero);
+            return p;
+        }
+        static Material sole;
+        static Material Sole => sole != null ? sole : sole = Look.Solid("Shoe sole", new Color(0.05f, 0.05f, 0.055f), 0.2f);
 
         /// <summary>A limb hanging from a pivot at the hip or shoulder, so it can swing; a hand or a shoe at the end.</summary>
         static Transform Limb(Transform root, Material mat, Material end, Vector3 pivot, Vector3 size, float spread, bool hand)
@@ -158,8 +180,13 @@ namespace OctoDrive
                 }
                 // The shoulders turn a little against the stride, and the body leans into the walk.
                 f.root.rotation *= Quaternion.Euler(w.stopped ? 0f : 2.5f, swing * 4f, sway);
-                f.legL.localRotation = Quaternion.Euler(swing * 24f + stance, 0, 0);
-                f.legR.localRotation = Quaternion.Euler(-swing * 24f - stance, 0, 0);
+                // Hips about 20 degrees each way (at 24 plus the stance the legs opened like scissors, critic round 6); the
+                // knee bends as the leg swings through (up to ~40 degrees), and nearly straight while it bears the weight.
+                float phase = w.step / f.stride * Mathf.PI * 2f, cosP = w.stopped ? 0f : Mathf.Cos(phase);
+                f.legL.localRotation = Quaternion.Euler(swing * 19f + stance * 0.6f, 0, 0);
+                f.legR.localRotation = Quaternion.Euler(-swing * 19f - stance * 0.6f, 0, 0);
+                f.kneeL.localRotation = Quaternion.Euler(4f + 36f * Mathf.Max(0f, -cosP), 0, 0);
+                f.kneeR.localRotation = Quaternion.Euler(4f + 36f * Mathf.Max(0f, cosP), 0, 0);
                 f.armL.localRotation = Quaternion.Euler(-swing * 25f, 0, 0); // a real arm swings about 25 degrees each way (critic, round 62)
                 f.armR.localRotation = Quaternion.Euler(swing * 25f, 0, 0);
             }
