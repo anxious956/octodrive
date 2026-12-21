@@ -473,21 +473,23 @@ namespace OctoDrive
         public readonly List<Npc> npcs = new List<Npc>();
         public const int PAINTS = 20; // Look.Paints
 
-        public Traffic(Rng rnd, int perDirection, IPose avoid)
+        /// <param name="salt">0 for the usual city (tests); anything else shifts every stream, for a new one each Play.</param>
+        public Traffic(Rng rnd, int perDirection, IPose avoid, uint salt = 0)
         {
+            turnRng = new Rng(3301u + salt);
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
                 for (int road = 0; road < World.N_ROADS; road++)
                     foreach (int dir in new[] { 1, -1 })
                         for (int n = 0; n < perDirection; n++) Spawn(rnd, axis, road, dir, avoid, World.LO + 10f, World.HI - 10f);
             // Most of each road runs through empty outskirts, so the city itself looked deserted: two more
             // cars per direction inside the city. Their own random stream keeps the first ones where they were.
-            var town = new Rng(9137);
+            var town = new Rng(9137u + salt);
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
                 for (int road = 0; road < World.N_ROADS; road++)
                     foreach (int dir in new[] { 1, -1 })
                         for (int n = 0; n < 2; n++) Spawn(town, axis, road, dir, avoid, -10f, World.CITY + 10f);
             // And one more each way in the city (queues at the lights were one car long), from a third stream.
-            var busy = new Rng(9161);
+            var busy = new Rng(9161u + salt);
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
                 for (int road = 0; road < World.N_ROADS; road++)
                     foreach (int dir in new[] { 1, -1 })
@@ -517,7 +519,7 @@ namespace OctoDrive
         }
 
         public Walkers people;
-        readonly Rng turnRng = new Rng(3301);
+        readonly Rng turnRng;
         /// <summary>Turns finished, and left turns that waited for oncoming traffic (for tests).</summary>
         public int turnsDone, leftWaits;
 
@@ -797,10 +799,14 @@ namespace OctoDrive
             for (int i = 0; i < all.Count; i++) all[i].active = !fewer || i % 2 == 0;
         }
 
-        public Walkers(List<Rect> obstacles, List<Rect> keepOff = null)
+        readonly uint salt;
+
+        /// <param name="salt">0 for the usual people (tests); anything else, other people in other places.</param>
+        public Walkers(List<Rect> obstacles, List<Rect> keepOff = null, uint salt = 0)
         {
+            this.salt = salt;
             if (keepOff != null) { obstacles = new List<Rect>(obstacles); obstacles.AddRange(keepOff); }
-            var rnd = new Rng(5153);
+            var rnd = new Rng(5153u + salt);
             const float END = 4f;
             float[] ins = { 3.4f, 3.1f, 2.8f }; // metres in from the kerb, the wider pavement first (clear of the parking bays)
             for (int i = 0; i < World.N_ROADS - 1; i++)
@@ -887,7 +893,7 @@ namespace OctoDrive
     {
         void AddCrossers()
         {
-            var rnd = new Rng(6619);
+            var rnd = new Rng(6619u + salt);
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
                 for (int road = 0; road < World.N_ROADS; road++)
                     for (int span = 0; span < World.N_ROADS - 1; span++)
@@ -1009,12 +1015,16 @@ namespace OctoDrive
         readonly Rng rnd;
         string lastRedKey = "";
 
+        /// <summary>The defaults give the one city the tests know; other seeds (each Play) give other traffic, other
+        /// turns and another start.</summary>
         public Simulation(uint trafficSeed = 42, uint pilotSeed = 7)
         {
             // The web simulator starts here: right-hand lane of the third north-south road.
             PlaceEgo(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);
-            traffic = new Traffic(new Rng(trafficSeed), 2, ego);
+            bool usual = trafficSeed == 42 && pilotSeed == 7;
+            traffic = new Traffic(new Rng(trafficSeed), 2, ego, usual ? 0u : trafficSeed);
             rnd = new Rng(pilotSeed);
+            turnRnd = new Rng(usual ? 5521u : pilotSeed * 2654435761u + 5521u);
             route = new Route { axis = Axis.NS, road = 2, dir = 1, lane = 0 };
         }
 
@@ -1225,7 +1235,7 @@ namespace OctoDrive
         public readonly TurnPlan plan = new TurnPlan();
         public bool egoTurns = true;
         public int turnsTaken;
-        readonly Rng turnRnd = new Rng(5521);
+        readonly Rng turnRnd;
 
         void PlanEgoTurn()
         {
@@ -1254,6 +1264,17 @@ namespace OctoDrive
             if ((plan.next.Along(ego.x, ego.z) - plan.next.Along(plan.p2.x, plan.p2.y)) * plan.next.dir > 0f)
             {
                 route = plan.next; plan.active = false; plan.turn = 0; plan.go = false; plan.at = -1; turnsTaken++;
+            }
+        }
+
+        /// <summary>A random start on a road inside the city (the outskirts are empty), for a new Play.</summary>
+        public void StartSomewhere()
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                Respawn();
+                float s = route.Along(ego.x, ego.z);
+                if (s > 10f && s < World.CITY - 10f) return;
             }
         }
 

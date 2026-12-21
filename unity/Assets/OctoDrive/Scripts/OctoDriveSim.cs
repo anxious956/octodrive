@@ -43,7 +43,7 @@ namespace OctoDrive
 
         void OnEnable()
         {
-            if (Application.isPlaying) Init();
+            if (Application.isPlaying) Init((uint)System.Environment.TickCount | 1u);
         }
 
         void OnDisable()
@@ -51,19 +51,16 @@ namespace OctoDrive
             if (!Application.isPlaying) Clear();
         }
 
-        /// <summary>Builds everything. Safe to call again; the editor tools use it outside play mode.</summary>
-        public void Init()
+        /// <summary>Builds everything. Safe to call again; the editor tools use it outside play mode. Seed 0 is the
+        /// usual city day the captures and tests know; Play passes a new seed each time.</summary>
+        public void Init(uint seed = 0)
         {
             Clear();
-            sim = new Simulation();
             world = new GameObject("OctoDrive World") { hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave };
             world.transform.SetParent(transform, false);
             city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs, detailModel = egoModel, detailScale = egoModelScale };
             city.Build(world.transform);
-            sim.obstacles.AddRange(city.obstacles);
-            sim.people = new Walkers(sim.obstacles, city.keepOff);
-            sim.traffic.people = sim.people;
-            sim.people.clearToCross = sim.ClearToCross;
+            sim = MakeSim(seed);
             people = new Pedestrians(world.transform, sim.people);
 
             var egoPaint = new Color(0.56f, 0.58f, 0.61f); // iridium silver metallic: darker and cooler than the white cars
@@ -107,6 +104,20 @@ namespace OctoDrive
             display.Build(world.transform, sim);
             if (mainCamera == null) mainCamera = Camera.main;
             Sync(true);
+        }
+
+        /// <summary>The simulation on the built city. Each Play a new city day: other traffic, other people, other
+        /// turns and another start. Seed 0, for the editor tools, is the usual day, so captures and tests stay
+        /// comparable.</summary>
+        public Simulation MakeSim(uint seed)
+        {
+            var s = seed == 0 ? new Simulation() : new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u);
+            s.obstacles.AddRange(city.obstacles);
+            s.people = new Walkers(s.obstacles, city.keepOff, seed);
+            s.traffic.people = s.people;
+            s.people.clearToCross = s.ClearToCross;
+            if (seed != 0) s.StartSomewhere();
+            return s;
         }
 
         void Clear()

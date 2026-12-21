@@ -450,6 +450,40 @@ namespace OctoDrive.EditorTools
             return t;
         }
 
+        /// <summary>The autopilot on the usual day and on six random ones (as each Play now starts): five minutes
+        /// each, crashes, red lights run, turns and restarts counted. Writes Captures/seeds.txt.</summary>
+        public static void SeedTest()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            var sb = new System.Text.StringBuilder();
+            uint[] seeds = { 0u, 11u, 2024u, 31337u, 777777u, 123456789u, 4000000001u };
+            int crashes = 0, reds = 0;
+            sim.Init(); // the city once: building it seven times ran the graphics memory out
+            foreach (uint seed in seeds)
+            {
+                var s = sim.MakeSim(seed);
+                s.egoHalfL = sim.sim.egoHalfL; s.egoHalfW = sim.sim.egoHalfW; // the detailed car's size, as Init sets it
+                float x0 = s.ego.x, z0 = s.ego.z;
+                int jumps = 0; float px = s.ego.x, pz = s.ego.z, moved = 0f;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                for (int k = 0; k < 60 * 300; k++)
+                {
+                    s.Step(1f / 60f);
+                    float d = Mathf.Sqrt((s.ego.x - px) * (s.ego.x - px) + (s.ego.z - pz) * (s.ego.z - pz));
+                    if (d > 5f) jumps++; else moved += d; // a jump is a restart
+                    px = s.ego.x; pz = s.ego.z;
+                }
+                string line = $"seed {seed,10}: start ({x0:0},{z0:0})  crashes {s.crashes}  red runs {s.redRuns}  turns {s.turnsTaken}  restarts {jumps}  driven {moved / 1000f:0.0} km  ({clock.Elapsed.TotalSeconds:0.0} s)";
+                Debug.Log("OctoDrive " + line);
+                sb.AppendLine(line);
+                if (seed != 0) { crashes += s.crashes; reds += s.redRuns; }
+            }
+            sb.AppendLine($"random days: {crashes} crashes, {reds} red runs in 30 minutes");
+            Directory.CreateDirectory("Captures");
+            File.WriteAllText("Captures/seeds.txt", sb.ToString());
+        }
+
         public static void CrashTest()
         {
             EditorSceneManager.OpenScene(Setup.ScenePath);
