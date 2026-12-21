@@ -47,13 +47,47 @@ namespace OctoDrive
         static GameObject Part(GameObject parent, Mesh mesh, Material m, float x, float y, float z, float sx, float sy, float sz)
             => Look.Part(parent, mesh, m, new Vector3(x, y, z), new Vector3(sx, sy, sz));
 
-        /// <summary>A traffic cone, 0.75 m: orange, two white bands, a black square foot.</summary>
+        /// <summary>A smooth cone's side from radius r0 at y0 to r1 at y1, open at both ends, normals out along the slope.</summary>
+        static Mesh Frustum(float r0, float r1, float y0, float y1, string name)
+        {
+            const int N = 20;
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>();
+            float slope = (r0 - r1) / (y1 - y0);
+            for (int i = 0; i <= N; i++)
+            {
+                float a = i * Mathf.PI * 2f / N, c = Mathf.Cos(a), sn = Mathf.Sin(a);
+                var nn = new Vector3(c, slope, sn).normalized;
+                v.Add(new Vector3(c * r0, y0, sn * r0)); n.Add(nn);
+                v.Add(new Vector3(c * r1, y1, sn * r1)); n.Add(nn);
+            }
+            for (int i = 0; i < N; i++) { int k = i * 2; t.AddRange(new[] { k, k + 1, k + 2, k + 2, k + 1, k + 3 }); }
+            var m = new Mesh { name = name };
+            m.SetVertices(v); m.SetNormals(n); m.SetTriangles(t, 0); m.RecalculateBounds();
+            return m;
+        }
+        static Mesh coneLow, coneMid, coneTop, bandLow, bandHigh;
+
+        /// <summary>A traffic cone, 0.75 m: one smooth orange taper with two white reflective bands round it, a black
+        /// square foot. (It was six stacked cylinders, stepped like a cake.)</summary>
         static void Cone(GameObject parent, float x, float z)
         {
-            Part(parent, Look.Cube, tyre, x, 0.02f, z, 0.38f, 0.04f, 0.38f);
-            float[] r = { 0.15f, 0.125f, 0.10f, 0.075f, 0.05f, 0.03f };
-            for (int i = 0; i < r.Length; i++)
-                Part(parent, Look.Cylinder, i == 2 || i == 4 ? band : cone, x, 0.04f + 0.12f * i + 0.06f, z, r[i] * 2f, 0.06f, r[i] * 2f);
+            const float R0 = 0.16f, R1 = 0.025f, Y0 = 0.04f, Y1 = 0.75f;
+            float R(float y) => Mathf.Lerp(R0, R1, (y - Y0) / (Y1 - Y0));
+            if (coneLow == null)
+            {
+                coneLow = Frustum(R0, R(0.30f), Y0, 0.30f, "Cone");
+                bandLow = Frustum(R(0.30f) + 0.002f, R(0.42f) + 0.002f, 0.30f, 0.42f, "Cone band");
+                coneMid = Frustum(R(0.42f), R(0.50f), 0.42f, 0.50f, "Cone");
+                bandHigh = Frustum(R(0.50f) + 0.002f, R(0.58f) + 0.002f, 0.50f, 0.58f, "Cone band");
+                coneTop = Frustum(R(0.58f), R1, 0.58f, Y1, "Cone");
+            }
+            Part(parent, Look.Cube, tyre, x, 0.02f, z, 0.4f, 0.04f, 0.4f);
+            Part(parent, coneLow, cone, x, 0f, z, 1f, 1f, 1f);
+            Part(parent, bandLow, band, x, 0f, z, 1f, 1f, 1f);
+            Part(parent, coneMid, cone, x, 0f, z, 1f, 1f, 1f);
+            Part(parent, bandHigh, band, x, 0f, z, 1f, 1f, 1f);
+            Part(parent, coneTop, cone, x, 0f, z, 1f, 1f, 1f);
+            Part(parent, Look.Cylinder, cone, x, Y1, z, R1 * 2f, 0.005f, R1 * 2f);
         }
 
         // Local space: z along the lane (forward = the way the lane's traffic goes), x across it. The simulator

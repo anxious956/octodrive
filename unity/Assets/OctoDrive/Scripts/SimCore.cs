@@ -1867,9 +1867,20 @@ namespace OctoDrive
         /// <summary>Whether the driver can see the person. overCars: a standing adult's head shows over a
         /// parked saloon, so for noticing people about, car-sized things hide no one.</summary>
         public bool CanSee(Walkers.Walker w) => CanSee(w, false);
+        /// <summary>How far the car's cameras make out a person and an animal: by day as far as it cares; at night
+        /// only as far as the headlights and street lamps show them, a dark dog least; in rain less again.</summary>
+        public float sightPeople = 999f, sightAnimals = 999f;
+        public void SetSight(bool night, bool rain)
+        {
+            sightPeople = night ? (rain ? 34f : 42f) : rain ? 55f : 999f;
+            sightAnimals = night ? (rain ? 18f : 22f) : rain ? 32f : 999f;
+        }
+
         public bool CanSee(Walkers.Walker w, bool overCars)
         {
             float sn = Mathf.Sin(ego.heading), cs = Mathf.Cos(ego.heading);
+            float reach = w.animal != 0 ? sightAnimals : sightPeople;
+            if ((w.x - ego.x) * (w.x - ego.x) + (w.z - ego.z) * (w.z - ego.z) > reach * reach) return false;
             float ax = ego.x + sn * 0.3f + cs * 0.35f, az = ego.z + cs * 0.3f - sn * 0.35f; // the driver sits left of centre
             float bx = w.x, bz = w.z;
             float minX = Mathf.Min(ax, bx), maxX = Mathf.Max(ax, bx), minZ = Mathf.Min(az, bz), maxZ = Mathf.Max(az, bz);

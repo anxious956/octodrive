@@ -358,6 +358,7 @@ namespace OctoDrive
             var clock = System.Diagnostics.Stopwatch.StartNew();
             city.UpdateSignals(sim.time);
             sim.people?.SetMood((int)mood, mood == Mood.Rain || mood == Mood.Night);
+            sim.SetSight(mood == Mood.Night, mood == Mood.Rain);
             sim.people?.Update(sim.time);
             people?.Update();
             animals?.Update(sim.time);
