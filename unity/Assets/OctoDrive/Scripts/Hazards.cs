@@ -145,12 +145,14 @@ namespace OctoDrive
             var sign = new GameObject("Road works sign"); sign.transform.SetParent(go.transform, false);
             // On the pavement's edge by the kerb (local +x is the kerb side from either lane), not in the road.
             sign.transform.localPosition = new Vector3(b.lane == 1 ? 2.2f : 5.7f, 0.15f, sz);
-            Part(sign, Look.Cube, tyre, 0f, 0.55f, 0.05f, 0.04f, 1.1f, 0.04f).transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
-            Part(sign, Look.Cube, tyre, 0f, 0.5f, 0.3f, 0.04f, 1.0f, 0.04f).transform.localRotation = Quaternion.Euler(25f, 0f, 0f);
-            var face = Part(sign, Look.Quad, SignFace, 0f, 1.25f, 0f, 0.9f, 0.9f, 1f);
+            // On a grey post, its lower edge 2.1 m up as signs on a pavement are (it stood at knee height on an A-frame).
+            var post = Look.Solid("Sign post", new Color(0.55f, 0.56f, 0.58f), 0.5f);
+            Part(sign, Look.Cylinder, post, 0f, 1.4f, 0.03f, 0.06f, 1.4f, 0.06f);
+            Part(sign, Look.Cube, tyre, 0f, 0.05f, 0.03f, 0.3f, 0.1f, 0.3f); // its weighted foot
+            var face = Part(sign, Look.Quad, SignFace, 0f, 2.42f, 0f, 0.9f, 0.9f, 1f);
             // (A quad shows its face to -z: towards the traffic coming up.)
             // Its back: the same cut-out face turned round, in plain grey.
-            Part(sign, Look.Quad, SignBack, 0f, 1.25f, 0.01f, 0.9f, 0.9f, 1f).transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            Part(sign, Look.Quad, SignBack, 0f, 2.42f, 0.01f, 0.9f, 0.9f, 1f).transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         }
 
         /// <summary>A road worker: dark trousers, an orange vest with reflective bands, a white hard hat,
