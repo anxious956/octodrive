@@ -28,7 +28,36 @@ namespace OctoDrive
         static GameObject Part(GameObject parent, Mesh mesh, Material m, float x, float y, float z, float sx, float sy, float sz)
             => Look.Part(parent, mesh, m, new Vector3(x, y, z), new Vector3(sx, sy, sz));
 
-        static Material screen, front, post, arch, grille, busTyre, hub;
+        static Material screen, front, post, arch, grille, busTyre, hub, rider;
+
+        /// <summary>A rider's head and shoulders as seen through a side window: a round head over rounded
+        /// shoulders, cut out of a quad (alpha clip), dark, both faces drawn.</summary>
+        static Material Rider()
+        {
+            if (rider != null) return rider;
+            const int TW = 64, TH = 96;
+            var tex = new Texture2D(TW, TH, TextureFormat.RGBA32, true) { name = "Bus rider", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[TW * TH];
+            for (int y = 0; y < TH; y++)
+                for (int x = 0; x < TW; x++)
+                {
+                    float u = (x + 0.5f) / TW - 0.5f, v = (y + 0.5f) / TH; // v 0 at the bottom
+                    // Head: a circle of radius 0.19 (of the width) centred 0.76 up; neck; shoulders: the top half of
+                    // an ellipse 0.5 across and 0.42 high, standing on the bottom edge.
+                    float hx = u / 0.19f, hy = (v - 0.76f) / (0.19f * TW / TH);
+                    bool head = hx * hx + hy * hy < 1f;
+                    bool neck = Mathf.Abs(u) < 0.08f && v > 0.45f && v < 0.66f;
+                    float sx = u / 0.5f, sy = v / 0.5f;
+                    bool shoulders = sx * sx + sy * sy < 1f;
+                    px[y * TW + x] = head || neck || shoulders ? new Color32(13, 13, 15, 255) : new Color32(13, 13, 15, 0);
+                }
+            tex.SetPixels32(px); tex.Apply(true);
+            rider = Look.Solid("Bus rider", new Color(0.05f, 0.05f, 0.06f), 0.2f);
+            rider.SetTexture("_BaseMap", tex);
+            rider.SetFloat("_AlphaClip", 1f); rider.SetFloat("_Cutoff", 0.5f); rider.EnableKeyword("_ALPHATEST_ON");
+            rider.SetFloat("_Cull", 0f);
+            return rider;
+        }
 
         /// <summary>Local +z forward, +x the kerb side (doors).</summary>
         public static GameObject Build(Transform parent, int look)
@@ -87,8 +116,12 @@ namespace OctoDrive
                 for (int r = 0; r < riders; r++)
                 {
                     float z = -0.4f - (L - 2.6f) / 2f + 0.6f + (float)rng.NextDouble() * (L - 3.8f);
-                    Part(go, Look.Cube, seat, x * 1.0007f, 2.0f, z, 0.022f, 0.42f, 0.5f);            // shoulders
-                    Part(go, Look.Cube, seat, x * 1.0007f, 2.38f, z, 0.022f, 0.3f, 0.24f);           // head
+                    // A cut-out head and shoulders (round, not the boxes that read as gravestones; the critic,
+                    // round 16): sitting, or one in three standing, taller and higher up.
+                    bool standing = rng.Next(3) == 0;
+                    float h = standing ? 0.95f : 0.72f, w = standing ? 0.5f : 0.56f;
+                    var q = Part(go, Look.Quad, Rider(), x * 1.0007f, (standing ? 2.25f : 2.08f), z, w, h, 1f);
+                    q.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
                 }
             }
             foreach (float z in new[] { L / 2f - 1.15f, -0.2f })
@@ -103,8 +136,7 @@ namespace OctoDrive
             Part(go, Look.Cube, front, 0f, 1.85f, L / 2f + 0.01f, W - 0.16f, 1.75f, 0.02f);
             // The driver behind it on the left: shoulders, head, and the big flat wheel in front of them.
             float dx = -(W / 2f - 0.62f), fz = L / 2f + 0.022f;
-            Part(go, Look.Cube, seat, dx, 1.72f, fz, 0.5f, 0.36f, 0.004f);   // shoulders
-            Part(go, Look.Cube, seat, dx, 2.06f, fz, 0.22f, 0.28f, 0.004f);  // head
+            Part(go, Look.Quad, Rider(), dx, 1.85f, fz, 0.56f, 0.72f, 1f).transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // head and shoulders
             Part(go, Look.Cube, seat, dx, 1.42f, fz + 0.002f, 0.5f, 0.06f, 0.004f).transform.localRotation = Quaternion.Euler(0f, 0f, 0f); // the wheel's rim
             foreach (float e in new[] { -1f, 1f })
                 Part(go, Look.Cube, seat, dx + e * 0.22f, 1.48f, fz + 0.002f, 0.06f, 0.16f, 0.004f);

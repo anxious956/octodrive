@@ -1,0 +1,176 @@
+// The ambulance and the fire engine (Npc.EMS): boxy bodies built from parts, as the buses are, a light bar on the
+// roof that flashes red and blue on a call (with a coloured light thrown round them after dark), and a wailing
+// siren made here, from sines, heard in 3D with its pitch rising and falling as it passes.
+using UnityEngine;
+
+namespace OctoDrive
+{
+    /// <summary>The parts of one emergency vehicle that change: its flashers, their light and its siren.</summary>
+    public class EmsRig : MonoBehaviour
+    {
+        public Material red, blue; public UnityEngine.Light flash; public AudioSource siren;
+    }
+
+    public static class Emergency
+    {
+        static Material white, redPaint, dark, glass, tyre, grey;
+        static AudioClip wail;
+
+        static GameObject Part(GameObject parent, Mesh mesh, Material m, float x, float y, float z, float sx, float sy, float sz)
+            => Look.Part(parent, mesh, m, new Vector3(x, y, z), new Vector3(sx, sy, sz));
+
+        static void Mats()
+        {
+            if (white != null) return;
+            white = Look.Solid("EMS white", new Color(0.93f, 0.93f, 0.92f), 0.6f, 0.1f);
+            redPaint = Look.Solid("EMS red", new Color(0.70f, 0.05f, 0.04f), 0.6f, 0.1f);
+            dark = Look.Solid("EMS trim", new Color(0.08f, 0.08f, 0.09f), 0.4f);
+            glass = Look.Solid("EMS glass", new Color(0.05f, 0.06f, 0.07f), 0.95f, 0.5f);
+            tyre = Look.Solid("EMS tyre", new Color(0.06f, 0.06f, 0.06f), 0.15f);
+            grey = Look.Solid("EMS ladder", new Color(0.62f, 0.63f, 0.65f), 0.5f, 0.7f);
+        }
+
+        /// <summary>Local +z forward, origin on the ground at its middle. `ev` 1 ambulance, 2 fire engine.</summary>
+        public static GameObject Build(Transform parent, int ev)
+        {
+            Mats();
+            bool fire = ev == 2;
+            float L = fire ? 8.8f : 5.8f, W = fire ? 2.5f : 2.1f;
+            var go = new GameObject(fire ? "Fire engine" : "Ambulance");
+            go.transform.SetParent(parent, false);
+            var body = fire ? redPaint : white;
+            float cabL = fire ? 2.4f : 1.5f, cabH = fire ? 2.75f : 2.0f, boxH = fire ? 3.0f : 2.7f;
+            // The box behind the cab, and the cab: lower on the ambulance, with a sloping bonnet.
+            Part(go, Look.Cube, body, 0f, 0.5f + (boxH - 0.5f) / 2f, -cabL / 2f, W, boxH - 0.5f, L - cabL);
+            Part(go, Look.Cube, body, 0f, 0.5f + (cabH - 0.5f) / 2f, L / 2f - cabL / 2f, W - 0.04f, cabH - 0.5f, cabL);
+            Part(go, Look.Cube, glass, 0f, cabH - 0.42f, L / 2f + 0.01f, W - 0.24f, 0.7f, 0.02f);                 // windscreen
+            foreach (float x in new[] { -1f, 1f })
+                Part(go, Look.Cube, glass, x * (W / 2f + 0.005f), cabH - 0.45f, L / 2f - cabL / 2f + 0.15f, 0.01f, 0.6f, cabL * 0.6f); // cab side windows
+            Part(go, Look.Cube, dark, 0f, 0.42f, 0f, W + 0.04f, 0.22f, L + 0.04f);                                 // skirt and bumpers
+            // Markings: the ambulance's red band and checks, the fire engine's white band.
+            foreach (float x in new[] { -1f, 1f })
+            {
+                if (fire) Part(go, Look.Cube, white, x * (W / 2f + 0.01f), 1.25f, 0f, 0.01f, 0.16f, L - 0.2f);
+                else
+                {
+                    Part(go, Look.Cube, redPaint, x * (W / 2f + 0.01f), 1.05f, -0.1f, 0.01f, 0.3f, L - 0.4f);
+                    for (int k = 0; k < 10; k++)
+                        Part(go, Look.Cube, k % 2 == 0 ? redPaint : white, x * (W / 2f + 0.012f), 0.78f, -L / 2f + 0.5f + k * 0.48f, 0.01f, 0.22f, 0.48f);
+                }
+                var side = Board(fire ? "İTFAİYE 110" : "112 ACİL", fire ? 3.2f : 2.4f, 0.42f, fire ? Color.white : new Color(0.75f, 0.05f, 0.04f), fire ? redPaint.color : Color.white);
+                var q = Part(go, Look.Quad, side, x * (W / 2f + 0.02f), fire ? 1.85f : 1.7f, -0.6f, fire ? 3.2f : 2.4f, 0.42f, 1f);
+                q.transform.localRotation = Quaternion.Euler(0f, x > 0f ? -90f : 90f, 0f);
+            }
+            // AMBULANS mirrored on the front, to be read in a mirror; İTFAİYE plain on the fire engine.
+            var front = Board(fire ? "İTFAİYE" : "AMBULANS", 1.7f, 0.3f, fire ? redPaint.color : Color.white, fire ? Color.white : new Color(0.75f, 0.05f, 0.04f));
+            var fq = Part(go, Look.Quad, front, 0f, fire ? 2.95f - 0.32f : 1.32f, L / 2f + 0.02f, fire ? 1.7f : -1.7f, 0.3f, 1f);
+            fq.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            if (fire)
+            {
+                // The ladder on the roof, and lockers down the sides.
+                Part(go, Look.Cube, grey, 0f, boxH + 0.18f, -0.6f, 0.9f, 0.14f, L - 1.2f);
+                for (int k = 0; k < 9; k++) Part(go, Look.Cube, grey, 0f, boxH + 0.26f, -0.6f - (L - 1.6f) / 2f + k * (L - 1.6f) / 8f, 0.9f, 0.04f, 0.06f);
+                foreach (float x in new[] { -1f, 1f })
+                    for (int k = 0; k < 3; k++) Part(go, Look.Cube, dark, x * (W / 2f + 0.012f), 2.0f, -L / 2f + 1.2f + k * 1.6f, 0.01f, 1.0f, 0.04f);
+            }
+            // Lamps.
+            foreach (float x in new[] { -1f, 1f })
+            {
+                Part(go, Look.Cube, Look.Get("Headlight"), x * (W / 2f - 0.3f), 0.75f, L / 2f + 0.02f, 0.35f, 0.16f, 0.02f);
+                Part(go, Look.Cube, Look.Get("Taillight"), x * (W / 2f - 0.15f), 1.1f, -L / 2f - 0.02f, 0.2f, 0.5f, 0.02f);
+            }
+            // Wheels (dual at the back of the fire engine).
+            foreach (float z in new[] { L / 2f - (fire ? 1.4f : 1.0f), -L / 2f + (fire ? 1.7f : 1.1f) })
+                foreach (float x in new[] { -1f, 1f })
+                    Part(go, Look.Cylinder, tyre, x * (W / 2f - 0.2f), fire ? 0.5f : 0.38f, z, fire ? 1.0f : 0.76f, 0.15f, fire ? 1.0f : 0.76f)
+                        .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            // The light bar across the cab roof, and flashers at the back corners.
+            var rig = go.AddComponent<EmsRig>();
+            rig.red = new Material(Look.Get("LampRed")) { name = "Flasher red" };
+            rig.blue = new Material(Look.Get("LampRed")) { name = "Flasher blue" };
+            Part(go, Look.Cube, dark, 0f, cabH + 0.06f, L / 2f - cabL / 2f, W * 0.8f, 0.1f, 0.3f);
+            Part(go, Look.Cube, rig.red, -W * 0.2f, cabH + 0.17f, L / 2f - cabL / 2f, W * 0.38f, 0.13f, 0.28f);
+            Part(go, Look.Cube, rig.blue, W * 0.2f, cabH + 0.17f, L / 2f - cabL / 2f, W * 0.38f, 0.13f, 0.28f);
+            // At the back: a bar along the top of the box (the roof bar is hidden behind it), and big flashers at
+            // its corners; the ambulance's band and checks across the back doors.
+            foreach (float x in new[] { -1f, 1f })
+            {
+                Part(go, Look.Cube, x < 0f ? rig.red : rig.blue, x * (W / 2f - 0.28f), boxH - 0.2f, -L / 2f - 0.025f, 0.45f, 0.26f, 0.03f);
+                Part(go, Look.Cube, x < 0f ? rig.red : rig.blue, x * W * 0.18f, boxH + 0.09f, -L / 2f + 0.25f, W * 0.34f, 0.16f, 0.3f);
+            }
+            Part(go, Look.Cube, dark, 0f, boxH + 0.02f, -L / 2f + 0.25f, W * 0.75f, 0.06f, 0.32f);
+            if (!fire)
+                for (int k = 0; k < 4; k++)
+                    Part(go, Look.Cube, k % 2 == 0 ? redPaint : white, -W / 2f + 0.2f + k * (W - 0.4f) / 4f + (W - 0.4f) / 8f, 1.05f, -L / 2f - 0.02f, (W - 0.4f) / 4f, 0.3f, 0.02f);
+            var lg = new GameObject("Flash"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = new Vector3(0f, cabH + 0.6f, L / 2f - cabL / 2f);
+            rig.flash = lg.AddComponent<UnityEngine.Light>();
+            rig.flash.type = LightType.Point; rig.flash.range = 14f; rig.flash.intensity = 0f; rig.flash.shadows = LightShadows.None;
+            // The siren.
+            rig.siren = go.AddComponent<AudioSource>();
+            rig.siren.clip = Wail(); rig.siren.loop = true; rig.siren.playOnAwake = false;
+            rig.siren.spatialBlend = 1f; rig.siren.rolloffMode = AudioRolloffMode.Logarithmic;
+            rig.siren.minDistance = 10f; rig.siren.maxDistance = 400f; rig.siren.dopplerLevel = 1f; rig.siren.volume = 0.55f;
+            Off(rig);
+            return go;
+        }
+
+        static Material Board(string text, float w, float h, Color ground, Color ink)
+        {
+            var tex = Labels.Render("EMS " + text + ground, w, h, 512, ground, st => st.Text(text, 0f, 0f, h * 0.62f, ink));
+            var m = Look.Solid("EMS " + text + ground, Color.white, 0.4f);
+            m.SetTexture("_BaseMap", tex);
+            return m;
+        }
+
+        static void Off(EmsRig rig)
+        {
+            foreach (var m in new[] { rig.red, rig.blue })
+            {
+                m.SetColor("_BaseColor", new Color(0.15f, 0.15f, 0.17f));
+                m.SetColor("_EmissionColor", Color.black);
+            }
+            rig.flash.intensity = 0f;
+        }
+
+        /// <summary>Each frame: on a call, red and blue in turn, four flashes a second, double-pulsed; the siren on.</summary>
+        public static void Animate(GameObject go, bool siren, float time, bool night)
+        {
+            var rig = go.GetComponent<EmsRig>();
+            if (rig == null) return;
+            if (!siren) { Off(rig); if (rig.siren.isPlaying) rig.siren.Stop(); return; }
+            float ph = Mathf.Repeat(time * 2f, 1f);                     // half a second each side
+            bool redOn = ph < 0.5f, pulse = Mathf.Repeat(ph * 2f, 1f) < 0.35f || Mathf.Repeat(ph * 2f, 1f) is > 0.5f and < 0.85f;
+            Color r = new Color(1f, 0.05f, 0.03f), b = new Color(0.1f, 0.25f, 1f);
+            rig.red.SetColor("_BaseColor", redOn && pulse ? r : new Color(0.3f, 0.05f, 0.05f));
+            rig.red.SetColor("_EmissionColor", redOn && pulse ? r * 6f : Color.black);
+            rig.blue.SetColor("_BaseColor", !redOn && pulse ? b : new Color(0.05f, 0.07f, 0.3f));
+            rig.blue.SetColor("_EmissionColor", !redOn && pulse ? b * 6f : Color.black);
+            rig.red.EnableKeyword("_EMISSION"); rig.blue.EnableKeyword("_EMISSION");
+            rig.flash.color = redOn ? r : b;
+            rig.flash.intensity = pulse ? (night ? 6f : 1.5f) : 0f;
+            if (Application.isPlaying && !rig.siren.isPlaying) { rig.siren.time = Mathf.Repeat(time, rig.siren.clip.length); rig.siren.Play(); }
+        }
+
+        /// <summary>A wail: the pitch rising and falling between 650 and 1450 Hz every 3.2 s, a sine with some
+        /// of its odd harmonics (the horn's edge), two cycles so the loop joins.</summary>
+        static AudioClip Wail()
+        {
+            if (wail != null) return wail;
+            const int RATE = 22050; const float LEN = 6.4f;
+            int n = Mathf.RoundToInt(RATE * LEN);
+            var data = new float[n];
+            double phase = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = i / (float)RATE;
+                float f = 1050f - 400f * Mathf.Cos(2f * Mathf.PI * t / 3.2f);
+                phase += 2.0 * System.Math.PI * f / RATE;
+                float s = Mathf.Sin((float)phase), s3 = Mathf.Sin((float)(3.0 * phase)), s5 = Mathf.Sin((float)(5.0 * phase));
+                data[i] = 0.42f * (s + 0.28f * s3 + 0.12f * s5);
+            }
+            wail = AudioClip.Create("Siren wail", n, 1, RATE, false);
+            wail.SetData(data, 0);
+            return wail;
+        }
+    }
+}

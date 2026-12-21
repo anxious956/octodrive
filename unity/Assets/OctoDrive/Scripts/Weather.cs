@@ -64,10 +64,40 @@ namespace OctoDrive
         /// (power, reach) and the night exposure.</summary>
         /// (Round 14: at 22 the beams hardly showed on the road ahead and the lamps left no pool below them; a
         /// Turkish street at night is lit every 25-30 m, the dipped beams reach some 40-50 m.)
-        public static float HeadPower = 160f, LampPower = 320f, LampRange = 20f, NightExposure = 0.1f, HeadPitch = 3f;
+        public static float HeadPower = 650f, LampPower = 320f, LampRange = 20f, NightExposure = 0.1f, HeadPitch = 0f;
+        public static bool BeamCookie = true, BeamFlip;
+        public static void ResetBeam() { lowBeam = null; }
 
         readonly List<UnityEngine.Light> streetLights = new List<UnityEngine.Light>();
         readonly List<UnityEngine.Light> headlights = new List<UnityEngine.Light>();
+
+        static Texture2D lowBeam;
+        /// <summary>A dipped beam's pattern, as a cookie over a level 64-degree spot: nothing above a cut-off a
+        /// degree under the horizon, brightest just below it and falling off as (2/a)^2.7 with the angle a down, so
+        /// the road is lit about evenly from 5 to 40 m (a plain cone, aimed down, piled its light on the 3 m in
+        /// front of the bumper, which from behind the bonnet hides: the critic, round 16). Some 20 degrees each
+        /// side, fading out by 30.</summary>
+        static Texture2D LowBeam()
+        {
+            if (lowBeam != null) return lowBeam;
+            const int N = 256;
+            var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { name = "Low beam", wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[N * N];
+            float half = Mathf.Tan(32f * Mathf.Deg2Rad);
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float tx = ((x + 0.5f) / N * 2f - 1f) * half, ty = ((y + 0.5f) / N * 2f - 1f) * half;
+                    float side = Mathf.Atan(tx) * Mathf.Rad2Deg, down = (BeamFlip ? 1f : -1f) * Mathf.Atan(ty) * Mathf.Rad2Deg;
+                    float cut = Mathf.SmoothStep(0f, 1f, (down - 0.6f) / 0.8f);
+                    float fall = Mathf.Min(1f, Mathf.Pow(2f / Mathf.Max(down, 0.1f), 2.7f)) * 0.85f + 0.15f * Mathf.Clamp01(1f - down / 25f);
+                    float wide = 1f - Mathf.SmoothStep(0f, 1f, (Mathf.Abs(side) - 20f) / 10f);
+                    float v = cut * fall * wide;
+                    px[y * N + x] = new Color(v, v, v, v);
+                }
+            tex.SetPixels(px); tex.Apply(false);
+            return lowBeam = tex;
+        }
         // Headlights for the traffic cars nearest the camera (a few lights, moved from car to car).
         readonly List<UnityEngine.Light> carLights = new List<UnityEngine.Light>();
         public List<Npc> trafficCars;
@@ -142,7 +172,6 @@ namespace OctoDrive
                 go.transform.localRotation = Quaternion.Euler(7f, sx * 3f, 0f); // dipped: the beam meets the road ~5 m out, below a car ahead's boot
                 var light = go.AddComponent<UnityEngine.Light>();
                 light.type = LightType.Spot;
-                light.spotAngle = 44f; light.innerSpotAngle = 10f;
                 light.range = 60f; light.color = new Color(1f, 0.90f, 0.78f); // about 4500 K: a cold white turned blue paint neon
                 light.shadows = LightShadows.None;
                 headlights.Add(light);
@@ -467,8 +496,11 @@ namespace OctoDrive
             foreach (var l in headlights)
             {
                 l.enabled = p.lights; l.intensity = HeadPower;
+                l.cookie = BeamCookie ? LowBeam() : null;
+                l.spotAngle = BeamCookie ? 64f : 44f; l.innerSpotAngle = BeamCookie ? 60f : 10f;
                 // Aimed a few degrees down, so the bright middle lands some 15 m out and the beam runs on to 40-50 m
                 // (at 7 degrees it met the road 5 m ahead, under the bonnet as seen from behind).
+                // The low-beam pattern (LowBeam) does the aiming: level, with the cut-off just under the horizon.
                 var e = l.transform.localEulerAngles; l.transform.localRotation = Quaternion.Euler(HeadPitch, e.y, 0f);
                 l.range = 70f;
             } // test frames with each light off showed it: at 60-420 the back of a car 6-8 m ahead burned cyan-white
@@ -525,6 +557,9 @@ namespace OctoDrive
                     var tc = i < trafficCars.Count ? trafficCars[i] : null;
                     bool on = tc != null;
                     carLights[i].gameObject.SetActive(on);
+                    // A bus's lamps stand 2.2 m apart: one wider beam covers both sides of its front (the narrow one
+                    // lit only the road ahead of one of them; the critic, round 16).
+                    if (on) carLights[i].spotAngle = tc.Bus ? 62f : 40f;
                     // From the car's pose in the simulator: the detailed model's own transform is not nose-forward.
                     if (on) carLights[i].transform.SetPositionAndRotation(
                         World.ToUnity(tc.x + Mathf.Sin(tc.heading) * (tc.halfL - 0.1f), 0.66f, tc.z + Mathf.Cos(tc.heading) * (tc.halfL - 0.1f)),

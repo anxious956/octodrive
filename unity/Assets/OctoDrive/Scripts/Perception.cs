@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace OctoDrive
 {
-    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works, Bike, Moto, Bus, Animal }
+    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works, Bike, Moto, Bus, Animal, Ambulance, FireEngine }
 
     public class Track
     {
@@ -24,6 +24,8 @@ namespace OctoDrive
         public bool crossing;
         /// <summary>The car we follow (drawn in blue, as Tesla's screen does).</summary>
         public bool lead;
+        /// <summary>An ambulance or fire engine with its lights going.</summary>
+        public bool siren;
         /// <summary>Shown on the screen: seen on 3 of the last 5 looks, and until 5 are missed.</summary>
         public bool shown; internal int hits;
         internal bool mislabel;
@@ -57,7 +59,7 @@ namespace OctoDrive
         List<Rect> parked;
 
         /// <summary>Counts by class of what is seen now, for the screen's summary line.</summary>
-        public readonly int[] counts = new int[12];
+        public readonly int[] counts = new int[Enum.GetValues(typeof(Kind)).Length];
 
         public void Update(Simulation sim, float dt)
         {
@@ -99,9 +101,9 @@ namespace OctoDrive
                 if (!CarInRange(n.x, n.z, out float d)) continue;
                 // (A tree trunk, a post or a bin hides none of a car: only buildings, walls, kiosks, parked cars.)
                 if (!Clear(sim.obstacles, ax, az, n.x, n.z, null, CAR_HIDER, true)) continue;
-                var kind = n.Bus ? Kind.Bus : n.Bike ? Kind.Bike : n.Moto ? Kind.Moto : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
+                var kind = n.Ems ? (n.ev == 2 ? Kind.FireEngine : Kind.Ambulance) : n.Bus ? Kind.Bus : n.Bike ? Kind.Bike : n.Moto ? Kind.Moto : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
                 if ((n.Bike || n.Moto) && d > 60f * visibility) continue; // small: seen nearer than a car
-                See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false);
+                See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false).siren = n.siren;
             }
             // Things standing in the road: a double-parked van, roadworks behind cones.
             foreach (var b in sim.traffic.blockers)

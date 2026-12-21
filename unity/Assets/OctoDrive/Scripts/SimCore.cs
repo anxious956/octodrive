@@ -896,7 +896,13 @@ namespace OctoDrive
         /// car driving: a van double-parked with its hazards on (kind 1), or roadworks behind cones (kind 2).</summary>
         public float halfL = World.CAR_HALF_L, halfW = World.CAR_HALF_W;
         public bool still; public int kind;
-        public const int CAR = 0, VAN = 1, WORKS = 2, BIKE = 3, MOTO = 4, BUS = 5;
+        public const int CAR = 0, VAN = 1, WORKS = 2, BIKE = 3, MOTO = 4, BUS = 5, EMS = 6;
+        /// <summary>An ambulance (ev 1) or a fire engine (ev 2), on a call with its siren and lights on (`siren`) part
+        /// of the time; then it keeps to the inner lane at up to 15 m/s and goes straight on, and the traffic ahead of
+        /// it moves over to the kerb lane, or slows there and pulls in to the kerb (`pull`, 0..1). It stops for red
+        /// lights all the same. `yieldEv`: one is coming up behind this car.</summary>
+        public int ev; public bool siren, yieldEv; public float sirenPhase, vbase, pull;
+        public bool Ems => kind == EMS;
         /// <summary>Its own top speed, kept down by a school's 30 (most drivers a little over it).</summary>
         public float Vcap
         {
@@ -931,6 +937,7 @@ namespace OctoDrive
                 dOff = (b - a) * 6f * t * (1f - t) / CHANGE_TIME; // sideways speed, to turn the car into the move
             }
             if (split > 0f) off = Mathf.Lerp(off, (World.LANE_OFFSETS[0] + World.LANE_OFFSETS[1]) / 2f, split); // the line between the lanes
+            if (pull > 0f && lane == 1) off += 0.55f * pull * pull * (3f - 2f * pull); // in to the kerb for a siren
             float vv = Mathf.Max(v, 3f);
             if (axis == Axis.NS) { x = r - dir * off; z = s; heading = Mathf.Atan2(-dir * dOff, dir * vv); }
             else { x = s; z = r + dir * off; heading = Mathf.Atan2(dir * vv, dir * dOff); }
@@ -984,6 +991,17 @@ namespace OctoDrive
                     Spawn(buses, st.axis, st.road, st.dir, avoid, -10f, World.CITY + 10f, Npc.BUS);
                 }
             }
+            // An ambulance and a fire engine, each on a call (siren on) for 100 s in every 240.
+            if (hazards && WithEmergency)
+            {
+                var ems = new Rng(9431u + salt);
+                for (int i = 0; i < 2; i++)
+                {
+                    var axis = ems.Next() < 0.5f ? Axis.NS : Axis.EW;
+                    int road = Mathf.FloorToInt(ems.Next() * World.N_ROADS) % World.N_ROADS;
+                    Spawn(ems, axis, road, ems.Next() < 0.5f ? 1 : -1, avoid, -10f, World.CITY + 10f, Npc.EMS);
+                }
+            }
             // Most of each road runs through empty outskirts, so the city itself looked deserted: two more
             // cars per direction inside the city. Their own random stream keeps the first ones where they were.
             var town = new Rng(9137u + salt);
@@ -1029,6 +1047,28 @@ namespace OctoDrive
         readonly Rng riderRng;
         /// <summary>For tests: a day without the buses (to replay a day from before they came).</summary>
         public static bool WithBuses = true;
+        /// <summary>For tests: a day without the ambulance and fire engine; and one with their sirens on all the time.</summary>
+        public static bool WithEmergency = true, SirenAlways;
+        public const float SIREN_CYCLE = 240f, SIREN_ON = 100f, EV_SPEED = 15f;
+        int emsMade;
+        /// <summary>Seconds a siren was held up by a car in its lane ahead within 25 m (not at a red), the ego car apart.</summary>
+        public float evHeldByTraffic;
+        readonly List<Npc> sirens = new List<Npc>();
+        /// <summary>A siren on the same road and way, behind (x, z) within `range` m or still alongside (its distance,
+        /// negative alongside; else +inf).</summary>
+        public float SirenBehind(Axis axis, int road, int dir, float along, float range, out Npc which)
+        {
+            float best = float.PositiveInfinity; which = null;
+            foreach (var e in sirens)
+            {
+                if (e.axis != axis || e.road != road || e.dir != dir || e.turning) continue;
+                // (Till it is clearly past: alongside, the car it is passing kept its speed and the siren could not
+                // get back in front of it.)
+                float d = (along - e.s) * dir;
+                if (d > -(e.halfL + World.CAR_HALF_L + 3f) && d < range && d < best) { best = d; which = e; }
+            }
+            return best;
+        }
 
         /// <summary>Bus stops two thirds along some blocks (clear of the zebra a third along), none where roadworks or a
         /// van stand on that side of the block.</summary>
@@ -1066,11 +1106,13 @@ namespace OctoDrive
                 var npc = bike ? new Npc { axis = axis, road = road, dir = dir, lane = lane, s = s, vmax = 4f + rnd.Next() * 2f, kind = Npc.BIKE, halfL = 0.9f, halfW = 0.35f }
                         : kind == Npc.BUS ? new Npc { axis = axis, road = road, dir = dir, lane = 1, s = s, vmax = 9f + rnd.Next() * 2f, kind = Npc.BUS, halfL = 6f, halfW = 1.25f }
                         : kind == Npc.MOTO ? new Npc { axis = axis, road = road, dir = dir, lane = lane, s = s, vmax = 11f + rnd.Next() * 4f, kind = Npc.MOTO, halfL = 1.05f, halfW = 0.42f }
+                        : kind == Npc.EMS ? new Npc { axis = axis, road = road, dir = dir, lane = 0, s = s, vmax = 12f, kind = Npc.EMS, ev = emsMade % 2 + 1, halfL = emsMade % 2 == 0 ? 2.9f : 4.4f, halfW = emsMade % 2 == 0 ? 1.05f : 1.25f, sirenPhase = rnd.Next() * SIREN_CYCLE }
                                : new Npc { axis = axis, road = road, dir = dir, lane = lane, s = s, vmax = 11f + rnd.Next() * 3.5f }; // 40-52 km/h in a 50
                 npc.paint = Mathf.FloorToInt(rnd.Next() * PAINTS);
                 npc.Place();
                 if (Mathf.Sqrt((npc.x - avoid.X) * (npc.x - avoid.X) + (npc.z - avoid.Z) * (npc.z - avoid.Z)) < 30f) continue;
-                npc.v = npc.vmax * 0.7f;
+                npc.v = npc.vmax * 0.7f; npc.vbase = npc.vmax;
+                if (kind == Npc.EMS) emsMade++;
                 npcs.Add(npc);
                 return;
             }
@@ -1520,8 +1562,25 @@ namespace OctoDrive
         public void Update(float dt, float t, IPose ego)
         {
             egoPose = ego; lastT = t; Signals.Now = t;
+            sirens.Clear();
+            foreach (var n in npcs)
+                if (n.Ems)
+                {
+                    n.siren = SirenAlways || Mathf.Repeat(t + n.sirenPhase, SIREN_CYCLE) < SIREN_ON;
+                    n.vmax = n.siren ? EV_SPEED : n.vbase;
+                    if (n.siren) { if (!n.turning) n.turn = 0; sirens.Add(n); }
+                }
             foreach (var n in npcs)
             {
+                // A siren coming up behind: within 70 m, to move over or slow; within 110 m, not to pull out into its lane.
+                n.yieldEv = false;
+                Npc sirenCar = null;
+                float sirenD = n.Ems || n.turning ? float.PositiveInfinity : SirenBehind(n.axis, n.road, n.dir, n.s, 110f, out sirenCar);
+                // (Out of whichever lane it is in: one held up in the kerb lane behind a car slowing there for it
+                // crawled behind it for good.)
+                int sirenLane = sirenCar == null ? 0 : sirenCar.laneT < 1f ? sirenCar.lane : sirenCar.lane;
+                n.yieldEv = sirenD < 70f;
+                n.pull = Mathf.MoveTowards(n.pull, n.yieldEv && n.lane == 1 && sirenLane == 0 && n.laneT >= 1f ? 1f : 0f, dt / 1.5f);
                 n.standT = n.v < 0.3f ? n.standT + dt : 0f;
                 if (n.turning) { StepTurn(n, dt, ego); continue; }
                 if (n.Bus && n.dwell > 0f)
@@ -1547,7 +1606,7 @@ namespace OctoDrive
                             if (people != null && riderRng.Next() < 0.25f) people.Release(i, riderRng.Next() > 0.33f, 2f + riderRng.Next() * 3f);
                         }
                     }
-                bool blockedAhead = false;
+                bool blockedAhead = false, emsBlocked = false;
                 bool splitting = n.Moto && n.split > 0.5f;
                 foreach (var o in everything)
                 {
@@ -1570,6 +1629,8 @@ namespace OctoDrive
                         if (n.Bike && o.v < 0.5f && !o.Bike && ahead0 - o.halfL < 12f && n.v < 0.5f) n.waited += dt; // stuck behind a car that stands
                     }
                     // (A car mid lane change reaches into the lane it is moving to: those behind there see it too.)
+                    if (n.Ems && n.siren && !o.still && o.lane == n.lane && ahead0 > 0f && ahead0 < 25f && n.v < 6f && !o.braking) evHeldByTraffic += dt;
+                    if (n.Ems && n.siren && !o.still && o.lane == n.lane && ahead0 > 0f && ahead0 - o.halfL - n.halfL < 15f && o.v < 4f && n.lane == 0) emsBlocked = true;
                 }
                 float sin = Mathf.Sin(n.heading), cos = Mathf.Cos(n.heading);
                 float dx = ego.X - n.x, dz = ego.Z - n.z;
@@ -1596,8 +1657,18 @@ namespace OctoDrive
                 n.waited = egoBlocks && n.v < 0.5f ? n.waited + dt : 0f;
                 // Roadworks or a double-parked van ahead in this lane: over into the other one as soon as it is free.
                 if (blockedAhead && n.laneT >= 1f) n.waited = 6f;
+                // A siren behind: out of the inner lane as soon as the kerb lane is free; in the kerb lane, slow to a
+                // walk and in to the kerb till it has gone by. On a call itself: back into the inner lane.
+                if (n.yieldEv && n.laneT >= 1f)
+                {
+                    if (n.lane == sirenLane) n.waited = 6f;
+                    else if (sirenCar.v > 2f) acc = Mathf.Min(acc, Idm.Follow(n.v, 2.5f, float.PositiveInfinity, 0f));
+                }
+                if (n.Ems && n.siren && n.laneT >= 1f && (n.lane == 1 && !blockedAhead || n.lane == 0 && emsBlocked)) n.waited = 6f; // (round one that cannot get out of its way)
                 // A bicycle goes round only things standing in its way, and back to the kerb as soon as it can.
                 bool bikeBack = (n.Bike || n.Bus) && n.lane == 0 && !blockedAhead;
+                // (Never out into the inner lane with a siren coming up behind.)
+                if (!n.Ems && n.lane != sirenLane && sirenD < 110f) { n.waited = 0f; bikeBack = false; }
                 if ((n.waited > 5f || bikeBack) && n.laneT >= 1f)
                 {
                     int other = 1 - n.lane;
@@ -2133,6 +2204,33 @@ namespace OctoDrive
         float unseenT = -1f, creepTo;
         /// <summary>Someone on or by the crossing over this side road at junction k (the car may not roll onto it).</summary>
         float crossHeld;
+        /// <summary>A siren behind on this road (its distance, +inf none), for the screen; time an ambulance or fire
+        /// engine was held up right behind this car in its lane (not at a red), the times that went on over 4 s
+        /// (did not make way), and how many came up behind it (tests).</summary>
+        public float sirenBehind = float.PositiveInfinity, evHeld; public int evNoYield, evMet; public Npc sirenCar;
+        float evRun; bool evNear;
+        Command YieldToSiren(Command c, float dt)
+        {
+            float s = route.Along(ego.x, ego.z);
+            sirenBehind = traffic.SirenBehind(route.axis, route.road, route.dir, s, 110f, out sirenCar);
+            bool near = sirenBehind < 70f;
+            if (near && !evNear) evMet++;
+            evNear = near;
+            // In the kerb lane with one behind: slow to a walk, out of the junctions (never stopping in one, nor
+            // on a crossing at a red: a car waiting at the line stays there).
+            // (Only while it is coming on: one standing at a red behind is no reason to crawl.)
+            if (sirenBehind < 50f && sirenCar.v > 2f && route.lane != sirenCar.lane && !route.Changing && !plan.active && !InJunction(s) && !InJunction(s + route.dir * 10f))
+                c.accel = Mathf.Min(c.accel, Mathf.Max(-3f, (2.5f - ego.v) * 1.2f));
+            // Held up: one right behind in this lane, close and slow, with this car not itself held by a red ahead.
+            bool held = false;
+            if (sirenCar != null && sirenCar.lane == route.lane && sirenCar.laneT >= 1f && !route.Changing && sirenBehind - sirenCar.halfL - egoHalfL < 25f && sirenCar.v < 6f)
+            {
+                var stop = route.NextStop(s);
+                held = !(stop.cross >= 0 && stop.dist < 40f && route.LightAt(stop.cross, time) != Light.Green);
+            }
+            if (held) { evHeld += dt; if (evRun < 4f && evRun + dt >= 4f) evNoYield++; evRun += dt; } else evRun = 0f;
+            return c;
+        }
         /// <summary>When and where it last gave up a busy main road and turned right instead, and how often (tests).</summary>
         public float rerouteT = -99f; public int rerouteAt = -1, reroutes;
         public bool CrossingBusy(int k, bool waiting = true)
@@ -2294,6 +2392,7 @@ namespace OctoDrive
                 Autopilot.View = DriveOnPerception ? view ??= (n => { var tr = perception.Of(n); return tr == null ? null : new Pose(tr.x, tr.z, tr.heading, tr.v); }) : null;
                 EgoSideRoad(dt); EgoCourtesy();
                 lastCommand = backingUp ? BackUp() : Arrive(Autopilot.Expert(ego, route, traffic.everything, time, people, plan));
+                if (!backingUp) lastCommand = YieldToSiren(lastCommand, dt);
             }
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
             ego.Update(dt, lastCommand);
@@ -2913,6 +3012,15 @@ namespace OctoDrive
         }
 
         /// <summary>A random start on a road inside the city (the outskirts are empty), for a new Play.</summary>
+        /// <summary>For the captures: forget what the car was doing (backing up, waiting to go round, a turn) after
+        /// it has been put somewhere new.</summary>
+        public void ClearDrive()
+        {
+            backingUp = false; stuckFor = 0f; laneHold = 0f; changeStall = 0f;
+            plan.at = -1; plan.turn = 0; plan.active = false; plan.go = false;
+            Signals.EgoGoI = Signals.EgoGoJ = -1; egoGoK = -1; egoLineWait = 0f;
+        }
+
         public void StartSomewhere()
         {
             for (int i = 0; i < 60; i++)
@@ -3097,7 +3205,13 @@ namespace OctoDrive
 
             int want = 1;
             bool overtake = false;
-            if (stuckFor > STUCK_WAIT)
+            // A siren coming up behind: into the kerb lane and stay there till it has gone by (the law, and the
+            // critic, round 16); never out of it while one is within 110 m.
+            float sirenD = traffic.SirenBehind(route.axis, route.road, route.dir, s, 110f, out var siren);
+            // (Out of whichever lane it is in: it may come up the kerb lane round one that could not move over.)
+            if (sirenD < 110f && route.lane != siren.lane) return;
+            if (sirenD < 80f) want = 1 - siren.lane;
+            else if (stuckFor > STUCK_WAIT)
             {
                 // Going round it: a turn this side of it is given up.
                 if (plan.turn != 0 && plan.at >= 0) Autopilot.PlanTurn(plan, route, plan.at, 0);

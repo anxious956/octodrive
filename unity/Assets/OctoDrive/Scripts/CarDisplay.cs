@@ -156,7 +156,7 @@ namespace OctoDrive
             limitKmh = Mathf.RoundToInt(World.LimitAt(sim.route.axis, sim.route.road, sim.route.dir, sim.route.Along(e.x, e.z)) * 3.6f);
             sightM = Mathf.Min(sim.sightPeople, sim.sightAnimals);
             ego.transform.SetPositionAndRotation(V(e.x, 0.02f, e.z), Yaw(e.heading));
-            ShowTracks(sim.perception);
+            ShowTracks(sim.perception, sim.time);
 
             // The planned path: along the lane, up to the stop line when the car must stop.
             var r = sim.route;
@@ -216,6 +216,9 @@ namespace OctoDrive
             if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
             else if (sim.time - sim.arrivedAt < 4f) status = "Arrived";
             statusDone:
+            // A siren behind outranks the rest: out of its lane, or slowing in the other one till it is by.
+            if (sim.sirenBehind < 110f && sim.sirenCar != null)
+                status = (sim.sirenCar.ev == 2 ? "Fire engine" : "Ambulance") + (sim.route.lane != sim.sirenCar.lane ? " behind · making way" : " behind · moving over");
 
             // Low behind the car, as Tesla's screen: 8 m back, 4.5 m up, looking down the road. The view turns
             // after the car a little late, so a lane change reads as the car moving, not the world swinging.
@@ -244,6 +247,13 @@ namespace OctoDrive
             if (length < 0.5f) return;
             pathMesh.SetVertices(verts); pathMesh.SetTriangles(tris, 0);
             pathMesh.RecalculateBounds();
+        }
+
+        static Material sirenBlue;
+        static Material SirenBlue()
+        {
+            if (sirenBlue == null) { sirenBlue = new Material(Look.Get("VizGo")) { name = "VizSirenBlue" }; sirenBlue.SetColor("_BaseColor", new Color(0.15f, 0.35f, 1f)); }
+            return sirenBlue;
         }
 
         GameObject Icon(Kind k)
@@ -298,6 +308,21 @@ namespace OctoDrive
                     foreach (float z in new[] { -3.6f, 3.9f })
                         foreach (float x in new[] { -1.15f, 1.15f })
                             Look.Part(go, Look.Cylinder, dark, new Vector3(x, 0.5f, z), new Vector3(1f, 0.12f, 1f)).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                    return go;
+                }
+                case Kind.Ambulance:
+                case Kind.FireEngine:
+                {
+                    // Boxy, white or red, with the light bar on the roof that flashes red and blue on a call.
+                    bool fire = k == Kind.FireEngine;
+                    float L = fire ? 8.8f : 5.8f, W = fire ? 2.5f : 2.1f, H = fire ? 3.0f : 2.6f;
+                    var go = LeadMark(new GameObject(fire ? "Seen fire engine" : "Seen ambulance"), W + 0.4f, L + 0.6f);
+                    var body = fire ? Look.Get("VizStop") : Look.Get("VizPerson");
+                    Look.Part(go, Look.Cube, body, new Vector3(0f, H / 2f + 0.2f, 0f), new Vector3(W, H, L));
+                    Look.Part(go, Look.Cube, Look.Get("VizLine"), new Vector3(0f, H * 0.62f, L / 2f - 0.6f), new Vector3(W + 0.02f, 0.6f, 1.0f)); // the cab's windows
+                    if (!fire) Look.Part(go, Look.Cube, Look.Get("VizStop"), new Vector3(0f, H * 0.42f, -0.5f), new Vector3(W + 0.03f, 0.22f, L - 1.6f)); // the red band
+                    Look.Part(go, Look.Cube, Look.Get("VizStop"), new Vector3(-0.4f, H + 0.3f, L / 2f - 1.2f), new Vector3(0.7f, 0.2f, 0.35f)).name = "Bar L";
+                    Look.Part(go, Look.Cube, SirenBlue(), new Vector3(0.4f, H + 0.3f, L / 2f - 1.2f), new Vector3(0.7f, 0.2f, 0.35f)).name = "Bar R";
                     return go;
                 }
                 case Kind.Moto:
@@ -366,7 +391,7 @@ namespace OctoDrive
 
         Light? shownLight;
 
-        void ShowTracks(Perception p)
+        void ShowTracks(Perception p, float now)
         {
             shownLight = null;
             foreach (Kind k in System.Enum.GetValues(typeof(Kind))) used[k] = 0;
@@ -396,6 +421,14 @@ namespace OctoDrive
                     var want = t.crossing ? warn : Look.Get(t.kind == Kind.Pedestrian ? "VizPerson" : "VizChild");
                     foreach (var r in icon.GetComponentsInChildren<Renderer>()) r.sharedMaterial = want;
                 }
+                if (t.kind == Kind.Ambulance || t.kind == Kind.FireEngine)
+                {
+                    // On a call: the bar's halves swap red and blue four times a second; off it, both dark.
+                    bool flip = Mathf.Repeat(now * 4f, 2f) < 1f;
+                    var l = icon.transform.Find("Bar L").GetComponent<Renderer>(); var r = icon.transform.Find("Bar R").GetComponent<Renderer>();
+                    l.sharedMaterial = !t.siren ? Look.Get("VizLine") : flip ? Look.Get("VizStop") : SirenBlue();
+                    r.sharedMaterial = !t.siren ? Look.Get("VizLine") : flip ? SirenBlue() : Look.Get("VizStop");
+                }
                 if (t.kind == Kind.Light)
                     icon.transform.Find("Lamp").GetComponent<Renderer>().sharedMaterial = Look.Get(t.light == Light.Green ? "VizGo" : t.light == Light.Yellow ? "LampYellow" : "VizStop");
             }
@@ -403,7 +436,8 @@ namespace OctoDrive
                 for (int i = used[pair.Key]; i < pair.Value.Count; i++) pair.Value[i].SetActive(false);
             var c = p.counts;
             int cars = c[(int)Kind.Car] + c[(int)Kind.Taxi], people = c[(int)Kind.Pedestrian] + c[(int)Kind.Child];
-            string extra = (c[(int)Kind.Bus] > 0 ? $" · {c[(int)Kind.Bus]} bus" : "") + (c[(int)Kind.Moto] > 0 ? $" · {c[(int)Kind.Moto]} motorbike" : "") + (c[(int)Kind.Bike] > 0 ? $" · {c[(int)Kind.Bike]} cyclist" : "") + (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "") + (c[(int)Kind.Animal] > 0 ? $" · {c[(int)Kind.Animal]} animal" : "");
+            string extra = (c[(int)Kind.Bus] > 0 ? $" · {c[(int)Kind.Bus]} bus" : "") + (c[(int)Kind.Moto] > 0 ? $" · {c[(int)Kind.Moto]} motorbike" : "") + (c[(int)Kind.Bike] > 0 ? $" · {c[(int)Kind.Bike]} cyclist" : "") + (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "") + (c[(int)Kind.Animal] > 0 ? $" · {c[(int)Kind.Animal]} animal" : "")
+                         + (c[(int)Kind.Ambulance] > 0 ? " · ambulance" : "") + (c[(int)Kind.FireEngine] > 0 ? " · fire engine" : "");
             seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}{extra}";
         }
 

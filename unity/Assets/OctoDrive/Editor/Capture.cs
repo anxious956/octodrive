@@ -500,20 +500,26 @@ namespace OctoDrive.EditorTools
             var s = sim.sim;
             s.route = new Route { axis = Axis.NS, road = 2, dir = 1, lane = 1 };
             s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false;
-            var p0 = s.route.Point(World.RoadPos(2) + 20f); s.PlaceEgo(p0.x, p0.y, s.route.Heading(), 0f);
+            // Between two lamps (12 and 36 m past the kerb), the road ahead clear.
+            var p0 = s.route.Point(World.RoadPos(2) + World.HALF + 22f); s.PlaceEgo(p0.x, p0.y, s.route.Heading(), 0f);
             sim.Advance(0.5f);
-            var sets = new (string n, float head, float lamp, float range, float exp, float pitch)[]
+            var sets = new (string n, float head, float lamp, float range, float exp, float pitch, bool ck, bool flip)[]
             {
-                ("old", 22f, 170f, 13f, -0.3f, 7f), ("p7", 160f, 320f, 20f, 0.1f, 7f), ("p3", 160f, 320f, 20f, 0.1f, 3f), ("p2", 220f, 320f, 20f, 0.1f, 2f),
+                ("cone3", 160f, 320f, 20f, 0.1f, 3f, false, false), ("ck500", 500f, 320f, 20f, 0.1f, 0f, true, false), ("ck500f", 500f, 320f, 20f, 0.1f, 0f, true, true), ("ck1500", 1500f, 320f, 20f, 0.1f, 0f, true, false),
             };
             foreach (var t in sets)
             {
-                Weather.HeadPower = t.head; Weather.LampPower = t.lamp; Weather.LampRange = t.range; Weather.NightExposure = t.exp; Weather.HeadPitch = t.pitch;
+                Weather.BeamFlip = t.flip; Weather.ResetBeam();
+                Weather.BeamCookie = t.ck; Weather.HeadPower = t.head; Weather.LampPower = t.lamp; Weather.LampRange = t.range; Weather.NightExposure = t.exp; Weather.HeadPitch = t.pitch;
                 sim.mood = Mood.Day; sim.Sync(true);
                 Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "lab-" + t.n);
                 Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Night, "lab-low-" + t.n);
+                var ec = sim.egoCar.transform; var cm = sim.mainCamera.transform;
+                cm.position = ec.position - ec.forward * 3f - ec.right * 3.5f + Vector3.up * 5.5f;
+                cm.rotation = Quaternion.LookRotation(ec.position + ec.forward * 16f - cm.position);
+                RenderTo(sim, "lab-high-" + t.n);
             }
-            Weather.HeadPower = 160f; Weather.LampPower = 320f; Weather.LampRange = 20f; Weather.NightExposure = 0.1f; Weather.HeadPitch = 3f;
+            Weather.HeadPower = 650f; Weather.LampPower = 320f; Weather.LampRange = 20f; Weather.NightExposure = 0.1f; Weather.HeadPitch = 0f; Weather.BeamCookie = true; Weather.BeamFlip = false; Weather.ResetBeam();
             Debug.Log("OctoDrive night lab done");
         }
 
@@ -688,6 +694,63 @@ namespace OctoDrive.EditorTools
             }
             else Debug.Log("OctoDrive bus: none at a stop in 120 s");
             AnimalShots(sim);
+            EmsShots(sim);
+        }
+
+        /// <summary>The ambulance and the fire engine on a call, coming up behind our car mid block: the screen as
+        /// it moves over, the view from behind them, and them going by (the fire engine at night).</summary>
+        public static void EmsOnly()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            DynamicGI.UpdateEnvironment();
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(11);
+            Directory.CreateDirectory("Captures");
+            EmsShots(sim);
+            Debug.Log("OctoDrive EMS shots done");
+        }
+
+        static void EmsShots(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            Traffic.SirenAlways = true;
+            foreach (int ev in new[] { 1, 2 })
+            {
+                var em = s.traffic.npcs.Find(n => n.Ems && n.ev == ev);
+                if (em == null) { Debug.Log("OctoDrive EMS: none " + ev); continue; }
+                // A stretch with nothing standing in it (earlier shots move vans and roadworks about), the other
+                // emergency vehicle out of the way.
+                bool found = false; Route r = default; float s0 = 0f;
+                for (int road = 1; road < World.N_ROADS - 1 && !found; road++)
+                    for (int span = 1; span < World.N_ROADS - 2 && !found; span++)
+                    {
+                        float a0 = World.RoadPos(span) + World.HALF + 30f;
+                        bool clear = !s.traffic.blockers.Exists(b => b.axis == Axis.NS && b.road == road && b.dir == 1 && b.s > a0 - 60f && b.s < a0 + 120f);
+                        if (clear && (ev == 1 || road != 2)) { r = new Route { axis = Axis.NS, road = road, dir = 1, lane = 0 }; s0 = a0; found = true; }
+                    }
+                if (!found) { Debug.Log("OctoDrive EMS: no clear stretch"); continue; }
+                foreach (var other in s.traffic.npcs) if (other.Ems && other != em) { other.axis = Axis.EW; other.road = 0; other.s = 5f; other.lane = 0; other.laneT = 1f; other.turning = false; other.Place(); }
+                s.route = r; s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false; s.egoTurns = false;
+                float park = s0 + 110f;
+                foreach (var n in s.traffic.npcs)
+                    if (n != em && n.axis == r.axis && n.road == r.road && n.dir == r.dir && Mathf.Abs(n.s - s0) < 90f) { n.turning = false; n.turn = 0; n.s = park; n.lane = 1; n.laneT = 1f; n.v = 0f; park += 14f; n.Place(); }
+                em.axis = r.axis; em.road = r.road; em.dir = r.dir; em.lane = 0; em.laneT = 1f; em.turning = false; em.turn = 0; em.plannedFor = -1;
+                em.s = s0 - 32f; em.v = 13f; em.Place();
+                var p = r.Point(s0); s.PlaceEgo(p.x, p.y, r.Heading(), 7f); s.ClearDrive();
+                sim.cameraMode = OctoDriveSim.CameraMode.Chase;
+                for (int i = 0; i < 60 && (s.route.Along(s.ego.x, s.ego.z) - em.s) > 12f; i++) sim.Advance(0.1f);
+                string name = ev == 1 ? "20-ambulance" : "20-fire-engine";
+                var mood = ev == 1 ? Mood.Day : Mood.Night;
+                Shot(sim, OctoDriveSim.CameraMode.Chase, mood, name + "-behind-hud");
+                var cam = sim.mainCamera.transform;
+                cam.position = World.ToUnity(em.x - 2.5f, 3.2f, em.z - 14f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(em.x + 1.5f, 1.2f, em.z + 12f) - cam.position);
+                RenderTo(sim, name + "-from-behind");
+                for (int i = 0; i < 80 && (em.s - s.route.Along(s.ego.x, s.ego.z)) < 9f; i++) sim.Advance(0.1f);
+                Shot(sim, OctoDriveSim.CameraMode.Chase, mood, name + "-past");
+                Debug.Log($"OctoDrive EMS {ev}: ego lane {s.route.lane} v {s.ego.v:0.0}, it {em.s - s.route.Along(s.ego.x, s.ego.z):0.0} m ahead in lane {em.lane}, held {s.evHeld:0.0} s");
+            }
+            Traffic.SirenAlways = false;
         }
 
         /// <summary>A dog and a cat crossing the street mid-block, from a driver's eye height 12 m back, and a dog

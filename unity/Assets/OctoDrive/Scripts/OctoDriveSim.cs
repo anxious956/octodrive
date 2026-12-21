@@ -74,6 +74,11 @@ namespace OctoDrive
             foreach (var n in sim.traffic.npcs)
             {
                 int i = npcCars.Count;
+                if (n.Ems)
+                {
+                    npcCars.Add(Emergency.Build(world.transform, n.ev)); npcBrakes.Add(new List<Renderer>());
+                    continue;
+                }
                 if (n.Bike || n.Moto || n.Bus)
                 {
                     var bike = n.Bus ? Buses.Build(world.transform, i) : n.Moto ? Cyclists.BuildMoto(world.transform, i) : Cyclists.Build(world.transform, i);
@@ -114,7 +119,7 @@ namespace OctoDrive
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade)) weather.Grade = grade;
             weather.AddGlow(city.modelGlow);
-            weather.trafficCars = sim.traffic.npcs.FindAll(n => n.kind == Npc.CAR || n.Bus); // buses light the road too
+            weather.trafficCars = sim.traffic.npcs.FindAll(n => n.kind == Npc.CAR || n.Bus || n.Ems); // buses light the road too
             sim.perception.isTaxi = n => Look.Taxi(Look.Paints[n.paint]);
             display = new CarDisplay();
             display.Build(world.transform, sim);
@@ -351,6 +356,7 @@ namespace OctoDrive
                 if (c.Bike) { Cyclists.Animate(npcCars[n], c.v, dt); continue; }
                 if (c.Moto) { Cyclists.AnimateMoto(npcCars[n], c.v, dt); continue; }
                 if (c.Bus) { Buses.Animate(npcCars[n], c.dwell > 0f, sim.time); continue; }
+                if (c.Ems) { Emergency.Animate(npcCars[n], c.siren, sim.time, mood == Mood.Night); continue; }
                 var wheels = npcCars[n].GetComponent<WheelRig>();
                 if (wheels != null) wheels.Drive(c.v, 0f, dt);
             }
