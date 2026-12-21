@@ -59,12 +59,23 @@ namespace OctoDrive
             var bags = Mats("Bag", Bags, 0.35f);
             Material Pick(Material[] m) => m[Mathf.FloorToInt(rnd.Next() * m.Length) % m.Length];
             var look = new Rng(6287); // a stream of its own, so the colours above stay as they were
+            var school = new Rng(6301); // and the children by the schools another
+            var packs = Mats("School bag", new[] { new Color(0.80f, 0.10f, 0.12f), new Color(0.12f, 0.30f, 0.70f), new Color(0.90f, 0.45f, 0.65f), new Color(0.15f, 0.55f, 0.30f), new Color(0.95f, 0.70f, 0.10f) }, 0.3f);
+            bool NearSchool(Walkers.Walker w)
+            {
+                foreach (var g in World.Schools())
+                    if ((w.x - g.gx) * (w.x - g.gx) + (w.z - g.gz) * (w.z - g.gz) < 60f * 60f) return true;
+                return false;
+            }
             foreach (var w in walkers.all)
             {
                 if (w.animal != 0) continue; // drawn by Animals
                 // 1.55-1.90 m tall (the figure is 1.83 m at scale 1), shoulders +-10%, one in twenty a child.
                 float height = (1.55f + look.Next() * 0.35f) / 1.83f, build = 0.9f + look.Next() * 0.2f;
                 if (look.Next() < 0.05f) height = 0.6f + look.Next() * 0.1f;
+                // By a school half of them are pupils, 1.1-1.4 m, with a satchel on their backs.
+                bool pupil = w.animal == 0 && NearSchool(w) && school.Next() < 0.5f;
+                if (pupil) height = 0.6f + school.Next() * 0.16f;
                 var f = Build(root, Pick(tops), Pick(bottoms), Pick(skins), Pick(hair), shoes[Mathf.FloorToInt(look.Next() * shoes.Length) % shoes.Length], height, build);
                 // Each their own pace: a stride 10% longer or shorter, scaled with height (from the figure count, so
                 // the look stream above is unchanged).
@@ -76,6 +87,12 @@ namespace OctoDrive
                     bool plastic = look.Next() < 0.5f;
                     var bag = bags[plastic ? 0 : 1 + Mathf.FloorToInt(look.Next() * 3f) % 3];
                     Part(hand, Look.Cube, bag, new Vector3(0, -0.56f - (plastic ? 0.2f : 0.14f), 0.02f), plastic ? new Vector3(0.05f, 0.32f, 0.26f) : new Vector3(0.09f, 0.22f, 0.28f), Vector3.zero);
+                }
+                if (pupil)
+                {
+                    var pack = packs[Mathf.FloorToInt(school.Next() * packs.Length) % packs.Length];
+                    Part(f.root, Look.Cube, pack, new Vector3(0f, 1.24f, -0.19f), new Vector3(0.30f, 0.38f, 0.15f), Vector3.zero);
+                    Part(f.root, Look.Cube, pack, new Vector3(0f, 1.06f, -0.2f), new Vector3(0.26f, 0.06f, 0.12f), Vector3.zero);
                 }
                 f.w = w; w.child = height < 0.8f;
                 figures.Add(f);

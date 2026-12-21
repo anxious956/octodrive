@@ -77,6 +77,39 @@ namespace OctoDrive
         public const float LIMIT_TOWN = 50f / 3.6f, LIMIT_SCHOOL = 30f / 3.6f, SIGN_AT = HALF + 10f;
         public static bool School(Axis axis, int road, int span) =>
             MidZebra(axis, road, span) && (road * 2 + span + (axis == Axis.NS ? 0 : 1)) % 3 == 0;
+        /// <summary>A school by a school stretch: block (i, j) beside it, the gate in its fence facing the zebra at
+        /// (gx, gz), (nx, nz) the way out of the gate to the road. The block is the one on the right going up the
+        /// road (the other one at the city's edge); a corner block may front two stretches, with a gate on each.</summary>
+        public struct SchoolSite { public Axis axis; public int road, span, i, j; public float gx, gz, nx, nz; }
+        public const float SCHOOL_FENCE = 5.8f; // from the block's edge
+        static List<SchoolSite> schools;
+        public static List<SchoolSite> Schools()
+        {
+            if (schools != null) return schools;
+            schools = new List<SchoolSite>();
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < N_ROADS; road++)
+                    for (int span = 0; span < N_ROADS - 1; span++)
+                    {
+                        if (!School(axis, road, span)) continue;
+                        var site = new SchoolSite { axis = axis, road = road, span = span };
+                        float edge = RoadPos(road), z = ZebraPos(span);
+                        if (axis == Axis.NS)
+                        {
+                            site.i = road - 1 >= 0 ? road - 1 : road; site.j = span;
+                            float side = site.i == road - 1 ? -1f : 1f;
+                            site.gx = edge + side * (HALF + SCHOOL_FENCE); site.gz = z; site.nx = -side; site.nz = 0f;
+                        }
+                        else
+                        {
+                            site.j = road <= N_ROADS - 2 ? road : road - 1; site.i = span;
+                            float side = site.j == road ? 1f : -1f;
+                            site.gz = edge + side * (HALF + SCHOOL_FENCE); site.gx = z; site.nz = -side; site.nx = 0f;
+                        }
+                        schools.Add(site);
+                    }
+            return schools;
+        }
         public static int SpanAt(float s) => Mathf.FloorToInt(s / PITCH);
         /// <summary>The limit for traffic going `dir` along (axis, road) at `s`.</summary>
         public static float LimitAt(Axis axis, int road, int dir, float s)
@@ -198,6 +231,8 @@ namespace OctoDrive
         }
         /// <summary>The ego car let go from a side road's line at junction (i, j) (-1: none).</summary>
         public static int EgoGoI = -1, EgoGoJ = -1;
+        /// <summary>The junction where the ego car on the main road has stopped to let a side road's car out (-1: none).</summary>
+        public static int EgoCourtesyI = -1, EgoCourtesyJ = -1;
         /// <summary>The time now (set by the traffic each step), for checks that have no clock of their own.</summary>
         public static float Now;
         public const float MAIN_GAP = 5.5f;
@@ -274,6 +309,7 @@ namespace OctoDrive
         {
             int i = axis == Axis.NS ? road : cross, j = axis == Axis.NS ? cross : road;
             if (i == Signals.EgoGoI && j == Signals.EgoGoJ) return Light.Green; // let go from a side road's line
+            if (i == Signals.EgoCourtesyI && j == Signals.EgoCourtesyJ) return Light.Red; // letting one out of it
             return Signals.State(i, j, axis, t);
         }
     }
@@ -321,6 +357,10 @@ namespace OctoDrive
         }
         const float WHEELBASE = 2.9f;
         const float STOP_MARGIN = 1.5f, START_BRAKING = 1.2f, YELLOW_STOP_DECEL = 3f, MAX_BRAKE = 6f, EMERGENCY_BRAKE = 9f;
+
+        /// <summary>Set by the simulation: the ego car has done what a side road's line asks (stood a second at
+        /// DUR, slowed at YOL VER) and waits there for the main road.</summary>
+        public static bool SideLineReady;
 
         public static (float need, float accel) StopBrake(float v, float dist)
         {
@@ -682,7 +722,26 @@ namespace OctoDrive
             if (stop.cross >= 0 && stop.dist < 90f)
             {
                 Light state = r.LightAt(stop.cross, t);
-                var brake = StopBrake(v, stop.dist);
+                float sd = stop.dist;
+                // A side road's line: stop with the nose 0.8 m from it (not 1.5 as at lights: the line is where one
+                // looks from); once stopped (a full second at DUR), roll up to 0.3 m at a walk to look along the
+                // main road, as drivers do.
+                bool crawl = false;
+                if (state == Light.Red && Signals.SideRoad(r.axis, r.road, stop.cross, out _))
+                {
+                    float mark = SideLineReady ? 0.3f : 0.8f;
+                    sd = stop.dist + 1.5f - mark;
+                    // Come up the last metres at a crawl (slowed early, it stood 1.2 m back: StopBrake holds a car
+                    // under 0.3 m/s anywhere within 1.5 m of its mark).
+                    if (stop.dist < 3f && v < 1f)
+                    {
+                        crawl = true;
+                        float want = stop.dist > mark + 0.05f ? Mathf.Min(0.8f, 0.9f * Mathf.Sqrt(stop.dist - mark)) : 0f;
+                        accel = Mathf.Min(accel, want <= 0f ? -3f : (want - v) * 3f);
+                    }
+                }
+                var brake = StopBrake(v, sd);
+                if (crawl) brake.accel = float.PositiveInfinity;
                 if (state == Light.Red || (state == Light.Yellow && brake.need <= YELLOW_STOP_DECEL))
                     accel = Mathf.Min(accel, brake.accel);
             }
@@ -769,6 +828,9 @@ namespace OctoDrive
         public float arriveT = -1f, lineWait; public int goAt = -1;
         /// <summary>How long it has stood (v under 0.3 m/s).</summary>
         public float standT;
+        /// <summary>On the main road, stopped at junction `courtesyAt` (its cross road) to let a car out of the side
+        /// road that has waited long (since `courtesyT`); `courtesySeen` the last junction it thought about it at.</summary>
+        public int courtesyAt = -1, courtesySeen = -1; public float courtesyT;
         public const float CHANGE_TIME = 3f;
         /// <summary>A turn at the next junction: +1 right (from the kerb lane), -1 left (from the inner lane,
         /// after a gap in the oncoming traffic), 0 straight on; `plannedFor` is that junction. While `turning`
@@ -996,7 +1058,74 @@ namespace OctoDrive
         static Light NpcLight(Npc n, int k, float t)
         {
             if (n.goAt == k) return Light.Green;
+            if (n.courtesyAt == k) return Light.Red;
             return n.axis == Axis.NS ? Signals.State(n.road, k, Axis.NS, t) : Signals.State(k, n.road, Axis.EW, t);
+        }
+
+        /// <summary>Share of slow main-road cars that stop to let out a side road's car that has waited 20 s (tests
+        /// set 1). Turkish drivers do, flashing their lights; the classic crash then is the car in the next lane
+        /// that does not, so the one let out still looks at everything else itself (MainClear excuses only the car
+        /// that stopped).</summary>
+        public static float CourtesyShare = 0.4f;
+        readonly Rng courtesyRng = new Rng(9001);
+        /// <summary>Times a car stopped to let one out (tests).</summary>
+        public int courtesies;
+        /// <summary>The ego car at a side road's line (set by the simulation): its junction and how long it has waited there.</summary>
+        public int egoSideI = -1, egoSideJ = -1; public float egoSideWait;
+
+        /// <summary>Is there a car standing just ahead of this one in its lane (it is in a queue)?</summary>
+        bool Queued(Npc q)
+        {
+            foreach (var o in npcs)
+            {
+                if (o == q || o.axis != q.axis || o.road != q.road || o.dir != q.dir || o.lane != q.lane) continue;
+                float g = (o.s - q.s) * q.dir - o.halfL - q.halfL;
+                if (g > -1f && g < 6f && o.v < 1f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Is a car at a side road's line of unlit junction (i, j) waiting at least `minWait` s, or one let go
+        /// there not yet through? (`major` the main road's axis.)</summary>
+        public bool SideWaiting(int i, int j, Axis major, float minWait, out bool letGo)
+        {
+            letGo = false;
+            Axis minor = major == Axis.NS ? Axis.EW : Axis.NS;
+            int sideRoad = minor == Axis.NS ? i : j, at = minor == Axis.NS ? j : i;
+            float J = World.RoadPos(at);
+            bool waiting = false;
+            foreach (var o in npcs)
+            {
+                if (o.axis != minor || o.road != sideRoad) continue;
+                if (o.goAt == at) { letGo = true; continue; }
+                float d = (J - o.dir * World.STOP_DIST - o.s) * o.dir - o.halfL;
+                if (d < 3f && d > -2f && o.lineWait >= minWait) waiting = true;
+            }
+            if (Signals.EgoGoI == i && Signals.EgoGoJ == j) letGo = true;
+            else if (egoSideI == i && egoSideJ == j && egoSideWait >= minWait) waiting = true;
+            return waiting;
+        }
+
+        /// <summary>A slow main-road car nearing a junction with no lights where a side road's car has waited 20 s
+        /// may stop at the junction to let it out (CourtesyShare of them, once each); it goes on once the one let
+        /// out is through, or after 4 s if none has gone, 15 s at most. Never a car going faster than 25 km/h,
+        /// nor one that could not stop gently.</summary>
+        void Courtesy(Npc n, int cross, float dist, float t)
+        {
+            if (n.courtesyAt >= 0)
+            {
+                int ci = n.axis == Axis.NS ? n.road : n.courtesyAt, cj = n.axis == Axis.NS ? n.courtesyAt : n.road;
+                bool waiting = SideWaiting(ci, cj, n.axis, 0.5f, out bool letGo);
+                if (t - n.courtesyT > 15f || !letGo && (!waiting || t - n.courtesyT > 6f)) n.courtesyAt = -1;
+                return;
+            }
+            if (cross < 0 || n.turning || n.Bus || n.Moto || n.courtesySeen == cross) return;
+            int i = n.axis == Axis.NS ? n.road : cross, j = n.axis == Axis.NS ? cross : n.road;
+            if (!Signals.Unlit(i, j) || Signals.SideRoad(n.axis, n.road, cross, out _)) return;
+            if (dist > 30f || dist < 2f || n.v > 6.9f || dist < n.v * n.v / 5f + 1f) return;
+            if (!SideWaiting(i, j, n.axis, 20f, out _)) return;
+            n.courtesySeen = cross;
+            if (courtesyRng.Next() < CourtesyShare) { n.courtesyAt = cross; n.courtesyT = t; courtesies++; }
         }
 
         /// <summary>A car on a side road at a junction with no lights: stops at the line (DUR: a full second; YOL VER:
@@ -1035,6 +1164,7 @@ namespace OctoDrive
             Axis major = axis == Axis.NS ? Axis.EW : Axis.NS;
             int majorRoad = major == Axis.NS ? i : j, cross = axis == Axis.NS ? j : i;
             float Jmajor = major == Axis.NS ? Z : X;
+            int majorCross = major == Axis.NS ? j : i; // the junction's index along the main road
             bool Blocks(IPose c, float halfL, Axis cAxis, int cRoad, int cDir, bool turning, float cArrive, int cGo, bool cLeft)
             {
                 if (Mathf.Abs(c.X - X) < World.HALF + 0.5f && Mathf.Abs(c.Z - Z) < World.HALF + 0.5f) return true; // in it
@@ -1043,10 +1173,24 @@ namespace OctoDrive
                 if (cAxis == major && cRoad == majorRoad)
                 {
                     float d = (Jmajor - along) * cDir - World.HALF - halfL; // to the junction's mouth
-                    if (d < -0.5f || d > 80f) return false;
+                    // Nose into the junction but its middle not yet (the box test above): still coming through
+                    // (taken as past the mouth, the ego went and was hit by it).
+                    if (d < -0.5f) return (Jmajor - along) * cDir > -(World.HALF + halfL);
+                    if (d > 80f) return false;
+                    // Stopped to let side-road cars out: no threat (it alone; the rest still count).
+                    if (Mathf.Abs(c.V) < 0.5f && (c is Npc cq ? cq.courtesyAt == majorCross : Signals.EgoCourtesyI == i && Signals.EgoCourtesyJ == j)) return false;
                     // Standing just short of it: it may go any moment; once it has stood 4 s it is in a queue (or
                     // waiting itself) and a side-road car may go (held 50 s behind one queued at the mouth).
-                    if (Mathf.Abs(c.V) < 0.5f) return d < 12f && !(c is Npc q && q.standT > 4f);
+                    // (Only one with a car standing close ahead of it: one stopped with the road clear ahead, to
+                    // let the ego out and then no longer, set off as the ego went and hit it.)
+                    if (Mathf.Abs(c.V) < 0.5f)
+                    {
+                        if (d < 12f) return !(c is Npc q && q.standT > 4f && Queued(q));
+                        // Further out, standing with nothing to keep it there (a bus near the end of its stop, one
+                        // stopped for a crossing): it may set off now and be here in 4 s (a bus pulled out of its
+                        // stop 13 m from the mouth and hit the ego car crossing).
+                        return d < 25f && !(c is Npc q2 && (Queued(q2) || q2.Bus && q2.dwell > 4f));
+                    }
                     // As it could get there speeding up at 2.5 m/s² (one creeping at 1 m/s 9 m out was taken as
                     // 8 s away; it picked up and hit the ego car pulling out).
                     float u = Mathf.Abs(c.V);
@@ -1070,7 +1214,7 @@ namespace OctoDrive
                 return false;
             }
             foreach (var o in npcs)
-                if (o != self && !o.still && Blocks(o, o.halfL, o.axis, o.road, o.dir, o.turning, o.arriveT, o.goAt, o.turn < 0 && o.plannedFor == cross))
+                if (o != self && (!o.still || o.Bus) && Blocks(o, o.halfL, o.axis, o.road, o.dir, o.turning, o.arriveT, o.goAt, o.turn < 0 && o.plannedFor == cross))
                 { if (self is not Npc) WhyHeld = $"{o.axis} r{o.road} d{o.dir} kind {o.kind} at ({o.x - X:0.0},{o.z - Z:0.0}) v {o.v:0.0} turning {o.turning} goAt {o.goAt} arrive {o.arriveT:0.0}"; return false; }
             if (self is Npc && ego != null && egoKnown)
             {
@@ -1435,6 +1579,7 @@ namespace OctoDrive
                 // it, was never let go and stood there for good, with the ego car behind it).
                 if (overLine && Signals.SideRoad(n.axis, n.road, overK, out _)) SideRoadLine(n, overK, overD, t, dt, ego);
                 else SideRoadLine(n, cross, dist, t, dt, ego);
+                Courtesy(n, cross, dist, t);
                 // Something still in the junction across this car's way (one finishing a turn as the lights change,
                 // the ego car among them): wait at the line until it has cleared.
                 if (cross >= 0 && dist < 15f && dist > 0.3f && dist > n.v * n.v / 9f && JunctionBusy(n, cross))
@@ -1468,6 +1613,11 @@ namespace OctoDrive
         const float WHEELBASE = 2.9f, MAX_FORWARD = 42f;
         public float x, z, heading, v, steer, accel;
         public float X => x; public float Z => z; public float Heading => heading; public float V => v;
+        /// <summary>The hardest the tyres can brake: 9.5 m/s² dry, 7 on a wet road.</summary>
+        public float maxDecel = 9.5f;
+        /// <summary>How fast braking builds up, m/s³: from nothing to full in about 0.2 s (it was at once: a car
+        /// at 44 km/h stopped in 8.7 m for an animal 10 m ahead).</summary>
+        public const float BRAKE_JERK = 50f;
 
         public void Place(float px, float pz, float h, float speed = 0f)
         {
@@ -1480,7 +1630,8 @@ namespace OctoDrive
             float rate = 1.8f * dt;
             float power = 5f * (1f - v / MAX_FORWARD);
             steer += Mathf.Clamp(Mathf.Clamp(cmd.steer, -maxSteer, maxSteer) - steer, -rate, rate);
-            accel = Mathf.Clamp(cmd.accel, -9.5f, power);
+            float want = Mathf.Clamp(cmd.accel, -maxDecel, power);
+            accel = want < accel && want < 0f ? Mathf.Max(want, Mathf.Min(accel, 0f) - BRAKE_JERK * dt) : want;
             // Reverse only when asked for (a person driving); otherwise braking stops at zero.
             float nv = v + accel * dt;
             if (cmd.reverse) v = Mathf.Max(-5f, nv);
@@ -1938,7 +2089,7 @@ namespace OctoDrive
         public Simulation(uint trafficSeed = 42, uint pilotSeed = 7)
         {
             // Static, so cleared here (a new simulation was let go at a DUR line it had never stopped at).
-            Signals.EgoGoI = Signals.EgoGoJ = -1;
+            Signals.EgoGoI = Signals.EgoGoJ = -1; Autopilot.SideLineReady = false; Signals.EgoCourtesyI = Signals.EgoCourtesyJ = -1;
             // The web simulator starts here: right-hand lane of the third north-south road.
             PlaceEgo(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);
             bool usual = trafficSeed == 42 && pilotSeed == 7;
@@ -1977,7 +2128,7 @@ namespace OctoDrive
                         }
                     return false;
                 };
-                EgoSideRoad(dt);
+                EgoSideRoad(dt); EgoCourtesy();
                 lastCommand = backingUp ? BackUp() : Arrive(Autopilot.Expert(ego, route, traffic.everything, time, people, plan));
             }
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
@@ -2200,6 +2351,7 @@ namespace OctoDrive
         public void SetSight(bool night, bool rain)
         {
             sightPeople = night ? (rain ? 34f : 42f) : rain ? 55f : 999f;
+            ego.maxDecel = rain ? 7f : 9.5f;
             sightAnimals = night ? (rain ? 18f : 22f) : rain ? 32f : 999f;
         }
 
@@ -2422,7 +2574,7 @@ namespace OctoDrive
         /// near it), then let go when the main road is clear and it is its turn. Counters: over a DUR line without
         /// that stop; into the junction with something on the main road under 2 s from it.</summary>
         public int durRuns, priorityRuns, durStops;
-        float egoLineWait; int egoGoK = -1;
+        public float egoLineWait; int egoGoK = -1;
         void EgoSideRoad(float dt)
         {
             float s0 = route.Along(ego.x, ego.z);
@@ -2446,17 +2598,53 @@ namespace OctoDrive
                 }
             }
             traffic.egoTurning = plan.active;
+            Autopilot.SideLineReady = false;
+            traffic.egoSideI = traffic.egoSideJ = -1;
             var stop = route.NextStop(s0, -2f);
             if (stop.cross < 0 || !Signals.SideRoad(route.axis, route.road, stop.cross, out bool dur) || stop.dist > 12f)
             { egoLineWait = 0f; traffic.egoArriveT = -1f; return; }
+            traffic.egoSideI = route.axis == Axis.NS ? route.road : stop.cross; traffic.egoSideJ = route.axis == Axis.NS ? stop.cross : route.road;
+            traffic.egoSideWait = egoLineWait;
             if (stop.dist < 3f && Mathf.Abs(ego.v) < 0.1f) { if (egoLineWait < 1f && egoLineWait + dt >= 1f && dur) durStops++; egoLineWait += dt; }
             bool there = dur ? stop.dist < 3f && Mathf.Abs(ego.v) < 0.1f : ego.v < 4.5f || egoLineWait > 0f;
+            Autopilot.SideLineReady = dur ? egoLineWait >= 1f : egoLineWait > 0.5f;
             if (there && traffic.egoArriveT < 0f) traffic.egoArriveT = time;
             if (!(dur ? egoLineWait >= 1f : there)) return;
             int i = route.axis == Axis.NS ? route.road : stop.cross, j = route.axis == Axis.NS ? stop.cross : route.road;
             if (traffic.MainClear(i, j, this, ego, route.axis, route.dir, traffic.egoArriveT, plan.turn < 0 && plan.at == stop.cross))
             { Signals.EgoGoI = i; Signals.EgoGoJ = j; egoGoK = stop.cross; }
         }
+
+        readonly Rng egoCourtesyRng = new Rng(9013);
+        int egoCourtesySeen = -1; float egoCourtesyT;
+        /// <summary>The ego car on the main road may stop to let out a side road's car that has waited 20 s, as the
+        /// traffic does (Traffic.Courtesy): only slow (under 25 km/h), able to stop gently, and with nothing close
+        /// behind it (it would be run into).</summary>
+        void EgoCourtesy()
+        {
+            if (Signals.EgoCourtesyI >= 0)
+            {
+                bool waiting = traffic.SideWaiting(Signals.EgoCourtesyI, Signals.EgoCourtesyJ, route.axis, 0.5f, out bool letGo);
+                if (time - egoCourtesyT > 15f || !letGo && (!waiting || time - egoCourtesyT > 6f) || plan.active)
+                    Signals.EgoCourtesyI = Signals.EgoCourtesyJ = -1;
+                return;
+            }
+            if (plan.active || route.Changing) return;
+            float s0 = route.Along(ego.x, ego.z);
+            var stop = route.NextStop(s0);
+            if (stop.cross < 0 || stop.cross == egoCourtesySeen) return;
+            int i = route.axis == Axis.NS ? route.road : stop.cross, j = route.axis == Axis.NS ? stop.cross : route.road;
+            if (!Signals.Unlit(i, j) || Signals.SideRoad(route.axis, route.road, stop.cross, out _)) return;
+            if (stop.dist > 30f || stop.dist < 3f || ego.v > 6.9f || stop.dist < ego.v * ego.v / 5f + 2.5f) return;
+            if (!traffic.SideWaiting(i, j, route.axis, 20f, out _)) return;
+            egoCourtesySeen = stop.cross;
+            foreach (var o in traffic.npcs)
+                if (o.axis == route.axis && o.road == route.road && o.dir == route.dir && (s0 - o.s) * route.dir > 0f && (s0 - o.s) * route.dir < 20f)
+                    return; // something close behind
+            if (egoCourtesyRng.Next() < Traffic.CourtesyShare) { Signals.EgoCourtesyI = i; Signals.EgoCourtesyJ = j; egoCourtesyT = time; egoCourtesies++; }
+        }
+        /// <summary>Times the ego car let one out (tests).</summary>
+        public int egoCourtesies;
 
         Command Arrive(Command cmd)
         {
@@ -2781,7 +2969,7 @@ namespace OctoDrive
 
         public void Respawn()
         {
-            Signals.EgoGoI = Signals.EgoGoJ = -1; egoGoK = -1; egoLineWait = 0f; traffic.egoArriveT = -1f;
+            Signals.EgoGoI = Signals.EgoGoJ = -1; Signals.EgoCourtesyI = Signals.EgoCourtesyJ = -1; egoGoK = -1; egoLineWait = 0f; traffic.egoArriveT = -1f;
             for (int attempt = 0; attempt < 200; attempt++)
             {
                 var r = new Route

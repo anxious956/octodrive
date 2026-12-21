@@ -54,6 +54,24 @@ namespace OctoDrive
 
         /// <summary>The grey back of a face made here.</summary>
         public static Material Back(Material face) => backs[face.name];
+        /// <summary>Height over width of a face (1 but for plates).</summary>
+        public static float Aspect(Material face)
+        {
+            var t = face.GetTexture("_BaseMap");
+            return t != null ? (float)t.height / t.width : 1f;
+        }
+
+        /// <summary>The plate under a no-parking sign: a double arrow and "15 m" in black on white, a black edge
+        /// (the zone runs 15 m either way).</summary>
+        public static Material ParkPlate => Make("Park 15 m", (p, c) =>
+        {
+            if (Mathf.Abs(p.x) > 0.49f || Mathf.Abs(p.y) > 0.47f) return Clear;
+            if (Mathf.Abs(p.x) > 0.475f || Mathf.Abs(p.y) > 0.43f) return Ink;
+            bool shaft = Mathf.Abs(p.y) < 0.055f && p.x > -0.40f && p.x < -0.08f;
+            bool left = p.x > -0.44f && p.x < -0.36f && Mathf.Abs(p.y) < (p.x + 0.44f) / 0.08f * 0.24f;
+            bool right = p.x < -0.04f && p.x > -0.12f && Mathf.Abs(p.y) < (-0.04f - p.x) / 0.08f * 0.24f;
+            return shaft || left || right ? Ink : c;
+        }, faces.ContainsKey("Park 15 m") ? null : Labels.Render("Park plate words", 2.4f, 1f, 512, Color.white, st => st.Text("15 m", 0.52f, 0f, 0.46f, Color.black)));
 
         static Texture2D Words(string name, string text, float height, Color ink, Color ground) =>
             Labels.Render(name + " words", 1f, 1f, N, ground, st => st.Text(text, 0f, 0f, height, ink));
@@ -97,16 +115,19 @@ namespace OctoDrive
             float i = Inside(p, new Vector2(0f, 0.46f), new Vector2(0.48f, -0.36f), new Vector2(-0.48f, -0.36f));
             if (i < 0f) return Clear;
             if (i < 0.075f) return Red;
-            bool Child(Vector2 at, float s, float lean)
+            bool Child(Vector2 at, float s, float lean, bool satchel)
             {
                 Vector2 q = (p - at) / s;
-                return (q - new Vector2(0.02f + lean, 0.5f)).magnitude < 0.1f                                    // head
-                    || Seg(q, new Vector2(lean, 0.36f), new Vector2(0f, 0.05f)) < 0.075f                        // body
-                    || Seg(q, new Vector2(0f, 0.05f), new Vector2(-0.12f, -0.32f)) < 0.05f                      // back leg
-                    || Seg(q, new Vector2(0f, 0.05f), new Vector2(0.14f, -0.32f)) < 0.05f                       // front leg
-                    || Seg(q, new Vector2(lean, 0.3f), new Vector2(0.18f, 0.12f)) < 0.04f;                      // arm
+                return (q - new Vector2(0.02f + lean, 0.5f)).magnitude < 0.11f                                   // head
+                    || Seg(q, new Vector2(lean, 0.36f), new Vector2(0f, 0.05f)) < 0.08f                         // body
+                    || Seg(q, new Vector2(0f, 0.05f), new Vector2(-0.13f, -0.34f)) < 0.055f                     // back leg
+                    || Seg(q, new Vector2(0f, 0.05f), new Vector2(0.15f, -0.34f)) < 0.055f                      // front leg
+                    || Seg(q, new Vector2(lean, 0.3f), new Vector2(0.2f, 0.1f)) < 0.045f                        // arm, ahead
+                    || satchel && q.x > -0.25f && q.x < -0.07f && q.y > 0.1f && q.y < 0.36f;                    // satchel
             }
-            return Child(new Vector2(0.08f, -0.08f), 0.36f, 0.04f) || Child(new Vector2(-0.12f, -0.14f), 0.28f, 0.02f) ? Ink : White;
+            // The Turkish sign: a small child in front, an older one behind with a satchel, holding its hand.
+            bool hands = Seg(p, new Vector2(-0.04f, -0.05f), new Vector2(0.07f, -0.08f)) < 0.014f;
+            return Child(new Vector2(0.14f, -0.15f), 0.27f, 0.03f, false) || Child(new Vector2(-0.10f, -0.06f), 0.42f, 0.04f, true) || hands ? Ink : White;
         });
 
         /// <summary>No parking: a blue disc in a red ring with one red bar from top left to bottom right.</summary>

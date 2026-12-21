@@ -387,7 +387,9 @@ namespace OctoDrive
                     // Streets of flats are lined with parked cars, as in any Turkish town.
                     Pavement(cx, cz, curb, concrete, roll >= 0.14f && roll < 0.60f && central < 0.7f ? 0.82f : 0.55f);
 
-                    if (roll < 0.14f)
+                    var sites = Schools().FindAll(q => q.i == i && q.j == j);
+                    if (sites.Count > 0) SchoolBlock(cx, cz, sites, trees);
+                    else if (roll < 0.14f)
                     {
                         // A park, or (drawn from a separate random stream, so the rest of the city stays put)
                         // a surface car park.
@@ -628,6 +630,11 @@ namespace OctoDrive
                     }
                     else if (kind < 0.85f)
                     {
+                        // No parking sign by a zebra (its zone runs 15 m either way): read with one, a P beside
+                        // it said the opposite.
+                        Axis ax = alongX ? Axis.EW : Axis.NS;
+                        int rd = alongX ? SpanAt(cz) + (sign > 0 ? 1 : 0) : SpanAt(cx) + (sign > 0 ? 1 : 0), sp = alongX ? SpanAt(cx) : SpanAt(cz);
+                        if (MidZebra(ax, rd, sp) && Mathf.Abs((alongX ? x : z) - ZebraPos(sp)) < 24f) continue;
                         Cyl(metal, x, Y, z, 0.03f, 2.5f);
                         // The sign faces along the kerb, towards oncoming cars on this side; a grey back.
                         var face = alongX ? Vector3.right * (sign > 0 ? -1f : 1f) : Vector3.forward * (sign > 0 ? 1f : -1f);
@@ -947,6 +954,195 @@ namespace OctoDrive
                 if (alongX) ParkedCar(cx + t + jt, cz + side, Mathf.PI / 2 * (parked.Next() < 0.5f ? 1f : -1f));
                 else ParkedCar(cx + side, cz + t + jt, parked.Next() < 0.5f ? 0f : Mathf.PI);
             }
+        }
+
+        static readonly string[] SchoolNames = { "ATATÜRK İLKOKULU", "CUMHURİYET İLKOKULU", "MİMAR SİNAN İLKOKULU", "GAZİ ORTAOKULU", "HAKİMİYETİ MİLLİYE İLKOKULU" };
+        int schoolCount;
+        Material schoolWall, schoolRail, schoolYard, schoolCourt, schoolPillar, barrierYellow, flagMat, flagPole;
+
+        /// <summary>A school on block (cx, cz): a cream three-floor building at the back, a yard with a court in
+        /// front, a low wall with green railings round it, a gate facing each school stretch (its name over it),
+        /// a Turkish flag on a pole by the gate, and yellow guard rails along the kerb either side of the zebra.</summary>
+        void SchoolBlock(float cx, float cz, List<SchoolSite> sites, List<Vector3> trees)
+        {
+            if (schoolWall == null)
+            {
+                schoolWall = Look.Solid("School wall", new Color(0.86f, 0.80f, 0.66f), 0.15f);
+                schoolRail = Look.Solid("School railing", new Color(0.10f, 0.26f, 0.17f), 0.45f, 0.6f);
+                schoolYard = Look.Solid("School yard", new Color(0.36f, 0.37f, 0.38f), 0.12f);
+                schoolCourt = Look.Solid("Court line", new Color(0.92f, 0.92f, 0.88f), 0.2f);
+                schoolPillar = Look.Solid("Gate pillar", new Color(0.62f, 0.27f, 0.20f), 0.15f);
+                barrierYellow = Look.Solid("Guard rail yellow", new Color(0.95f, 0.74f, 0.08f), 0.5f, 0.3f);
+                flagPole = Look.Solid("Flag pole", new Color(0.80f, 0.81f, 0.83f), 0.7f, 0.9f);
+                flagMat = Look.Solid("Turkish flag", Color.white, 0.2f);
+                flagMat.SetTexture("_BaseMap", TurkishFlag());
+            }
+            string name = SchoolNames[schoolCount++ % SchoolNames.Length];
+            var main = sites[0];
+            float nx = main.nx, nz = main.nz, tx = -nz, tz = nx;
+            const float BASE = 0.17f;
+            float E = BLOCK / 2 - SCHOOL_FENCE;
+
+            // The yard and its court.
+            Slab(schoolYard, cx, BASE - 0.02f, cz, 2 * E - 0.4f, 0.05f, 2 * E - 0.4f);
+            float yc = 9f; // the court's centre, toward the road from the block's middle
+            float ccx = cx + nx * yc, ccz = cz + nz * yc;
+            void Line(float ax, float az, float bx, float bz)
+            {
+                float lx = Mathf.Abs(bx - ax) + 0.1f, lz = Mathf.Abs(bz - az) + 0.1f;
+                Box(schoolCourt, (ax + bx) / 2, BASE + 0.03f, (az + bz) / 2, lx, 0.01f, lz);
+            }
+            float cl = 13f, cw = 7.5f; // half length along t, half width along n
+            (float x, float z) C(float a, float b) => (ccx + tx * a + nx * b, ccz + tz * a + nz * b);
+            var c1 = C(-cl, -cw); var c2 = C(cl, -cw); var c3 = C(cl, cw); var c4 = C(-cl, cw);
+            Line(c1.x, c1.z, c2.x, c2.z); Line(c2.x, c2.z, c3.x, c3.z); Line(c3.x, c3.z, c4.x, c4.z); Line(c4.x, c4.z, c1.x, c1.z);
+            var m1 = C(0f, -cw); var m2 = C(0f, cw); Line(m1.x, m1.z, m2.x, m2.z);
+            foreach (int e in new[] { -1, 1 })
+            {
+                // Hoops at each end: a post, a board, a ring.
+                var hp = C(e * (cl + 0.8f), 0f);
+                Box(flagPole, hp.x, BASE, hp.z, 0.12f, 3.3f, 0.12f);
+                var hb = C(e * (cl - 0.2f), 0f);
+                Box(schoolCourt, hb.x, BASE + 2.9f, hb.z, Mathf.Abs(tx) * 0.05f + Mathf.Abs(nx) * 1.8f, 1.05f, Mathf.Abs(tz) * 0.05f + Mathf.Abs(nz) * 1.8f);
+                var hr = C(e * (cl - 0.5f), 0f);
+                Add(Look.Cylinder, barrierYellow, Matrix4x4.TRS(ToUnity(hr.x, BASE + 3.05f, hr.z), Quaternion.identity, new Vector3(0.45f, 0.01f, 0.45f)));
+            }
+
+            // The building at the back.
+            float bw = 42f, bd = 13f, floors = 3, fh = 3.6f, bh = 0.6f + floors * fh;
+            float bx = cx - nx * 12.5f, bz = cz - nz * 12.5f;
+            float sx = Mathf.Abs(tx) * bw + Mathf.Abs(nx) * bd, sz = Mathf.Abs(tz) * bw + Mathf.Abs(nz) * bd;
+            var facade = new Material(Look.Get("Facade0")) { name = "School facade" };
+            facade.SetColor("_BaseColor", new Color(1.0f, 0.93f, 0.74f));
+            Box(schoolPillar, bx, BASE, bz, sx + 0.3f, 0.6f, sz + 0.3f); // a plinth
+            Add(FacadeBox(sx, bh - 0.6f, sz, 16f, 14f, 0f), facade, Matrix4x4.Translate(ToUnity(bx, BASE + 0.6f, bz)));
+            Box(Look.Get("Trim"), bx, BASE + bh, bz, sx + 0.4f, 0.5f, sz + 0.4f);
+            Box(Look.Get("Roof"), bx, BASE + bh + 0.5f, bz, sx - 0.4f, 0.1f, sz - 0.4f);
+            Solid(bx, bz, sx, sz);
+            // The entrance: a canopy over steps, the name in big letters above it.
+            float fx = bx + nx * (bd / 2), fz = bz + nz * (bd / 2);
+            Box(schoolWall, fx + nx * 1.5f, BASE, fz + nz * 1.5f, Mathf.Abs(tx) * 6f + Mathf.Abs(nx) * 3f, 0.3f, Mathf.Abs(tz) * 6f + Mathf.Abs(nz) * 3f);
+            Box(schoolWall, fx + nx * 1.6f, BASE + 3.4f, fz + nz * 1.6f, Mathf.Abs(tx) * 6.5f + Mathf.Abs(nx) * 3.2f, 0.25f, Mathf.Abs(tz) * 6.5f + Mathf.Abs(nz) * 3.2f);
+            foreach (int e in new[] { -1, 1 })
+                Box(schoolPillar, fx + nx * 2.9f + tx * e * 2.9f, BASE, fz + nz * 2.9f + tz * e * 2.9f, 0.3f, 3.4f, 0.3f);
+            Board(name + " building", name, fx + nx * 0.08f, BASE + 4.9f, fz + nz * 0.08f, nx, nz, 16f, 1.3f, new Color(0.62f, 0.10f, 0.10f), Color.white);
+
+            // Wall and railings round it, with a gate toward each school stretch.
+            for (int side = 0; side < 4; side++)
+            {
+                float ox = side == 0 ? 1 : side == 1 ? -1 : 0, oz = side == 2 ? 1 : side == 3 ? -1 : 0; // outward
+                float ax = -oz, az = ox; // along the side
+                float px = cx + ox * E, pz = cz + oz * E;
+                var gaps = new List<float>();
+                foreach (var g in sites)
+                    if (Mathf.Approximately(g.nx, ox) && Mathf.Approximately(g.nz, oz)) gaps.Add((g.gx - cx) * ax + (g.gz - cz) * az);
+                gaps.Sort();
+                float from = -E;
+                void Run(float a0, float a1)
+                {
+                    if (a1 - a0 < 0.3f) return;
+                    float mx = px + ax * (a0 + a1) / 2, mz = pz + az * (a0 + a1) / 2, len = a1 - a0;
+                    float lx = Mathf.Abs(ax) * len + Mathf.Abs(ox) * 0.3f, lz = Mathf.Abs(az) * len + Mathf.Abs(oz) * 0.3f;
+                    Box(schoolWall, mx, BASE, mz, lx, 0.6f, lz);
+                    Box(schoolRail, mx, BASE + 1.85f, mz, Mathf.Abs(ax) * len + Mathf.Abs(ox) * 0.06f, 0.06f, Mathf.Abs(az) * len + Mathf.Abs(oz) * 0.06f);
+                    Box(schoolRail, mx, BASE + 0.75f, mz, Mathf.Abs(ax) * len + Mathf.Abs(ox) * 0.06f, 0.06f, Mathf.Abs(az) * len + Mathf.Abs(oz) * 0.06f);
+                    for (float a = a0 + 0.1f; a < a1 - 0.05f; a += 0.16f)
+                        Box(schoolRail, px + ax * a, BASE + 0.6f, pz + az * a, 0.035f, 1.4f, 0.035f);
+                    Solid(mx, mz, Mathf.Max(lx, 0.3f), Mathf.Max(lz, 0.3f));
+                }
+                foreach (float gpos in gaps)
+                {
+                    Run(from, gpos - 3.5f);
+                    // Pillars, the gate's two leaves standing open, and the name over the gate.
+                    foreach (int e in new[] { -1, 1 })
+                    {
+                        float qx = px + ax * (gpos + e * 3.7f), qz = pz + az * (gpos + e * 3.7f);
+                        Box(schoolPillar, qx, BASE, qz, 0.6f, 2.6f, 0.6f);
+                        Box(schoolWall, qx, BASE + 2.6f, qz, 0.7f, 0.12f, 0.7f);
+                        float lx = qx - ox * 1.5f - ax * e * 0.2f, lz = qz - oz * 1.5f - az * e * 0.2f;
+                        Box(schoolRail, lx, BASE + 0.05f, lz, Mathf.Abs(ox) * 3f + 0.05f, 1.8f, Mathf.Abs(oz) * 3f + 0.05f);
+                    }
+                    Board(name + " gate " + side, name, px + ax * gpos + ox * 0.36f, BASE + 2.75f, pz + az * gpos + oz * 0.36f, ox, oz, 7.4f, 0.8f, new Color(0.62f, 0.10f, 0.10f), Color.white);
+                    Box(schoolPillar, px + ax * gpos, BASE + 3.15f, pz + az * gpos, Mathf.Abs(ax) * 8f + Mathf.Abs(ox) * 0.6f, 0.3f, Mathf.Abs(az) * 8f + Mathf.Abs(oz) * 0.6f);
+                    from = gpos + 3.5f;
+                }
+                Run(from, E);
+            }
+
+            foreach (var g in sites)
+            {
+                float gtx = -g.nz, gtz = g.nx;
+                // The flag by the gate, its face to the street.
+                float fpx = g.gx - g.nx * 2.5f + gtx * 7f, fpz = g.gz - g.nz * 2.5f + gtz * 7f, H = 9f;
+                Add(Look.Cylinder, flagPole, Matrix4x4.TRS(ToUnity(fpx, BASE + H / 2, fpz), Quaternion.identity, new Vector3(0.1f, H / 2, 0.1f)));
+                Add(Look.Cylinder, schoolPillar, Matrix4x4.TRS(ToUnity(fpx, BASE + 0.2f, fpz), Quaternion.identity, new Vector3(0.8f, 0.2f, 0.8f)));
+                Add(Look.Sphere, barrierYellow, Matrix4x4.TRS(ToUnity(fpx, BASE + H + 0.08f, fpz), Quaternion.identity, Vector3.one * 0.2f));
+                var at = ToUnity(fpx + g.nx * 0.95f, BASE + H - 0.75f, fpz + g.nz * 0.95f);
+                Add(Look.Quad, flagMat, Matrix4x4.TRS(at, Facing(-gtx, -gtz), new Vector3(1.8f, 1.2f, 1f)));
+                Add(Look.Quad, flagMat, Matrix4x4.TRS(at, Facing(gtx, gtz), new Vector3(1.8f, 1.2f, 1f)));
+                Solid(fpx, fpz, 0.8f, 0.8f);
+                if (!(trees is null))
+                {
+                    trees.Add(new Vector3(g.gx - g.nx * 4f - gtx * 15f, 0.2f, g.gz - g.nz * 4f - gtz * 15f));
+                    trees.Add(new Vector3(g.gx - g.nx * 4f + gtx * 17f, 0.2f, g.gz - g.nz * 4f + gtz * 17f));
+                }
+
+                // Yellow guard rails along the kerb either side of the zebra, so children cannot run out between cars.
+                float kx = g.gx - g.nx * (SCHOOL_FENCE - 0.45f), kz = g.gz - g.nz * (SCHOOL_FENCE - 0.45f);
+                foreach (int e in new[] { -1, 1 })
+                    for (float a = 2.8f; a < 16f; a += 1.6f)
+                    {
+                        float x0 = kx + gtx * e * a, z0 = kz + gtz * e * a, x1 = kx + gtx * e * (a + 1.6f), z1 = kz + gtz * e * (a + 1.6f);
+                        if (InBay(x0 + g.nx * 0.5f, z0 + g.nz * 0.5f) || InBay(x1 + g.nx * 0.5f, z1 + g.nz * 0.5f)) continue;
+                        float mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+                        Box(barrierYellow, x0, BASE, z0, 0.06f, 1.0f, 0.06f);
+                        Box(barrierYellow, x1, BASE, z1, 0.06f, 1.0f, 0.06f);
+                        foreach (float y in new[] { 0.94f, 0.55f })
+                            Box(barrierYellow, mx, BASE + y, mz, Mathf.Abs(gtx) * 1.6f + 0.05f, 0.06f, Mathf.Abs(gtz) * 1.6f + 0.05f);
+                    }
+            }
+        }
+
+        /// <summary>A board with words on it, its face to (nx, nz).</summary>
+        void Board(string key, string words, float x, float y, float z, float nx, float nz, float w, float h, Color ground, Color ink)
+        {
+            var tex = Labels.Render(key, w, h, 1024, ground, st => st.Text(words, 0f, 0f, h * 0.5f, ink));
+            var m = Look.Solid(key, Color.white, 0.25f);
+            m.SetTexture("_BaseMap", tex);
+            Add(Look.Quad, m, Matrix4x4.TRS(ToUnity(x, y, z), Facing(-nx, -nz), new Vector3(w, h, 1f)));
+        }
+
+        static Texture2D turkFlag;
+        /// <summary>The Turkish flag: a white crescent and star on red (to the law's proportions, width 1.5 G).</summary>
+        static Texture2D TurkishFlag()
+        {
+            if (turkFlag != null) return turkFlag;
+            const int W2 = 384, H2 = 256;
+            var tex = new Texture2D(W2, H2, TextureFormat.RGBA32, true) { name = "Turkish flag", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
+            Color red = new Color(0.89f, 0.04f, 0.09f);
+            var px = new Color[W2 * H2];
+            // In units of the flag's height G: outer circle centre 0.5 G from the hoist, diameter 0.5 G; inner
+            // circle 0.0625 G further on, diameter 0.4 G; a five-pointed star in a circle of 0.25 G just clear of
+            // the crescent's opening, one point toward the hoist.
+            Vector2 oc = new Vector2(0.5f, 0.5f), ic = new Vector2(0.5625f, 0.5f), sc = new Vector2(0.885f, 0.5f);
+            for (int y = 0; y < H2; y++)
+                for (int x = 0; x < W2; x++)
+                {
+                    Color sum = Color.clear;
+                    for (int s = 0; s < 4; s++)
+                    {
+                        var p = new Vector2((x + 0.25f + 0.5f * (s & 1)) / H2, (y + 0.25f + 0.5f * (s >> 1)) / H2);
+                        bool white = (p - oc).magnitude < 0.25f && (p - ic).magnitude > 0.2f;
+                        var q = p - sc;
+                        float r = q.magnitude, ang = Mathf.Atan2(q.y, q.x);
+                        float k = Mathf.Repeat(ang - Mathf.PI, 2f * Mathf.PI / 5f) / (2f * Mathf.PI / 5f); // 0 at a point, 0.5 between
+                        if (r < Mathf.Lerp(0.125f, 0.048f, 1f - Mathf.Abs(k - 0.5f) * 2f)) white = true;
+                        sum += white ? Color.white : red;
+                    }
+                    px[y * W2 + x] = sum / 4f;
+                }
+            tex.SetPixels(px); tex.Apply(true);
+            return turkFlag = tex;
         }
 
         void Building(float cx, float cz, float w, float d, float h, Material roof)
@@ -1533,17 +1729,19 @@ namespace OctoDrive
         void SignPost(float x, float z, float dx, float dz, params (Material face, float size)[] stack)
         {
             var post = Look.Get("Metal");
+            // The lowest face's lower edge 2.2 m up; a plate (wider than tall) only as tall as its shape.
             float y = 2.2f;
-            foreach (var f in stack) y += f.size + 0.05f;
+            foreach (var f in stack) y += f.size * TrafficSigns.Aspect(f.face) + 0.05f;
             Box(post, x, 0f, z, 0.07f, y - 0.1f, 0.07f);
             Solid(x, z, 0.2f, 0.2f);
             y = 2.2f;
             foreach (var f in stack)
             {
-                var at = ToUnity(x, y + f.size / 2f, z);
-                Add(Look.Quad, f.face, Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.05f), Facing(dx, dz), new Vector3(f.size, f.size, 1f)));
-                Add(Look.Quad, TrafficSigns.Back(f.face), Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.04f), Facing(-dx, -dz), new Vector3(f.size, f.size, 1f)));
-                y += f.size + 0.05f;
+                float h = f.size * TrafficSigns.Aspect(f.face);
+                var at = ToUnity(x, y + h / 2f, z);
+                Add(Look.Quad, f.face, Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.05f), Facing(dx, dz), new Vector3(f.size, h, 1f)));
+                Add(Look.Quad, TrafficSigns.Back(f.face), Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.04f), Facing(-dx, -dz), new Vector3(f.size, h, 1f)));
+                y += h + 0.05f;
             }
         }
 
@@ -1567,7 +1765,7 @@ namespace OctoDrive
                             if (MidZebra(axis, road, span))
                             {
                                 var q = At(ZebraPos(span) - dir * 8f);
-                                SignPost(q.x, q.z, dx, dz, (TrafficSigns.NoParking, 0.6f));
+                                SignPost(q.x, q.z, dx, dz, (TrafficSigns.ParkPlate, 0.6f), (TrafficSigns.NoParking, 0.6f));
                             }
                         }
         }

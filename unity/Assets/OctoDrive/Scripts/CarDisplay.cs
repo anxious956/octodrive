@@ -27,8 +27,11 @@ namespace OctoDrive
         float nextDist;
         string status = "";
         float speedKmh, sightM; int limitKmh = 50;
+        // For the captures, which draw these lines themselves (OnGUI does not run there).
+        public float SpeedKmh => speedKmh; public float SightM => sightM; public int LimitKmh => limitKmh;
         /// <summary>The sign for the junction ahead when it has no lights (DUR, YOL VER, main road), else null.</summary>
         Material junctionSign;
+        public Material JunctionSign => junctionSign;
         float camYaw = float.NaN, camAt = -1f;
 
         static Vector3 V(float x, float y, float z) => ToUnity(x, VIZ_Y + y, z);

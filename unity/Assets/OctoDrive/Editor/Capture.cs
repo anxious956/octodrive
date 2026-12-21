@@ -348,13 +348,34 @@ namespace OctoDrive.EditorTools
             cam.targetTexture = null;
             sim.display.camera.Render();
 
+            // The lines OnGUI puts over the display on screen (it does not run here), drawn first, as drawing them
+            // renders with a camera of its own: the speed (orange 5 km/h over), "limit · sight" under it, the status.
+            var d = sim.display;
+            string limitLine = d.SightM < 500f ? $"limit {d.LimitKmh} · sight {d.SightM:0} m" : $"limit {d.LimitKmh}";
+            var top = Labels.Render("hud top", 440f, 64f, 880, new Color(0f, 0f, 0f, 0f), st =>
+            {
+                st.Text($"{d.SpeedKmh:0} km/h", -220f + 62f, 13f, 17f, d.SpeedKmh > d.LimitKmh + 5f ? new Color(1f, 0.6f, 0.15f) : Color.white);
+                st.Text(limitLine, -220f + 72f, -14f, 7.5f, new Color(0.8f, 0.82f, 0.86f), false);
+            });
+            var bottom = Labels.Render("hud status", 440f, 22f, 880, new Color(0f, 0f, 0f, 0f), st =>
+                st.Text(d.Status, 0f, 0f, 7.5f, new Color(0.8f, 0.82f, 0.86f), false));
+
             // Put the car's display in the lower-left corner, as on screen.
             RenderTexture.active = main;
             GL.PushMatrix();
             GL.LoadPixelMatrix(0, W, H, 0);
             float w = 440, h = w * 9 / 16;
-            if (mode != OctoDriveSim.CameraMode.Orbit) Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture); // beauty shots go without it
+            if (mode != OctoDriveSim.CameraMode.Orbit) // beauty shots go without it
+            {
+                Graphics.DrawTexture(new Rect(24, H - h - 24, w, h), sim.display.texture);
+                float k = w / 560f, x0 = 24, y0 = H - h - 24;
+                Graphics.DrawTexture(new Rect(x0, y0, 440f, 64f), top);
+                Graphics.DrawTexture(new Rect(x0, y0 + h - 26f, 440f, 22f), bottom);
+                Graphics.DrawTexture(new Rect(x0 + 150f * k, y0 + 10f * k, 36f * k, 36f * k), TrafficSigns.Limit(d.LimitKmh).mainTexture);
+                if (d.JunctionSign != null) Graphics.DrawTexture(new Rect(x0 + 192f * k, y0 + 8f * k, 40f * k, 40f * k), d.JunctionSign.mainTexture);
+            }
             GL.PopMatrix();
+            Object.DestroyImmediate(top); Object.DestroyImmediate(bottom);
 
             var tex = ShotPixels();
             tex.ReadPixels(new Rect(0, 0, W, H), 0, 0);
@@ -701,9 +722,16 @@ namespace OctoDrive.EditorTools
                     var st = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z));
                     if (k > 20 && st.dist < 3f && s.ego.v < 0.1f) break;
                 }
-                sim.Advance(0.4f);
+                // The full second's stop, then the roll up to the line (or let go: whichever comes first).
+                float firstStop = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z), -2f).dist;
+                for (int m = 0; m < 30 && Signals.EgoGoI < 0; m++) sim.Advance(0.1f);
+                var st2 = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z), -2f);
                 Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-dur-stop");
-                Debug.Log($"OctoDrive DUR shot after {k * 0.1f:0.0} s, DUR stops {s.durStops}");
+                Debug.Log($"OctoDrive DUR shot after {k * 0.1f:0.0} s, DUR stops {s.durStops}; nose to the line {firstStop:0.00} m at the stop, {st2.dist:0.00} m now at {s.ego.v * 3.6f:0} km/h, let go {Signals.EgoGoI >= 0}");
+                // The main road's diamond at the same junction, from its kerb lane.
+                float mdx = u.major == Axis.EW ? 1f : 0f, mdz = u.major == Axis.NS ? 1f : 0f;
+                float MX = World.RoadPos(u.i), MZ = World.RoadPos(u.j), mb = World.STOP_DIST + 0.3f, mo = World.HALF + 0.6f;
+                Close(MX - mdx * mb - mdz * mo, MZ - mdz * mb + mdx * mo, mdx, mdz, 2.6f, "17-main-sign");
                 float dx = minor == Axis.NS ? 0f : 1f, dz = minor == Axis.NS ? 1f : 0f, c = World.HALF + 1f;
                 float X = World.RoadPos(u.i), Z = World.RoadPos(u.j);
                 float back = World.STOP_DIST + 0.3f, out_ = World.HALF + 0.6f;
@@ -717,9 +745,20 @@ namespace OctoDrive.EditorTools
                     float s0 = World.RoadPos(span) + World.SIGN_AT;
                     var p = s.route.Point(s0 - 60f + 0f);
                     s.PlaceEgo(p.x, p.y, s.route.Heading(), 12f);
-                    for (int k = 0; k < 120 && (s.route.Along(s.ego.x, s.ego.z) - s0) < 6f; k++) sim.Advance(0.1f);
+                    Signals.GreenFor = Axis.EW; // a clear run into the zone (it stood at the red before it)
+                    for (int k = 0; k < 200 && (s.route.Along(s.ego.x, s.ego.z) - s0) < 14f; k++) sim.Advance(0.1f);
+                    Signals.GreenFor = null;
                     Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-school-drive");
-                    Debug.Log($"OctoDrive school shot: {s.ego.v * 3.6f:0} km/h");
+                    Debug.Log($"OctoDrive school shot: {s.ego.v * 3.6f:0} km/h, limit {sim.display.LimitKmh}");
+                    // The school across the road from its gate: the wall, the gate with its name, the flag, the rails.
+                    foreach (var g in World.Schools())
+                    {
+                        if (g.axis != Axis.EW || g.road != road || g.span != span) continue;
+                        float off = World.SCHOOL_FENCE + 2f * World.HALF + 3f;
+                        var eye = World.ToUnity(g.gx + g.nx * off + g.nz * 6f, 1.6f, g.gz + g.nz * off - g.nx * 6f);
+                        cam.position = eye; cam.rotation = Quaternion.LookRotation(World.ToUnity(g.gx - g.nx * 6f, 4.5f, g.gz - g.nz * 6f) - eye);
+                        RenderTo(sim, "17-school");
+                    }
                     float side = World.HALF + 0.6f, r = World.RoadPos(road);
                     Close(s0, r + side, 1f, 0f, 3.0f, "17-school-sign");
                     var q = World.ZebraPos(span) - 8f;
