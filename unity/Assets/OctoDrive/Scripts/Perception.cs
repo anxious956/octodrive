@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace OctoDrive
 {
-    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light }
+    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works }
 
     public class Track
     {
@@ -39,7 +39,7 @@ namespace OctoDrive
         List<Rect> parked;
 
         /// <summary>Counts by class of what is seen now, for the screen's summary line.</summary>
-        public readonly int[] counts = new int[6];
+        public readonly int[] counts = new int[8];
 
         public void Update(Simulation sim, float dt)
         {
@@ -89,6 +89,13 @@ namespace OctoDrive
                 if (!Clear(sim.obstacles, ax, az, n.x, n.z, null)) continue;
                 var kind = isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
                 See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false);
+            }
+            // Things standing in the road: a double-parked van, roadworks behind cones.
+            foreach (var b in sim.traffic.blockers)
+            {
+                if (!InRange(b.x, b.z, out float d)) continue;
+                if (!Clear(sim.obstacles, ax, az, b.x, b.z, null)) continue;
+                See(b, b.kind == Npc.WORKS ? Kind.Works : Kind.Van, b.x, b.z, b.heading, 0f, d, sim.time, false, exact: true);
             }
             // People: a child is hidden by a parked car, an adult only by something taller.
             if (sim.people != null)

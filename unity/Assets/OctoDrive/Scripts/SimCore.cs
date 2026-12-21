@@ -407,7 +407,7 @@ namespace OctoDrive
                     // Its box, at its angle, reaching towards ours.
                     float rl = n.heading - p.Heading;
                     float across = World.CAR_HALF_L * Mathf.Abs(Mathf.Sin(rl)) + World.CAR_HALF_W * Mathf.Abs(Mathf.Cos(rl));
-                    if (ah > 0f && ah < 2f * World.CAR_HALF_L + 3f && Mathf.Abs(sd) < World.CAR_HALF_W + across + 0.6f) acc = Mathf.Min(acc, -6f);
+                    if (ah > 0f && ah < 2f * World.CAR_HALF_L + 3f && Mathf.Abs(sd) < World.CAR_HALF_W + across + 0.25f) acc = Mathf.Min(acc, -6f);
                 }
                 return new Command { steer = Mathf.Clamp(Steer(p, aim, rch), -0.5f, 0.5f), accel = Mathf.Clamp(acc, -6f, 2.5f) };
             }
@@ -431,11 +431,37 @@ namespace OctoDrive
                 // A car at an angle (turning, or across the road in a junction) reaches further sideways than its
                 // middle; before, one standing across the lane with its middle just outside was driven into.
                 float rel = n.Heading - r.Heading();
-                float reachAcross = World.CAR_HALF_L * Mathf.Abs(Mathf.Sin(rel)) + World.CAR_HALF_W * Mathf.Abs(Mathf.Cos(rel));
-                float reachAlong = World.CAR_HALF_L * Mathf.Abs(Mathf.Cos(rel)) + World.CAR_HALF_W * Mathf.Abs(Mathf.Sin(rel));
-                if (Mathf.Abs(r.Across(n.X, n.Z) - r.CentreAt(along - r.dir * 2f * World.CAR_HALF_L)) > World.CAR_HALF_W + reachAcross + 0.5f) continue;
+                float reachAcross = n.halfL * Mathf.Abs(Mathf.Sin(rel)) + n.halfW * Mathf.Abs(Mathf.Cos(rel));
+                float reachAlong = n.halfL * Mathf.Abs(Mathf.Cos(rel)) + n.halfW * Mathf.Abs(Mathf.Sin(rel));
+                // Half a metre to spare from something ahead; once it is already beside the car, only what it
+                // takes not to touch (else a car crossing just past the nose held it, and it held that car).
+                float spare = Mathf.Clamp(0.15f + 0.1f * (gap - World.CAR_HALF_L - reachAlong), 0.15f, 0.5f);
+                if (Mathf.Abs(r.Across(n.X, n.Z) - r.CentreAt(along - r.dir * (World.CAR_HALF_L + reachAlong))) > World.CAR_HALF_W + reachAcross + spare) continue;
                 float theirs = Mathf.Max(0f, n.V * Mathf.Cos(rel));
                 accel = Mathf.Min(accel, Idm.Follow(v, CRUISE_SPEED, gap - World.CAR_HALF_L - reachAlong, v - theirs));
+            }
+            // Where the car itself will go (not where the lane goes): its box swept along the arc it is steering, up to
+            // the distance it needs to stop. The lane path bends round things, but the car lags its path through a
+            // lane change and cuts the corner; this stops it short of a tail it would clip.
+            {
+                float k = Mathf.Tan(Mathf.Clamp(steer, -0.5f, 0.5f)) / WHEELBASE, reachSweep = Mathf.Min(18f, v * v / 8f + 4f);
+                foreach (var n in npcs)
+                {
+                    float ox = n.X - p.X, oz = n.Z - p.Z;
+                    if (ox * ox + oz * oz > (reachSweep + 9f) * (reachSweep + 9f)) continue;
+                    if (ox * sin + oz * cos < -2f) continue;
+                    float hx = p.X, hz = p.Z, hh = p.Heading;
+                    for (float d = 0f; d <= reachSweep; d += 0.75f)
+                    {
+                        if (World.Overlap(hx, hz, hh, 2.5f + 0.1f, World.CAR_HALF_W + 0.12f, n.X, n.Z, n.Heading, n.halfL, n.halfW))
+                        {
+                            if (d < 0.01f) break; // already touching it: the follow rules above deal with that
+                            accel = Mathf.Min(accel, StopBrake(v, d + 1.1f).accel);
+                            break;
+                        }
+                        hh += k * 0.75f; hx += Mathf.Sin(hh) * 0.75f; hz += Mathf.Cos(hh) * 0.75f;
+                    }
+                }
             }
             var stop = r.NextStop(s);
             if (stop.cross >= 0 && stop.dist < 25f && stop.dist > 0.5f && (plan == null || plan.turn == 0 || plan.at != stop.cross) && !BoxFree(r, stop.cross, npcs))
@@ -501,6 +527,11 @@ namespace OctoDrive
         /// the car follows a curve p0 - pc - p2 (u from 0 to 1) onto road `plannedFor` of the other axis.</summary>
         public int turn, plannedFor = -1; public bool turning;
         public UnityEngine.Vector2 p0, pc, p2; public float u, turnLen, turnWait;
+        /// <summary>Its size (half length, half width), and whether it is a thing standing in the road rather than a
+        /// car driving: a van double-parked with its hazards on (kind 1), or roadworks behind cones (kind 2).</summary>
+        public float halfL = World.CAR_HALF_L, halfW = World.CAR_HALF_W;
+        public bool still; public int kind;
+        public const int CAR = 0, VAN = 1, WORKS = 2;
 
         public void Place()
         {
@@ -523,9 +554,15 @@ namespace OctoDrive
         public const int PAINTS = 20; // Look.Paints
 
         /// <param name="salt">0 for the usual city (tests); anything else shifts every stream, for a new one each Play.</param>
-        public Traffic(Rng rnd, int perDirection, IPose avoid, uint salt = 0)
+        /// <summary>Things standing in a lane (double-parked vans, roadworks), and the cars and these together, for
+        /// those who must keep clear of both.</summary>
+        public readonly List<Npc> blockers = new List<Npc>();
+        public readonly List<Npc> everything = new List<Npc>();
+
+        public Traffic(Rng rnd, int perDirection, IPose avoid, uint salt = 0, bool hazards = false)
         {
             turnRng = new Rng(3301u + salt);
+            if (hazards) PlaceHazards(new Rng(7717u + salt), avoid);
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
                 for (int road = 0; road < World.N_ROADS; road++)
                     foreach (int dir in new[] { 1, -1 })
@@ -543,6 +580,30 @@ namespace OctoDrive
                 for (int road = 0; road < World.N_ROADS; road++)
                     foreach (int dir in new[] { 1, -1 })
                         Spawn(busy, axis, road, dir, avoid, -10f, World.CITY + 10f);
+            everything.AddRange(npcs); everything.AddRange(blockers);
+        }
+
+        /// <summary>Roadworks and double-parked vans in the middle of some blocks: 6 of each, one at most to a side of
+        /// a block, clear of the junctions and the zebras, none within 40 m of the start.</summary>
+        void PlaceHazards(Rng r, IPose avoid)
+        {
+            var taken = new HashSet<(Axis, int, int, int)>();
+            for (int i = 0, tries = 0; i < 12 && tries < 300; tries++)
+            {
+                var axis = r.Next() < 0.5f ? Axis.NS : Axis.EW;
+                int road = Mathf.FloorToInt(r.Next() * World.N_ROADS) % World.N_ROADS, span = Mathf.FloorToInt(r.Next() * (World.N_ROADS - 1)) % (World.N_ROADS - 1);
+                int dir = r.Next() < 0.5f ? 1 : -1;
+                if (!taken.Add((axis, road, span, dir))) continue;
+                int kind = i < 6 ? Npc.WORKS : Npc.VAN;
+                float halfL = kind == Npc.WORKS ? 7f : 2.7f;
+                float s = World.RoadPos(span) + World.HALF + 14f + halfL + r.Next() * (World.BLOCK - 28f - 2f * halfL);
+                if (World.MidZebra(axis, road, span) && Mathf.Abs(s - World.ZebraPos(span)) < halfL + 6f) { taken.Remove((axis, road, span, dir)); continue; }
+                int lane = kind == Npc.VAN ? 1 : r.Next() < 0.7f ? 1 : 0;
+                var b = new Npc { axis = axis, road = road, dir = dir, lane = lane, s = s, vmax = 0f, v = 0f, still = true, kind = kind, halfL = halfL, halfW = kind == Npc.WORKS ? 1.3f : 1.0f };
+                b.Place();
+                if (Mathf.Abs(b.x - avoid.X) + Mathf.Abs(b.z - avoid.Z) < 40f) { taken.Remove((axis, road, span, dir)); continue; }
+                blockers.Add(b); i++;
+            }
         }
 
         void Spawn(Rng rnd, Axis axis, int road, int dir, IPose avoid, float from, float to)
@@ -556,6 +617,8 @@ namespace OctoDrive
                     if (Mathf.Abs(s - World.RoadPos(k)) < World.STOP_DIST + 4f) free = false;
                 foreach (var o in npcs)
                     if (o.axis == axis && o.road == road && o.dir == dir && o.lane == lane && Mathf.Abs(o.s - s) < 16f) free = false;
+                foreach (var o in blockers)
+                    if (o.axis == axis && o.road == road && o.dir == dir && o.lane == lane && Mathf.Abs(o.s - s) < o.halfL + 12f) free = false;
                 if (!free) continue;
                 var npc = new Npc { axis = axis, road = road, dir = dir, lane = lane, s = s, vmax = 8f + rnd.Next() * 5f };
                 npc.paint = Mathf.FloorToInt(rnd.Next() * PAINTS);
@@ -744,12 +807,17 @@ namespace OctoDrive
             {
                 if (n.turning) { StepTurn(n, dt, ego); continue; }
                 float acc = Idm.Follow(n.v, n.vmax, float.PositiveInfinity, 0f);
-                foreach (var o in npcs)
+                bool blockedAhead = false;
+                foreach (var o in everything)
                 {
                     if (o == n || o.axis != n.axis || o.road != n.road || o.dir != n.dir || o.lane != n.lane) continue;
                     float ahead0 = (o.s - n.s) * n.dir;
                     if (ahead0 > 0f && ahead0 < 80f)
-                        acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, ahead0 - 2f * World.CAR_HALF_L, n.v - o.v));
+                    {
+                        acc = Mathf.Min(acc, Idm.Follow(n.v, n.vmax, ahead0 - n.halfL - o.halfL, n.v - o.v));
+                        if (o.still && ahead0 - o.halfL < 45f) blockedAhead = true;
+                    }
+                    // (A car mid lane change reaches into the lane it is moving to: those behind there see it too.)
                 }
                 float sin = Mathf.Sin(n.heading), cos = Mathf.Cos(n.heading);
                 float dx = ego.X - n.x, dz = ego.Z - n.z;
@@ -774,6 +842,8 @@ namespace OctoDrive
                 // Held up behind a car that is not moving: after a few seconds, go round it in the other lane
                 // when that lane is free and the stopped car does not reach into it too.
                 n.waited = egoBlocks && n.v < 0.5f ? n.waited + dt : 0f;
+                // Roadworks or a double-parked van ahead in this lane: over into the other one as soon as it is free.
+                if (blockedAhead && n.laneT >= 1f) n.waited = 6f;
                 if (n.waited > 5f && n.laneT >= 1f)
                 {
                     int other = 1 - n.lane;
@@ -781,8 +851,8 @@ namespace OctoDrive
                     float ox = n.axis == Axis.NS ? n.x + shiftLat : n.x, oz = n.axis == Axis.NS ? n.z : n.z + shiftLat;
                     float oside = -(ego.X - ox) * cos + (ego.Z - oz) * sin;
                     bool free = Mathf.Abs(oside) > World.CAR_HALF_W + reachAcross + 0.5f;
-                    foreach (var o in npcs)
-                        if (o != n && o.axis == n.axis && o.road == n.road && o.dir == n.dir && o.lane == other && (o.s - n.s) * n.dir > -14f && (o.s - n.s) * n.dir < 30f) free = false;
+                    foreach (var o in everything)
+                        if (o != n && o.axis == n.axis && o.road == n.road && o.dir == n.dir && o.lane == other && (o.s - n.s) * n.dir > -14f - o.halfL && (o.s - n.s) * n.dir < 30f + o.halfL) free = false;
                     if (free) { n.laneFrom = n.lane; n.lane = other; n.laneT = 0f; n.waited = 0f; }
                 }
                 if (n.laneT < 1f) n.laneT = Mathf.Min(1f, n.laneT + dt / Npc.CHANGE_TIME);
@@ -1144,7 +1214,7 @@ namespace OctoDrive
             // The web simulator starts here: right-hand lane of the third north-south road.
             PlaceEgo(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);
             bool usual = trafficSeed == 42 && pilotSeed == 7;
-            traffic = new Traffic(new Rng(trafficSeed), 2, ego, usual ? 0u : trafficSeed);
+            traffic = new Traffic(new Rng(trafficSeed), 2, ego, usual ? 0u : trafficSeed, !usual);
             rnd = new Rng(pilotSeed);
             turnRnd = new Rng(usual ? 5521u : pilotSeed * 2654435761u + 5521u);
             route = new Route { axis = Axis.NS, road = 2, dir = 1, lane = 0 };
@@ -1166,7 +1236,7 @@ namespace OctoDrive
                 EgoLanes(dt);
                 Autopilot.Seen = CanSee;
                 Autopilot.Caution = Caution;
-                lastCommand = backingUp ? BackUp() : Arrive(Autopilot.Expert(ego, route, traffic.npcs, time, people, plan));
+                lastCommand = backingUp ? BackUp() : Arrive(Autopilot.Expert(ego, route, traffic.everything, time, people, plan));
             }
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
             ego.Update(dt, lastCommand);
@@ -1185,7 +1255,7 @@ namespace OctoDrive
             }
         }
 
-        void PlaceEgo(float x, float z, float h, float speed = 0f)
+        public void PlaceEgo(float x, float z, float h, float speed = 0f)
         {
             ego.Place(x, z, h, speed);
             prevX = x; prevZ = z; prevHeading = h;
@@ -1214,8 +1284,8 @@ namespace OctoDrive
             bool hit = Blocked(x, z, heading) != null;
             lastBlocked = keep;
             if (!hit)
-                foreach (var n in traffic.npcs)
-                    if (World.Overlap(x, z, heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, World.CAR_HALF_L, World.CAR_HALF_W)) { hit = true; break; }
+                foreach (var n in traffic.everything)
+                    if (World.Overlap(x, z, heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, n.halfL, n.halfW)) { hit = true; break; }
             if (!hit && people != null)
                 foreach (var w in people.all)
                     if (w.active && World.Overlap(x, z, heading, egoHalfL, egoHalfW, w.x, w.z, 0f, Walkers.RADIUS, Walkers.RADIUS)) { hit = true; break; }
@@ -1227,10 +1297,10 @@ namespace OctoDrive
             string what = Blocked(ego.x, ego.z, ego.heading);
             Rect touched = lastBlocked;
             if (what == null)
-                foreach (var n in traffic.npcs)
-                    if (World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, World.CAR_HALF_L, World.CAR_HALF_W))
+                foreach (var n in traffic.everything)
+                    if (World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, n.x, n.z, n.heading, n.halfL, n.halfW))
                     {
-                        what = "a car";
+                        what = n.kind == Npc.WORKS ? "the roadworks" : n.kind == Npc.VAN ? "a parked van" : "a car";
                         n.v = 0f;
                         break;
                     }
@@ -1532,18 +1602,18 @@ namespace OctoDrive
         // 10-30 m of road, started only with room in the other lane, before the junction rather than in it.
         /// <summary>Seconds stood behind a car that does not move though nothing holds it; lane changes made.</summary>
         public float stuckFor; public int laneChanges, overtakes;
-        float laneHold, backTo; bool backingUp;
+        float laneHold, backTo, changeStall, backFor = 99f, backFrom; bool backingUp;
         const float STUCK_WAIT = 6f;
 
         /// <summary>The nearest car in the car's path ahead, and the gap between bumpers.</summary>
         Npc Lead(float s, out float gap)
         {
             Npc best = null; gap = float.PositiveInfinity;
-            foreach (var n in traffic.npcs)
+            foreach (var n in traffic.everything)
             {
-                float along = route.Along(n.x, n.z), g = (along - s) * route.dir - egoHalfL - World.CAR_HALF_L;
-                if (g < -2f * World.CAR_HALF_L || g > 80f || g >= gap) continue;
-                if (Mathf.Abs(route.Across(n.x, n.z) - route.CentreAt(along - route.dir * (egoHalfL + World.CAR_HALF_L))) > 1.9f) continue;
+                float along = route.Along(n.x, n.z), g = (along - s) * route.dir - egoHalfL - n.halfL;
+                if (g < -2f * n.halfL || g > 80f || g >= gap) continue;
+                if (Mathf.Abs(route.Across(n.x, n.z) - route.CentreAt(along - route.dir * (egoHalfL + n.halfL))) > 0.95f + n.halfW) continue;
                 best = n; gap = g;
             }
             return best;
@@ -1556,11 +1626,11 @@ namespace OctoDrive
         bool LaneFree(int lane, float s, float len)
         {
             float c = LaneCentre(lane);
-            foreach (var n in traffic.npcs)
+            foreach (var n in traffic.everything)
             {
                 if (Mathf.Abs(route.Across(n.x, n.z) - c) > 2.2f) continue;
                 float g = (route.Along(n.x, n.z) - s) * route.dir;
-                if (g > -9f && g < len + 6f) return false;
+                if (g > -9f - n.halfL && g < len + 6f + n.halfL) return false;
                 float closing = n.turning ? 0f : n.v - ego.v;
                 if (g <= -9f && g > -45f && closing > 0.5f && (-g - 9f) / closing < 3f) return false;
             }
@@ -1571,7 +1641,7 @@ namespace OctoDrive
         bool SlowAhead(int lane, float s)
         {
             float c = LaneCentre(lane);
-            foreach (var n in traffic.npcs)
+            foreach (var n in traffic.everything)
             {
                 if (Mathf.Abs(route.Across(n.x, n.z) - c) > 1.9f) continue;
                 float g = (route.Along(n.x, n.z) - s) * route.dir;
@@ -1580,15 +1650,33 @@ namespace OctoDrive
             return false;
         }
 
+        bool StillAhead(int lane, float s)
+        {
+            float c = LaneCentre(lane);
+            foreach (var n in traffic.blockers)
+            {
+                if (Mathf.Abs(route.Across(n.x, n.z) - c) > 1.9f) continue;
+                float g = (route.Along(n.x, n.z) - s) * route.dir;
+                if (g > -n.halfL - 6f && g < 60f + n.halfL) return true;
+            }
+            return false;
+        }
+
         /// <summary>Free road behind the car in its lane, bumper to bumper.</summary>
         float RoomBehind(float s)
         {
             float room = 30f, c = route.CentreAt(s);
-            foreach (var n in traffic.npcs)
+            foreach (var n in traffic.everything)
             {
                 if (Mathf.Abs(route.Across(n.x, n.z) - c) > 2.2f) continue;
                 float g = (s - route.Along(n.x, n.z)) * route.dir - egoHalfL - World.CAR_HALF_L;
                 if (g > -1f && g < room) room = Mathf.Max(0f, g);
+            }
+            // Never back into a junction (or over its stop line).
+            for (int k = 0; k < World.N_ROADS; k++)
+            {
+                float d = (s - World.RoadPos(k)) * route.dir;
+                if (d > -World.HALF && d < 40f) room = Mathf.Min(room, Mathf.Max(0f, d - egoHalfL - (World.WALK + World.WALK_W / 2f + 0.3f))); // not onto the crossing
             }
             return room;
         }
@@ -1604,12 +1692,24 @@ namespace OctoDrive
             float s = route.Along(ego.x, ego.z);
             if (route.Changing && (s - route.changeAt) * route.dir >= route.changeLen) route.changeLen = 0f;
             laneHold = Mathf.Max(0f, laneHold - dt);
+            // Stopped part way across behind something in the way (the change began too close to it): back to the
+            // lane it came from, back off, and try again with more room.
+            changeStall = route.Changing && ego.v < 0.3f && !backingUp ? changeStall + dt : 0f;
+            if (changeStall > 3f)
+            {
+                route.lane = route.laneFrom; route.changeLen = 0f; laneHold = 0f; changeStall = 0f;
+                if (RoomBehind(s) > 2f) { backingUp = true; backTo = 99f; backFor = Mathf.Min(6f, RoomBehind(s)); backFrom = s; }
+                if (plan.at >= 0) Autopilot.PlanTurn(plan, route, plan.at, plan.turn);
+            }
             if (plan.active) { stuckFor = 0f; return; }
             var lead = Lead(s, out float leadGap);
             var stop = route.NextStop(s);
             bool lightHolds = stop.cross >= 0 && stop.dist < leadGap + 35f && route.LightAt(stop.cross, time) != Light.Green;
-            bool stuck = lead != null && leadGap < 20f && lead.v < 0.5f && ego.v < 1f && !lightHolds && !route.Changing;
-            stuckFor = stuck ? stuckFor + dt : 0f;
+            // (A car ahead waiting to turn off is no reason to go round it: it will go.)
+            bool turner = lead != null && !lead.still && lead.turn != 0 && lead.plannedFor >= 0 && lead.turnWait < 20f;
+            bool stuck = lead != null && leadGap < 20f && lead.v < 0.5f && ego.v < 1f && !lightHolds && !route.Changing && !turner;
+            stuckFor = stuck ? stuckFor + (lead.still ? 4f * dt : dt) : 0f; // a van or roadworks will not move off
+            bool blocked = lead != null && lead.still && leadGap < 70f;
             if (route.Changing || laneHold > 0f || backingUp) return;
 
             int want = 1;
@@ -1620,16 +1720,20 @@ namespace OctoDrive
                 if (plan.turn != 0 && plan.at >= 0) Autopilot.PlanTurn(plan, route, plan.at, 0);
                 want = 1 - route.lane; overtake = true;
             }
+            else if (blocked) { want = 1 - route.lane; overtake = false; }
             else if (plan.turn < 0 && plan.at >= 0) want = 0;
             else if (plan.turn > 0) want = 1;
             else if (route.lane == 0 && SlowAhead(1, s)) want = 0; // the right lane is held up ahead: stay out
+            else if (route.lane == 0 && StillAhead(1, s)) want = 0; // roadworks or a van in the right lane ahead
             if (want == route.lane) return;
 
-            float len = Mathf.Clamp(ego.v * 2.5f, 10f, 30f);
+            // At walking pace the car can swing across in 7 m; faster, over 2.5 s.
+            float len = Mathf.Clamp(ego.v * 2.5f, ego.v < 2f ? 7f : 10f, 30f);
             if (!overtake)
             {
                 if (InJunction(s) || InJunction(s + route.dir * len)) return;
-                if (stop.cross >= 0 && stop.dist < len + 8f)
+                // (Round something standing just past the junction: across before it, in the queue if need be.)
+                if (stop.cross >= 0 && stop.dist < len + 8f && !blocked)
                 {
                     // Too late to get into the lane for the turn: straight on instead.
                     if (plan.turn != 0 && plan.at == stop.cross) Autopilot.PlanTurn(plan, route, plan.at, 0);
@@ -1638,11 +1742,17 @@ namespace OctoDrive
             }
             if (!LaneFree(want, s, len)) return;
             // Pulling out from behind a car that is not getting away: room to swing out past its tail first.
-            if (!overtake && lead != null && lead.v < ego.v + 1f && leadGap < 0.65f * len + 1f) return;
-            if (overtake && leadGap < 0.62f * len)
+            // Pulling out from behind something not getting away: by the time the nose reaches its tail the car must be
+            // most of the way across (70% along the S is 78% across: 2.7 m, a car's half width and the other's clear).
+            if (!overtake && lead != null && lead.v < ego.v + 1f && leadGap < 0.7f * len + 0.5f)
+            {
+                if (blocked && ego.v < 0.3f && RoomBehind(s) > 0.7f * len - leadGap + 0.5f) { backingUp = true; backTo = 0.7f * len + 0.5f; backFrom = s; }
+                return;
+            }
+            if (overtake && leadGap < 0.7f * len)
             {
                 // Too close to swing out past it: back up first, if there is room behind.
-                if (RoomBehind(s) > 0.62f * len - leadGap + 1.5f) { backingUp = true; backTo = 0.62f * len + 0.3f; }
+                if (RoomBehind(s) > 0.7f * len - leadGap + 0.5f) { backingUp = true; backTo = 0.7f * len + 0.3f; backFrom = s; }
                 return;
             }
             route.laneFrom = route.lane; route.lane = want; route.changeAt = s; route.changeLen = len;
@@ -1656,8 +1766,8 @@ namespace OctoDrive
         {
             float s = route.Along(ego.x, ego.z);
             Lead(s, out float gap);
-            bool done = gap >= backTo || RoomBehind(s) < 1f;
-            if (done && ego.v > -0.05f) { backingUp = false; return new Command { accel = 0f }; }
+            bool done = gap >= backTo || RoomBehind(s) < 0.5f || (s - backFrom) * -route.dir >= backFor;
+            if (done && ego.v > -0.05f) { backingUp = false; backFor = 99f; return new Command { accel = 0f }; }
             return new Command { steer = 0f, accel = done ? 3f : (ego.v > -1.2f ? -1.5f : 0f), reverse = true };
         }
 
@@ -1679,7 +1789,7 @@ namespace OctoDrive
                 if (inJunction) continue;
                 Vector2 at = r.Point(s);
                 bool blocked = false;
-                foreach (var n in traffic.npcs) if (Vector2.Distance(new Vector2(n.x, n.z), at) < 18f) blocked = true;
+                foreach (var n in traffic.everything) if (Vector2.Distance(new Vector2(n.x, n.z), at) < 18f) blocked = true;
                 if (blocked) continue;
                 float room = r.NextStop(s).dist - 4f;
                 if (room < 30f) continue;

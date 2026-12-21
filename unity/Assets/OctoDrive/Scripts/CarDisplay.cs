@@ -187,6 +187,26 @@ namespace OctoDrive
                 case Kind.Car: return Look.Car("Seen car", new Color(0.44f, 0.46f, 0.50f), true, out _);
                 case Kind.Taxi: return Look.Car("Seen taxi", new Color(0.95f, 0.78f, 0.15f), true, out _);
                 case Kind.Parked: return Look.Car("Seen parked car", new Color(0.24f, 0.25f, 0.28f), true, out _);
+                case Kind.Van:
+                {
+                    var go = new GameObject("Seen van");
+                    Look.Part(go, Look.Cube, Look.Get("VizPerson"), new Vector3(0f, 1.0f, 0f), new Vector3(2f, 2f, 5.3f));
+                    Look.Part(go, Look.Cube, Look.Get("LampYellow"), new Vector3(0f, 2.05f, 0f), new Vector3(1.2f, 0.1f, 0.5f)); // hazards on
+                    return go;
+                }
+                case Kind.Works:
+                {
+                    var go = new GameObject("Seen roadworks");
+                    var w = Look.Get("VizWarn");
+                    Look.Part(go, Look.Cube, Look.Get("VizParked"), new Vector3(0f, 0.01f, 0f), new Vector3(2.6f, 0.02f, 14f));
+                    for (int i = 0; i < 7; i++)
+                    {
+                        Look.Part(go, Look.Cylinder, w, new Vector3(-1.2f, 0.35f, -6.5f + i * 2.1f), new Vector3(0.35f, 0.35f, 0.35f));
+                        Look.Part(go, Look.Cylinder, w, new Vector3(1.2f, 0.35f, -6.5f + i * 2.1f), new Vector3(0.35f, 0.35f, 0.35f));
+                    }
+                    Look.Part(go, Look.Cube, Look.Get("VizStop"), new Vector3(0f, 0.6f, -7f), new Vector3(2.6f, 0.4f, 0.1f));
+                    return go;
+                }
                 case Kind.Pedestrian:
                 case Kind.Child:
                 {
@@ -239,7 +259,8 @@ namespace OctoDrive
                 for (int i = used[pair.Key]; i < pair.Value.Count; i++) pair.Value[i].SetActive(false);
             var c = p.counts;
             int cars = c[(int)Kind.Car] + c[(int)Kind.Taxi], people = c[(int)Kind.Pedestrian] + c[(int)Kind.Child];
-            seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}";
+            string extra = (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "");
+            seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}{extra}";
         }
 
         /// <summary>The way to the destination as a thin line along the middle of the lanes.</summary>

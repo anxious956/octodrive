@@ -453,6 +453,42 @@ namespace OctoDrive.EditorTools
 
         /// <summary>The autopilot on the usual day and on six random ones (as each Play now starts): five minutes
         /// each, crashes, red lights run, turns and restarts counted. Writes Captures/seeds.txt.</summary>
+        /// <summary>A random day's roadworks and a double-parked van: the car comes up behind each in its lane
+        /// and goes round it (chase views a few seconds apart), and a still look from the pavement.</summary>
+        public static void HazardShots()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            DynamicGI.UpdateEnvironment();
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(11);
+            Directory.CreateDirectory("Captures");
+            var s = sim.sim;
+            foreach (int kind in new[] { Npc.WORKS, Npc.VAN })
+            {
+                var b = s.traffic.blockers.Find(x => x.kind == kind);
+                if (b == null) continue;
+                string tag = kind == Npc.WORKS ? "works" : "van";
+                s.route = new Route { axis = b.axis, road = b.road, dir = b.dir, lane = b.lane };
+                s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false;
+                var p = s.route.Point(b.s - b.dir * (b.halfL + 40f));
+                s.PlaceEgo(p.x, p.y, s.route.Heading(), 8f);
+                sim.Advance(2.5f);
+                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"12-{tag}-a");
+                sim.Advance(2.5f);
+                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"12-{tag}-b");
+                sim.Advance(2.5f);
+                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, $"12-{tag}-c");
+                Debug.Log($"OctoDrive hazard {tag}: crashes {s.crashes}, lane changes {s.laneChanges}, ego lane {s.route.lane}");
+                // From the pavement, looking along the road at it.
+                var cam = sim.mainCamera.transform;
+                var at = World.ToUnity(b.x, 0f, b.z);
+                var back = World.ToUnity(b.x - Mathf.Sin(b.heading) * (b.halfL + 12f), 0f, b.z - Mathf.Cos(b.heading) * (b.halfL + 12f));
+                cam.position = back + Vector3.up * 2.4f;
+                cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.5f - cam.position);
+                RenderTo(sim, $"12-{tag}-still");
+            }
+        }
+
         public static void SeedTest()
         {
             EditorSceneManager.OpenScene(Setup.ScenePath);

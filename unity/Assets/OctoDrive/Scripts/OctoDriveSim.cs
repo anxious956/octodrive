@@ -80,6 +80,7 @@ namespace OctoDrive
                 npcCars.Add(car);
                 npcBrakes.Add(brakes);
             }
+            hazards = new Hazards(world.transform, sim.traffic.blockers);
             // The detailed model for the cars nearest the camera only, a few copies moved from car to car: the
             // procedural body looked a toy up close (round 41), and a copy for every car ran the graphics memory out.
             nearCars.Clear(); nearHeld.Clear();
@@ -336,6 +337,7 @@ namespace OctoDrive
                 var wheels = npcCars[n].GetComponent<WheelRig>();
                 if (wheels != null) wheels.Drive(c.v, 0f, dt);
             }
+            hazards?.Sync(sim.time);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             city.UpdateSignals(sim.time);
             sim.people?.SetMood((int)mood, mood == Mood.Rain || mood == Mood.Night);
@@ -516,6 +518,7 @@ namespace OctoDrive
         }
 
         bool mapOpen;
+        Hazards hazards;
 
         string Nav() => sim.manual ? "no route" : sim.hasDest ? $"destination {sim.NavDistance():0} m" : sim.time - sim.arrivedAt < 4f ? "ARRIVED" : "driving around";
 
