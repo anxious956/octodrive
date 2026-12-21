@@ -516,6 +516,50 @@ namespace OctoDrive.EditorTools
                 cam.rotation = Quaternion.LookRotation(at - cam.position);
                 RenderTo(sim, "13-bike-still");
             }
+            // A courier riding up between the lanes at a red light: wait for one, then look from behind the queue.
+            Npc moto = null;
+            for (int i = 0; i < 240 && moto == null; i++)
+            {
+                sim.Advance(0.5f);
+                moto = s.traffic.npcs.Find(n => n.Moto && n.split > 0.95f && n.v > 1.5f);
+            }
+            if (moto != null)
+            {
+                var cam = sim.mainCamera.transform;
+                float h = moto.heading, fx = Mathf.Sin(h), fz = Mathf.Cos(h);
+                cam.position = World.ToUnity(moto.x - fx * 9f, 2.2f, moto.z - fz * 9f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(moto.x + fx * 6f, 0.8f, moto.z + fz * 6f) - cam.position);
+                RenderTo(sim, "14-moto-split");
+                cam.position = World.ToUnity(moto.x + fx * 3f + fz * 0.6f, 1.4f, moto.z + fz * 3f - fx * 0.6f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(moto.x, 0.9f, moto.z) - cam.position);
+                RenderTo(sim, "14-moto-front");
+                Debug.Log($"OctoDrive moto split at t={s.time:0} v {moto.v:0.0}");
+            }
+            else Debug.Log("OctoDrive moto: none split in 120 s");
+            // A bus at its stop, from behind in the next lane, then the stop from across the road.
+            Npc bus = null;
+            for (int i = 0; i < 240 && bus == null; i++)
+            {
+                sim.Advance(0.5f);
+                bus = s.traffic.npcs.Find(n => n.Bus && n.dwell > 3f);
+            }
+            if (bus != null)
+            {
+                // Someone off it crosses in front of it; then wait for the lamps' bright half-second.
+                s.people.Release(bus.served, true, 0f);
+                sim.Advance(2.6f);
+                for (int i = 0; i < 20 && (s.time % 0.8f) > 0.3f; i++) sim.Advance(0.1f);
+                var cam = sim.mainCamera.transform;
+                float h = bus.heading, fx = Mathf.Sin(h), fz = Mathf.Cos(h), rx = -fz, rz = fx; // forward, the kerb side
+                cam.position = World.ToUnity(bus.x - fx * 20f - rx * 3f, 2.6f, bus.z - fz * 20f - rz * 3f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + fx * 4f, 1.4f, bus.z + fz * 4f) - cam.position);
+                RenderTo(sim, "15-bus-stop");
+                cam.position = World.ToUnity(bus.x + fx * 14f - rx * 7f, 2.0f, bus.z + fz * 14f - rz * 7f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + rx * 2f, 1.6f, bus.z + rz * 2f) - cam.position);
+                RenderTo(sim, "15-bus-front");
+                Debug.Log($"OctoDrive bus at a stop, t={s.time:0}");
+            }
+            else Debug.Log("OctoDrive bus: none at a stop in 120 s");
         }
 
         public static void SeedTest()

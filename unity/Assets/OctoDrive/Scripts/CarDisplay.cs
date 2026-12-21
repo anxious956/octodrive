@@ -81,8 +81,8 @@ namespace OctoDrive
                 for (int j = 0; j < N_ROADS; j++)
                     foreach (float side in new[] { -1f, 1f })
                     {
-                        Zebra(Axis.NS, k, RoadPos(j) + side * (HALF + 2.6f));
-                        Zebra(Axis.EW, k, RoadPos(j) + side * (HALF + 2.6f));
+                        Zebra(Axis.NS, k, RoadPos(j) + side * WALK);
+                        Zebra(Axis.EW, k, RoadPos(j) + side * WALK);
                     }
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
                 for (int k = 0; k < N_ROADS; k++)
@@ -253,21 +253,42 @@ namespace OctoDrive
                     Look.Part(go, Look.Sphere, m, new Vector3(0f, 1.55f, 0.3f), new Vector3(0.26f, 0.26f, 0.26f));
                     return go;
                 }
+                case Kind.Bus:
+                {
+                    var go = LeadMark(new GameObject("Seen bus"), 2.9f, 12.4f);
+                    var m = Look.Get("VizPerson"); var dark = Look.Get("VizLine");
+                    Look.Part(go, Look.Cube, m, new Vector3(0f, 1.6f, 0f), new Vector3(2.5f, 2.7f, 12f));
+                    Look.Part(go, Look.Cube, dark, new Vector3(0f, 2.1f, 0f), new Vector3(2.52f, 0.9f, 11f)); // the windows
+                    return go;
+                }
+                case Kind.Moto:
+                {
+                    // A rider on a motorbike, with the box on the back.
+                    var go = LeadMark(new GameObject("Seen motorbike"), 1.0f, 2.4f);
+                    var m = Look.Get("VizPerson"); var dark = Look.Get("VizLine");
+                    Look.Part(go, Look.Cube, dark, new Vector3(0f, 0.45f, 0f), new Vector3(0.3f, 0.5f, 1.9f));
+                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 1.15f, -0.05f), new Vector3(0.42f, 0.35f, 0.32f));
+                    Look.Part(go, Look.Sphere, m, new Vector3(0f, 1.6f, 0.02f), new Vector3(0.3f, 0.3f, 0.3f));
+                    Look.Part(go, Look.Cube, m, new Vector3(0f, 1.0f, -0.65f), new Vector3(0.45f, 0.42f, 0.42f));
+                    return go;
+                }
                 case Kind.Pedestrian:
                 case Kind.Child:
                 {
                     // A small figure: legs, body, arms, head (a single capsule read as a bowling pin).
                     var go = new GameObject(k == Kind.Child ? "Seen child" : "Seen person");
+                    // A fifth larger than life: at the screen's distance a life-size figure was hard to make out.
+                    var fig = new GameObject("Figure"); fig.transform.SetParent(go.transform, false); fig.transform.localScale = Vector3.one * 1.2f;
                     float h = k == Kind.Child ? 0.65f : 1f;
                     var m = Look.Get(k == Kind.Child ? "VizChild" : "VizPerson");
                     foreach (float x in new[] { -0.12f, 0.12f })
                     {
-                        Look.Part(go, Look.Capsule, m, new Vector3(x, 0.45f * h, 0f), new Vector3(0.16f, 0.45f * h, 0.16f));
-                        Look.Part(go, Look.Capsule, m, new Vector3(x * 2.6f, 1.15f * h, 0f), new Vector3(0.12f, 0.32f * h, 0.12f));
+                        Look.Part(fig, Look.Capsule, m, new Vector3(x, 0.45f * h, 0f), new Vector3(0.16f, 0.45f * h, 0.16f));
+                        Look.Part(fig, Look.Capsule, m, new Vector3(x * 2.6f, 1.15f * h, 0f), new Vector3(0.12f, 0.32f * h, 0.12f));
                     }
-                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 1.2f * h, 0f), new Vector3(0.42f, 0.38f * h, 0.26f));
-                    Look.Part(go, Look.Sphere, m, new Vector3(0f, 1.72f * h, 0f), new Vector3(0.26f * Mathf.Max(h, 0.8f), 0.28f * Mathf.Max(h, 0.8f), 0.26f * Mathf.Max(h, 0.8f)));
-                    Look.Part(go, Look.Cylinder, m, new Vector3(0f, 0.01f, 0f), new Vector3(1.3f, 0.01f, 1.3f)); // a ring on the ground
+                    Look.Part(fig, Look.Capsule, m, new Vector3(0f, 1.2f * h, 0f), new Vector3(0.42f, 0.38f * h, 0.26f));
+                    Look.Part(fig, Look.Sphere, m, new Vector3(0f, 1.72f * h, 0f), new Vector3(0.26f * Mathf.Max(h, 0.8f), 0.28f * Mathf.Max(h, 0.8f), 0.26f * Mathf.Max(h, 0.8f)));
+                    Look.Part(fig, Look.Cylinder, m, new Vector3(0f, 0.01f, 0f), new Vector3(1.3f, 0.01f, 1.3f)); // a ring on the ground
                     return go;
                 }
                 default:
@@ -328,7 +349,7 @@ namespace OctoDrive
                 for (int i = used[pair.Key]; i < pair.Value.Count; i++) pair.Value[i].SetActive(false);
             var c = p.counts;
             int cars = c[(int)Kind.Car] + c[(int)Kind.Taxi], people = c[(int)Kind.Pedestrian] + c[(int)Kind.Child];
-            string extra = (c[(int)Kind.Bike] > 0 ? $" · {c[(int)Kind.Bike]} cyclist" : "") + (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "");
+            string extra = (c[(int)Kind.Bus] > 0 ? $" · {c[(int)Kind.Bus]} bus" : "") + (c[(int)Kind.Moto] > 0 ? $" · {c[(int)Kind.Moto]} motorbike" : "") + (c[(int)Kind.Bike] > 0 ? $" · {c[(int)Kind.Bike]} cyclist" : "") + (c[(int)Kind.Van] > 0 ? $" · {c[(int)Kind.Van]} van" : "") + (c[(int)Kind.Works] > 0 ? $" · roadworks" : "");
             seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}{extra}";
         }
 

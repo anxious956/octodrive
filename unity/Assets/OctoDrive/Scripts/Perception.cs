@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace OctoDrive
 {
-    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works, Bike }
+    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light, Van, Works, Bike, Moto, Bus }
 
     public class Track
     {
@@ -46,7 +46,7 @@ namespace OctoDrive
         List<Rect> parked;
 
         /// <summary>Counts by class of what is seen now, for the screen's summary line.</summary>
-        public readonly int[] counts = new int[9];
+        public readonly int[] counts = new int[11];
 
         public void Update(Simulation sim, float dt)
         {
@@ -94,8 +94,8 @@ namespace OctoDrive
             {
                 if (!InRange(n.x, n.z, out float d)) continue;
                 if (!Clear(sim.obstacles, ax, az, n.x, n.z, null)) continue;
-                var kind = n.Bike ? Kind.Bike : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
-                if (n.Bike && d > 60f * visibility) continue; // small: seen nearer than a car
+                var kind = n.Bus ? Kind.Bus : n.Bike ? Kind.Bike : n.Moto ? Kind.Moto : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
+                if ((n.Bike || n.Moto) && d > 60f * visibility) continue; // small: seen nearer than a car
                 See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false);
             }
             // Things standing in the road: a double-parked van, roadworks behind cones.

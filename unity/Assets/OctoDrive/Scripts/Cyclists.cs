@@ -90,6 +90,108 @@ namespace OctoDrive
             return go;
         }
 
+        static readonly Color[] Boxes =
+        {
+            // Plain, no names on them, and not too bright: orange, red, green, black, a dull yellow.
+            new Color(0.78f, 0.36f, 0.08f), new Color(0.62f, 0.1f, 0.1f), new Color(0.16f, 0.42f, 0.2f),
+            new Color(0.08f, 0.08f, 0.09f), new Color(0.75f, 0.6f, 0.12f),
+        };
+
+        /// <summary>A courier's motorbike (a 125 cc commuter): fat wheels, engine, tank and seat, a rider in a dark
+        /// jacket and full-face helmet, and a square delivery box on the back in one of a few plain colours.</summary>
+        public static GameObject BuildMoto(Transform parent, int look)
+        {
+            // A 125 cc courier scooter: small thin wheels, a leg shield and flat floor, the headlight in the handlebar
+            // cowl, mirrors on stalks, a seat over the rear body, the square box on a rack. The rider sits upright,
+            // feet on the floor, elbows bent, hands on the grips, a full-face helmet with a glossy visor.
+            const float R = 0.28f, BASE = 1.32f;
+            var go = new GameObject("Motorbike");
+            go.transform.SetParent(parent, false);
+            var tyre = Look.Get("Tyre"); var metal = Look.Get("Chrome");
+            var rimM = Look.Solid("Scooter rim", new Color(0.22f, 0.23f, 0.25f), 0.6f, 0.5f);
+            var trim = Look.Solid("Scooter trim", new Color(0.07f, 0.07f, 0.08f), 0.45f);
+            var body = Look.Solid("Scooter body " + look % 4, new[] { new Color(0.85f, 0.86f, 0.87f), new Color(0.1f, 0.1f, 0.11f), new Color(0.55f, 0.08f, 0.08f), new Color(0.35f, 0.38f, 0.42f) }[look % 4], 0.75f, 0.25f);
+            var jacket = Look.Solid("Courier jacket " + look % 3, new[] { new Color(0.16f, 0.17f, 0.19f), new Color(0.12f, 0.16f, 0.27f), new Color(0.22f, 0.25f, 0.16f) }[look % 3], 0.35f);
+            var trousers = Look.Solid("Courier trousers " + look % 2, look % 2 == 0 ? new Color(0.06f, 0.06f, 0.07f) : new Color(0.15f, 0.2f, 0.3f), 0.3f);
+            var helmet = Look.Solid("Full helmet " + look % 2, look % 2 == 0 ? new Color(0.05f, 0.05f, 0.06f) : new Color(0.88f, 0.88f, 0.88f), 0.85f);
+            var visor = Look.Solid("Visor", new Color(0.03f, 0.04f, 0.05f), 0.98f, 0.6f);
+            var boxM = Look.Solid("Delivery box " + look % Boxes.Length, Boxes[look % Boxes.Length], 0.35f);
+            foreach (float z in new[] { -BASE / 2f, BASE / 2f })
+            {
+                var wheel = new GameObject(z < 0f ? "Rear wheel" : "Front wheel");
+                wheel.transform.SetParent(go.transform, false);
+                wheel.transform.localPosition = new Vector3(0f, R, z);
+                const int SEG = 18;
+                for (int i = 0; i < SEG; i++)
+                {
+                    float a = i * 360f / SEG;
+                    Look.Part(wheel, Look.Cube, tyre, Quaternion.Euler(a, 0f, 0f) * new Vector3(0f, R - 0.035f, 0f), new Vector3(0.1f, 0.07f, 2f * Mathf.PI * R / SEG + 0.015f)).transform.localRotation = Quaternion.Euler(a, 0f, 0f);
+                }
+                Look.Part(wheel, Look.Cylinder, rimM, Vector3.zero, new Vector3(0.42f, 0.04f, 0.42f)).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                Look.Part(wheel, Look.Cylinder, metal, Vector3.zero, new Vector3(0.1f, 0.06f, 0.1f)).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            }
+            void Bar(Material m, Vector3 a, Vector3 b2, float w)
+            {
+                var t = Look.Part(go, Look.Cube, m, (a + b2) / 2f, new Vector3(w, w, (b2 - a).magnitude));
+                t.transform.localRotation = Quaternion.LookRotation(b2 - a);
+            }
+            // Front: fork legs to the cowl, a fender over the wheel, the apron and leg shield in the body colour.
+            foreach (float x in new[] { -0.07f, 0.07f }) Bar(metal, new Vector3(x, R, BASE / 2f), new Vector3(x, 0.95f, 0.5f), 0.04f);
+            Look.Part(go, Look.Cube, body, new Vector3(0f, R + 0.33f, BASE / 2f - 0.02f), new Vector3(0.15f, 0.04f, 0.36f)).transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            Look.Part(go, Look.Cube, body, new Vector3(0f, 0.72f, 0.5f), new Vector3(0.38f, 0.62f, 0.14f)).transform.localRotation = Quaternion.Euler(-14f, 0f, 0f); // apron
+            Look.Part(go, Look.Cube, trim, new Vector3(0f, 0.72f, 0.42f), new Vector3(0.36f, 0.6f, 0.04f)).transform.localRotation = Quaternion.Euler(-14f, 0f, 0f); // leg shield, inside
+            Look.Part(go, Look.Cube, Look.Get("LampOff"), new Vector3(0f, 0.62f, 0.59f), new Vector3(0.14f, 0.06f, 0.02f)).transform.localRotation = Quaternion.Euler(-14f, 0f, 0f); // indicator strip
+            // Handlebar cowl with the headlight, the bar (0.68 m), grips and mirrors.
+            Look.Part(go, Look.Cube, body, new Vector3(0f, 1.04f, 0.48f), new Vector3(0.42f, 0.13f, 0.22f));
+            Look.Part(go, Look.Cube, Look.Get("Headlight"), new Vector3(0f, 1.03f, 0.595f), new Vector3(0.24f, 0.07f, 0.02f));
+            Look.Part(go, Look.Cube, trim, new Vector3(0f, 1.09f, 0.42f), new Vector3(0.68f, 0.03f, 0.03f));
+            foreach (float x in new[] { -0.3f, 0.3f })
+            {
+                Look.Part(go, Look.Cylinder, trim, new Vector3(x, 1.09f, 0.42f), new Vector3(0.045f, 0.06f, 0.045f)).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                Bar(metal, new Vector3(x * 0.8f, 1.1f, 0.44f), new Vector3(x * 1.05f, 1.3f, 0.46f), 0.015f);
+                Look.Part(go, Look.Cube, Look.Get("Glass"), new Vector3(x * 1.05f, 1.33f, 0.46f), new Vector3(0.12f, 0.07f, 0.025f));
+            }
+            // Floor, rear body, seat, the engine and swing arm on the left, exhaust on the right, tail lamp.
+            Look.Part(go, Look.Cube, trim, new Vector3(0f, 0.36f, 0.08f), new Vector3(0.34f, 0.05f, 0.56f));
+            Look.Part(go, Look.Cube, body, new Vector3(0f, 0.6f, -0.38f), new Vector3(0.36f, 0.4f, 0.62f));
+            Look.Part(go, Look.Cube, body, new Vector3(0f, 0.68f, -0.74f), new Vector3(0.28f, 0.24f, 0.16f));
+            Look.Part(go, Look.Cube, trim, new Vector3(0f, 0.84f, -0.3f), new Vector3(0.3f, 0.09f, 0.66f));
+            Look.Part(go, Look.Cube, rimM, new Vector3(-0.1f, 0.3f, -0.48f), new Vector3(0.12f, 0.16f, 0.48f));
+            Bar(metal, new Vector3(0.13f, 0.27f, -0.25f), new Vector3(0.16f, 0.36f, -0.78f), 0.07f);
+            Look.Part(go, Look.Cube, Look.Get("Taillight"), new Vector3(0f, 0.72f, -0.825f), new Vector3(0.16f, 0.05f, 0.02f));
+            Look.Part(go, Look.Cube, trim, new Vector3(0f, 0.86f, -0.66f), new Vector3(0.32f, 0.03f, 0.36f)); // rack
+            Look.Part(go, Look.Cube, boxM, new Vector3(0f, 1.1f, -0.66f), new Vector3(0.44f, 0.42f, 0.42f));
+            Look.Part(go, Look.Cube, Look.Solid("Box lid " + look % Boxes.Length, Boxes[look % Boxes.Length] * 0.8f, 0.4f), new Vector3(0f, 1.32f, -0.66f), new Vector3(0.46f, 0.03f, 0.44f));
+            // The rider.
+            var rider = new GameObject("Rider"); rider.transform.SetParent(go.transform, false);
+            Vector3 hip = new Vector3(0f, 0.95f, -0.28f), neck = new Vector3(0f, 1.47f, -0.2f);
+            Look.Part(rider, Look.Cube, trousers, hip + new Vector3(0f, -0.02f, 0f), new Vector3(0.34f, 0.16f, 0.26f));
+            var torso = Look.Part(rider, Look.Capsule, jacket, Vector3.zero, new Vector3(0.38f, 1f, 0.26f));
+            Place(torso.transform, hip + new Vector3(0f, 0.05f, 0f), neck + new Vector3(0f, -0.05f, 0f));
+            foreach (float x in new[] { -1f, 1f })
+            {
+                Vector3 sh = new Vector3(0.19f * x, 1.4f, -0.18f), el = new Vector3(0.27f * x, 1.18f, 0.06f), hand = new Vector3(0.29f * x, 1.09f, 0.4f);
+                Place(Look.Part(rider, Look.Capsule, jacket, Vector3.zero, new Vector3(0.1f, 1f, 0.1f)).transform, sh, el);
+                Place(Look.Part(rider, Look.Capsule, jacket, Vector3.zero, new Vector3(0.085f, 1f, 0.085f)).transform, el, hand);
+                Look.Part(rider, Look.Sphere, trim, hand, new Vector3(0.08f, 0.08f, 0.1f)); // glove
+                Vector3 h = new Vector3(0.11f * x, 0.92f, -0.22f), knee = new Vector3(0.15f * x, 0.92f, 0.16f), foot = new Vector3(0.13f * x, 0.42f, 0.18f);
+                Place(Look.Part(rider, Look.Capsule, trousers, Vector3.zero, new Vector3(0.13f, 1f, 0.13f)).transform, h, knee);
+                Place(Look.Part(rider, Look.Capsule, trousers, Vector3.zero, new Vector3(0.11f, 1f, 0.11f)).transform, knee, foot);
+                Look.Part(rider, Look.Cube, trim, foot + new Vector3(0f, -0.03f, 0.05f), new Vector3(0.1f, 0.07f, 0.24f)); // boot
+            }
+            Look.Part(rider, Look.Sphere, helmet, new Vector3(0f, 1.66f, -0.17f), new Vector3(0.29f, 0.3f, 0.32f));
+            Look.Part(rider, Look.Sphere, visor, new Vector3(0f, 1.67f, -0.06f), new Vector3(0.25f, 0.13f, 0.17f)); // stands proud of the shell
+            return go;
+        }
+
+        /// <summary>A motorbike's wheels turned on by the distance ridden.</summary>
+        public static void AnimateMoto(GameObject moto, float v, float dt)
+        {
+            float spin = v * dt / 0.3f * Mathf.Rad2Deg;
+            moto.transform.Find("Rear wheel").Rotate(spin, 0f, 0f, Space.Self);
+            moto.transform.Find("Front wheel").Rotate(spin, 0f, 0f, Space.Self);
+        }
+
         /// <summary>Wheels and cranks turned on by the distance ridden; legs follow the pedals.</summary>
         public static void Animate(GameObject bike, float v, float dt)
         {

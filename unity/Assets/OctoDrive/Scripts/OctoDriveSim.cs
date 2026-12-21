@@ -72,9 +72,9 @@ namespace OctoDrive
             foreach (var n in sim.traffic.npcs)
             {
                 int i = npcCars.Count;
-                if (n.Bike)
+                if (n.Bike || n.Moto || n.Bus)
                 {
-                    var bike = Cyclists.Build(world.transform, i);
+                    var bike = n.Bus ? Buses.Build(world.transform, i) : n.Moto ? Cyclists.BuildMoto(world.transform, i) : Cyclists.Build(world.transform, i);
                     npcCars.Add(bike); npcBrakes.Add(new List<Renderer>());
                     continue;
                 }
@@ -87,6 +87,12 @@ namespace OctoDrive
                 npcBrakes.Add(brakes);
             }
             hazards = new Hazards(world.transform, sim.traffic.blockers);
+            foreach (var st in sim.traffic.busStops)
+            {
+                var r = new Route { axis = st.axis, road = st.road, dir = st.dir, lane = 1 };
+                var p = r.Point(st.s);
+                Buses.Stop(world.transform).transform.SetPositionAndRotation(World.ToUnity(p.x, 0f, p.y), World.Yaw(r.Heading()));
+            }
             // The detailed model for the cars nearest the camera only, a few copies moved from car to car: the
             // procedural body looked a toy up close (round 41), and a copy for every car ran the graphics memory out.
             nearCars.Clear(); nearHeld.Clear();
@@ -106,7 +112,7 @@ namespace OctoDrive
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade)) weather.Grade = grade;
             weather.AddGlow(city.modelGlow);
-            weather.trafficCars = sim.traffic.npcs.FindAll(n => !n.Bike);
+            weather.trafficCars = sim.traffic.npcs.FindAll(n => n.kind == Npc.CAR);
             sim.perception.isTaxi = n => Look.Taxi(Look.Paints[n.paint]);
             display = new CarDisplay();
             display.Build(world.transform, sim);
@@ -122,8 +128,8 @@ namespace OctoDrive
             var s = seed == 0 ? new Simulation() : new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u);
             s.obstacles.AddRange(city.obstacles);
             s.people = new Walkers(s.obstacles, city.keepOff, seed);
-            s.traffic.people = s.people;
-            s.people.clearToCross = s.ClearToCross;
+            s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops);
+            s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
             if (seed != 0) s.StartSomewhere();
             return s;
         }
@@ -341,6 +347,8 @@ namespace OctoDrive
                 npcCars[n].transform.SetPositionAndRotation(World.ToUnity(c.x + Mathf.Sin(c.heading) * lead, 0f, c.z + Mathf.Cos(c.heading) * lead), World.Yaw(c.heading));
                 SetBrakes(npcBrakes[n], c.braking);
                 if (c.Bike) { Cyclists.Animate(npcCars[n], c.v, dt); continue; }
+                if (c.Moto) { Cyclists.AnimateMoto(npcCars[n], c.v, dt); continue; }
+                if (c.Bus) { Buses.Animate(npcCars[n], c.dwell > 0f, sim.time); continue; }
                 var wheels = npcCars[n].GetComponent<WheelRig>();
                 if (wheels != null) wheels.Drive(c.v, 0f, dt);
             }
@@ -398,7 +406,7 @@ namespace OctoDrive
             foreach (var nc in nearCars)
                 if (nc.npc >= 0 && Dist(nc.npc) > NEAR_OUT) { npcCars[nc.npc].SetActive(true); nearHeld.Remove(nc.npc); nc.npc = -1; nc.car.SetActive(false); }
             nearOrder.Clear();
-            for (int n = 0; n < npcCars.Count; n++) if (!npcs[n].Bike && !nearHeld.ContainsKey(n) && Dist(n) < NEAR_IN) nearOrder.Add(n);
+            for (int n = 0; n < npcCars.Count; n++) if (npcs[n].kind == Npc.CAR && !nearHeld.ContainsKey(n) && Dist(n) < NEAR_IN) nearOrder.Add(n);
             nearOrder.Sort((a, b) => Dist(a).CompareTo(Dist(b)));
             foreach (int n in nearOrder)
             {

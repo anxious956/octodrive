@@ -300,7 +300,7 @@ namespace OctoDrive
                     }
 
             // Crosswalks and stop lines
-            float walk = HALF + 2.2f;
+            float walk = WALK;
             for (int i = 0; i < N_ROADS; i++)
                 for (int j = 0; j < N_ROADS; j++)
                 {
