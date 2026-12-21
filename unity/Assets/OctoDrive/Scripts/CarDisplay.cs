@@ -16,8 +16,12 @@ namespace OctoDrive
         public RenderTexture texture;
 
         GameObject root, ego, stopBar, pin;
+        /// <summary>Icons for what the cameras pick out, a pool per class, shown for each live track.</summary>
+        readonly Dictionary<Kind, List<GameObject>> pools = new Dictionary<Kind, List<GameObject>>();
+        readonly Dictionary<Kind, int> used = new Dictionary<Kind, int>();
+        Material warn;
+        string seenLine = "";
         Mesh routeMesh;
-        readonly List<GameObject> cars = new List<GameObject>();
         Mesh pathMesh;
         Light? nextLight;
         float nextDist;
@@ -69,12 +73,7 @@ namespace OctoDrive
 
             ego = Look.Car("Display ego", Color.white, true, out _);
             ego.transform.SetParent(root.transform, false);
-            foreach (var n in sim.traffic.npcs)
-            {
-                var c = Look.Car("Display car", Color.gray, true, out _);
-                c.transform.SetParent(root.transform, false);
-                cars.Add(c);
-            }
+            warn = Look.Get("VizWarn");
             foreach (var r in root.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
 
             pathMesh = new Mesh { name = "Path" };
@@ -122,11 +121,7 @@ namespace OctoDrive
             var e = sim.ego;
             speedKmh = e.v * 3.6f;
             ego.transform.SetPositionAndRotation(V(e.x, 0.02f, e.z), Yaw(e.heading));
-            for (int n = 0; n < cars.Count; n++)
-            {
-                var c = sim.traffic.npcs[n];
-                cars[n].transform.SetPositionAndRotation(V(c.x, 0.02f, c.z), Yaw(c.heading));
-            }
+            ShowTracks(sim.perception);
 
             // The planned path: along the lane, up to the stop line when the car must stop.
             var r = sim.route;
@@ -185,6 +180,68 @@ namespace OctoDrive
             pathMesh.RecalculateBounds();
         }
 
+        GameObject Icon(Kind k)
+        {
+            switch (k)
+            {
+                case Kind.Car: return Look.Car("Seen car", new Color(0.44f, 0.46f, 0.50f), true, out _);
+                case Kind.Taxi: return Look.Car("Seen taxi", new Color(0.95f, 0.78f, 0.15f), true, out _);
+                case Kind.Parked: return Look.Car("Seen parked car", new Color(0.24f, 0.25f, 0.28f), true, out _);
+                case Kind.Pedestrian:
+                case Kind.Child:
+                {
+                    var go = new GameObject(k == Kind.Child ? "Seen child" : "Seen person");
+                    float h = k == Kind.Child ? 0.65f : 1f;
+                    var m = Look.Get(k == Kind.Child ? "VizChild" : "VizPerson");
+                    Look.Part(go, Look.Capsule, m, new Vector3(0f, 0.85f * h, 0f), new Vector3(0.55f, 0.85f * h, 0.55f));
+                    Look.Part(go, Look.Cylinder, m, new Vector3(0f, 0.01f, 0f), new Vector3(1.3f, 0.01f, 1.3f)); // a ring on the ground
+                    return go;
+                }
+                default:
+                {
+                    var go = new GameObject("Seen light");
+                    Look.Part(go, Look.Cylinder, Look.Get("VizLine"), new Vector3(0f, 1.6f, 0f), new Vector3(0.18f, 1.6f, 0.18f));
+                    Look.Part(go, Look.Cube, Look.Get("VizParked"), new Vector3(0f, 3.4f, 0f), new Vector3(0.6f, 1.5f, 0.5f));
+                    Look.Part(go, Look.Sphere, Look.Get("VizGo"), new Vector3(0f, 3.4f, -0.3f), new Vector3(0.5f, 0.5f, 0.2f)).name = "Lamp";
+                    return go;
+                }
+            }
+        }
+
+        void ShowTracks(Perception p)
+        {
+            foreach (Kind k in System.Enum.GetValues(typeof(Kind))) used[k] = 0;
+            foreach (var t in p.tracks)
+            {
+                if (t.conf < 0.3f) continue;
+                if (!pools.TryGetValue(t.kind, out var pool)) pools[t.kind] = pool = new List<GameObject>();
+                int i = used[t.kind]++;
+                if (i == pool.Count)
+                {
+                    var go = Icon(t.kind);
+                    go.transform.SetParent(root.transform, false);
+                    foreach (var r in go.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+                    pool.Add(go);
+                }
+                var icon = pool[i];
+                icon.SetActive(true);
+                icon.transform.SetPositionAndRotation(V(t.x, 0.02f, t.z), Yaw(t.heading));
+                if (t.kind == Kind.Pedestrian || t.kind == Kind.Child)
+                {
+                    // Someone on or stepping into the road: drawn in warning colour.
+                    var want = t.crossing ? warn : Look.Get(t.kind == Kind.Child ? "VizChild" : "VizPerson");
+                    foreach (var r in icon.GetComponentsInChildren<Renderer>()) r.sharedMaterial = want;
+                }
+                if (t.kind == Kind.Light)
+                    icon.transform.Find("Lamp").GetComponent<Renderer>().sharedMaterial = Look.Get(t.light == Light.Green ? "VizGo" : t.light == Light.Yellow ? "LampYellow" : "VizStop");
+            }
+            foreach (var pair in pools)
+                for (int i = used[pair.Key]; i < pair.Value.Count; i++) pair.Value[i].SetActive(false);
+            var c = p.counts;
+            int cars = c[(int)Kind.Car] + c[(int)Kind.Taxi], people = c[(int)Kind.Pedestrian] + c[(int)Kind.Child];
+            seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}";
+        }
+
         /// <summary>The way to the destination as a thin line along the middle of the lanes.</summary>
         void BuildRoute(Simulation sim)
         {
@@ -219,6 +276,8 @@ namespace OctoDrive
             small.normal.textColor = new Color(0.8f, 0.82f, 0.86f);
             GUI.Label(new Rect(rect.x + 14, rect.y + 8, 220, 40), $"{speedKmh:0} km/h", big);
             GUI.Label(new Rect(rect.x + 14, rect.yMax - 28, w - 28, 22), status, small);
+            var right = new GUIStyle(small) { alignment = TextAnchor.UpperRight };
+            GUI.Label(new Rect(rect.x + 14, rect.y + 12, w - 28, 22), seenLine, right);
         }
 
         public string Status => status;

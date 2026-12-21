@@ -895,6 +895,8 @@ namespace OctoDrive
             public int junction = -1;
             /// <summary>Someone who runs out without looking (tests): no waiting for a gap or the lights.</summary>
             public bool darter;
+            /// <summary>A child (set by the figures: one in twenty is small).</summary>
+            public bool child;
             public bool OnCrossing => crosser && (state == 1 || state == 3);
         }
         public readonly List<Walker> all = new List<Walker>();
@@ -1089,6 +1091,8 @@ namespace OctoDrive
         public Route route;
         public float time;
         public Command lastCommand;
+        /// <summary>What the car's cameras make of things around it (for its screen).</summary>
+        public readonly Perception perception = new Perception();
         /// <summary>True when a person drives with the keyboard; manualCommand is then used instead of the autopilot.</summary>
         public bool manual;
         public Command manualCommand;
@@ -1171,6 +1175,7 @@ namespace OctoDrive
             people?.Update(time);
             Collide();
             Kerbs();
+            perception.Update(this, dt);
 
             var stop = route.NextStop(route.Along(ego.x, ego.z), -2f);
             if (stop.cross >= 0 && stop.dist < 0f && stop.dist > -2f && route.LightAt(stop.cross, time) == Light.Red)

@@ -82,7 +82,7 @@ namespace OctoDrive
             "Asphalt", "Concrete", "Curb", "Grass", "Ground", "LineWhite", "LineYellow", "Facade0", "Facade1", "Facade2",
             "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "RoofTiles", "RoofGrime", "Tower", "Shop", "Shop2", "Shop3", "Trim", "Leaves2", "Roof", "Bark", "Leaves", "Metal", "LampOn", "LampRed", "LampYellow", "LampGreen", "LampOff",
             "Glass", "Gloss black", "Tyre", "Rim", "Caliper", "Headlight", "Taillight", "BrakeOn", "Chrome",
-            "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo",
+            "Rain", "Grime", "VizGround", "VizRoad", "VizLine", "VizCar", "VizEgo", "VizPath", "VizStop", "VizGo", "VizTaxi", "VizParked", "VizPerson", "VizChild", "VizWarn",
         };
 
         static Shader Lit => Shader.Find("Universal Render Pipeline/Lit");
@@ -159,6 +159,11 @@ namespace OctoDrive
                 case "VizPath": return Flat(name, new Color(0.18f, 0.48f, 1f));
                 case "VizStop": return Flat(name, new Color(0.95f, 0.18f, 0.16f));
                 case "VizGo": return Flat(name, new Color(0.20f, 0.85f, 0.45f));
+                case "VizTaxi": return Flat(name, new Color(0.95f, 0.78f, 0.15f));
+                case "VizParked": return Flat(name, new Color(0.26f, 0.27f, 0.30f));
+                case "VizPerson": return Flat(name, new Color(0.88f, 0.90f, 0.95f));
+                case "VizChild": return Flat(name, new Color(1f, 0.62f, 0.20f));
+                case "VizWarn": return Flat(name, new Color(1f, 0.36f, 0.22f));
             }
             return Solid(name, Color.magenta, 0.5f);
         }

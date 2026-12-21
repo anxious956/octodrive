@@ -76,7 +76,7 @@ namespace OctoDrive
                     var bag = bags[plastic ? 0 : 1 + Mathf.FloorToInt(look.Next() * 3f) % 3];
                     Part(hand, Look.Cube, bag, new Vector3(0, -0.56f - (plastic ? 0.2f : 0.14f), 0.02f), plastic ? new Vector3(0.05f, 0.32f, 0.26f) : new Vector3(0.09f, 0.22f, 0.28f), Vector3.zero);
                 }
-                f.w = w;
+                f.w = w; w.child = height < 0.8f;
                 figures.Add(f);
             }
         }

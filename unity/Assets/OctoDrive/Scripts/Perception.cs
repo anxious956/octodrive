@@ -1,0 +1,178 @@
+// What the car's cameras make of the world, as a Tesla-style car shows it on its screen: each thing it has
+// picked out, with its class, where it is (with a little measuring noise that grows with distance), how
+// sure it is, and for a while after it has gone out of sight. Built from the simulation's own truth, but only
+// what eight cameras round the car could see: in range for the direction (far ahead, less to the sides, least
+// behind) and not hidden behind a building, a wall, a trunk or a parked car. Pure C#, so it runs headless.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace OctoDrive
+{
+    public enum Kind { Car, Taxi, Parked, Pedestrian, Child, Light }
+
+    public class Track
+    {
+        public int id; public Kind kind;
+        public float x, z, heading, v;
+        /// <summary>0..1: rises while seen, falls once out of sight; gone at 0.</summary>
+        public float conf;
+        public bool seen; public float lastSeen;
+        /// <summary>A traffic light: its state for our road, and the junction.</summary>
+        public Light light; public int junction;
+        /// <summary>Moving across our way within the next seconds: drawn in warning colours.</summary>
+        public bool crossing;
+        internal object key; internal bool touched;
+    }
+
+    public class Perception
+    {
+        public const float HZ = 10f;
+        /// <summary>Camera reach by bearing from the nose: ahead, to the sides, behind (m).</summary>
+        public const float FRONT = 90f, SIDE = 55f, BACK = 45f;
+        public readonly List<Track> tracks = new List<Track>();
+        readonly Dictionary<object, Track> byKey = new Dictionary<object, Track>();
+        /// <summary>Set by the Unity side: which traffic cars are taxis.</summary>
+        public Func<Npc, bool> isTaxi;
+        readonly Rng rng = new Rng(80085u);
+        float timer; int nextId = 1;
+        List<Rect> parked;
+
+        /// <summary>Counts by class of what is seen now, for the screen's summary line.</summary>
+        public readonly int[] counts = new int[6];
+
+        public void Update(Simulation sim, float dt)
+        {
+            if (parked == null)
+            {
+                // Parked cars: the car-sized boxes among the solid things (posts and trees are smaller, walls longer).
+                parked = new List<Rect>();
+                foreach (var o in sim.obstacles)
+                {
+                    float l = Mathf.Max(o.width, o.height), w = Mathf.Min(o.width, o.height);
+                    if (l >= 3.5f && l <= 7f && w >= 1.5f && w <= 2.6f) parked.Add(o);
+                }
+            }
+            timer += dt;
+            // Between looks the tracks coast on their speed, and fade if not seen.
+            foreach (var t in tracks)
+            {
+                t.x += Mathf.Sin(t.heading) * t.v * dt; t.z += Mathf.Cos(t.heading) * t.v * dt;
+                if (!t.seen) t.conf -= dt / 1.2f;
+            }
+            if (timer >= 1f / HZ) { timer = 0f; Look(sim); }
+            tracks.RemoveAll(t => { if (t.conf > 0f) return false; byKey.Remove(t.key); return true; });
+        }
+
+        void Look(Simulation sim)
+        {
+            var e = sim.ego;
+            float sn = Mathf.Sin(e.heading), cs = Mathf.Cos(e.heading);
+            float ax = e.x + sn * 0.5f, az = e.z + cs * 0.5f; // the cameras: behind the windscreen, on the pillars
+            foreach (var t in tracks) t.touched = false;
+            Array.Clear(counts, 0, counts.Length);
+
+            bool InRange(float x, float z, out float d)
+            {
+                float dx = x - e.x, dz = z - e.z; d = Mathf.Sqrt(dx * dx + dz * dz);
+                if (d < 0.1f) return true;
+                float c = (dx * sn + dz * cs) / d; // cos of the bearing from the nose
+                float reach = c >= 0f ? Mathf.Lerp(SIDE, FRONT, c * c) : Mathf.Lerp(SIDE, BACK, c * c);
+                return d < reach;
+            }
+
+            // Other cars: hidden by solid things and by parked cars, not by each other (the cameras sit high
+            // enough to see over one car to the next, mostly).
+            foreach (var n in sim.traffic.npcs)
+            {
+                if (!InRange(n.x, n.z, out float d)) continue;
+                if (!Clear(sim.obstacles, ax, az, n.x, n.z, null)) continue;
+                var kind = isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
+                See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false);
+            }
+            // People: a child is hidden by a parked car, an adult only by something taller.
+            if (sim.people != null)
+                foreach (var w in sim.people.all)
+                {
+                    if (!w.active || !InRange(w.x, w.z, out float d)) continue;
+                    bool child = Child(w);
+                    if (!sim.CanSee(w, !child)) continue;
+                    var kind = child ? Kind.Child : Kind.Pedestrian;
+                    bool crossing = w.OnCrossing || Stepping(sim, w);
+                    See(w, kind, w.x, w.z, w.heading, w.stopped ? 0f : w.speed, d, sim.time, crossing);
+                }
+            // Parked cars.
+            foreach (var r in parked)
+            {
+                var c = r.center;
+                if (!InRange(c.x, c.y, out float d) || d > 60f) continue;
+                if (!Clear(sim.obstacles, ax, az, c.x, c.y, r)) continue;
+                See(r, Kind.Parked, c.x, c.y, r.width > r.height ? Mathf.PI / 2f : 0f, 0f, d, sim.time, false, exact: true);
+            }
+            // The traffic light for our road at the next junction ahead.
+            var route = sim.route;
+            var stop = route.NextStop(route.Along(e.x, e.z));
+            if (stop.cross >= 0 && stop.dist < 90f)
+            {
+                var J = route.axis == Axis.NS ? new Vector2(World.RoadPos(route.road), World.RoadPos(stop.cross)) : new Vector2(World.RoadPos(stop.cross), World.RoadPos(route.road));
+                // On the far right corner, as the city puts them; keyed by junction and our way into it.
+                var at = J + (route.axis == Axis.NS ? new Vector2(-route.dir * (World.HALF + 1f), route.dir * (World.HALF + 1f)) : new Vector2(route.dir * (World.HALF + 1f), route.dir * (World.HALF + 1f)));
+                var t = See((route.axis, route.road, route.dir, stop.cross), Kind.Light, at.x, at.y, 0f, 0f, stop.dist, sim.time, false, exact: true);
+                t.light = route.LightAt(stop.cross, sim.time); t.junction = stop.cross;
+            }
+            foreach (var t in tracks)
+            {
+                t.seen = t.touched;
+                if (t.seen) counts[(int)t.kind]++;
+            }
+        }
+
+        Track See(object key, Kind kind, float x, float z, float heading, float v, float d, float time, bool crossing, bool exact = false)
+        {
+            if (!byKey.TryGetValue(key, out var t))
+            {
+                t = new Track { id = nextId++, key = key, kind = kind, x = x, z = z, heading = heading, v = v };
+                byKey[key] = t; tracks.Add(t);
+            }
+            // Measuring noise grows with distance; smoothed, as a tracker smooths it.
+            float sigma = exact ? 0f : 0.05f + 0.006f * d;
+            float mx = x + (rng.Next() - 0.5f) * 2f * sigma, mz = z + (rng.Next() - 0.5f) * 2f * sigma;
+            t.x = Mathf.Lerp(t.x, mx, 0.6f); t.z = Mathf.Lerp(t.z, mz, 0.6f);
+            t.heading = heading; t.v = v; t.kind = kind; t.crossing = crossing;
+            t.conf = Mathf.Min(1f, t.conf + (1f / HZ) / 0.3f); // sure within 0.3 s
+            t.lastSeen = time; t.touched = true;
+            return t;
+        }
+
+        public static bool Child(Walkers.Walker w) => w.child;
+
+        /// <summary>Walking at the kerb towards the road, close ahead of us.</summary>
+        static bool Stepping(Simulation sim, Walkers.Walker w) => w.darter;
+
+        /// <summary>Is the line between the two points clear of the solid boxes (other than `skip`)?</summary>
+        static bool Clear(List<Rect> solids, float ax, float az, float bx, float bz, Rect? skip)
+        {
+            float minX = Mathf.Min(ax, bx), maxX = Mathf.Max(ax, bx), minZ = Mathf.Min(az, bz), maxZ = Mathf.Max(az, bz);
+            foreach (var r in solids)
+            {
+                if (r.xMax < minX || r.xMin > maxX || r.yMax < minZ || r.yMin > maxZ) continue;
+                if (r.width < 0.3f && r.height < 0.3f) continue;
+                if (skip.HasValue && r == skip.Value) continue;
+                if (r.Contains(new Vector2(bx, bz)) || r.Contains(new Vector2(ax, az))) continue;
+                float t0 = 0f, t1 = 1f, dx = bx - ax, dz = bz - az;
+                bool hit = true;
+                for (int k = 0; k < 4 && hit; k++)
+                {
+                    float p = k == 0 ? -dx : k == 1 ? dx : k == 2 ? -dz : dz;
+                    float q = k == 0 ? ax - r.xMin : k == 1 ? r.xMax - ax : k == 2 ? az - r.yMin : r.yMax - az;
+                    if (Mathf.Abs(p) < 1e-6f) { if (q < 0f) hit = false; continue; }
+                    float tt = q / p;
+                    if (p < 0f) { if (tt > t1) hit = false; else if (tt > t0) t0 = tt; }
+                    else { if (tt < t0) hit = false; else if (tt < t1) t1 = tt; }
+                }
+                if (hit && t0 < t1) return false;
+            }
+            return true;
+        }
+    }
+}
