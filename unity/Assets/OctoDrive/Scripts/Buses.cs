@@ -120,7 +120,8 @@ namespace OctoDrive
                     // round 16): sitting, or one in three standing, taller and higher up.
                     bool standing = rng.Next(3) == 0;
                     float h = standing ? 0.95f : 0.72f, w = standing ? 0.5f : 0.56f;
-                    var q = Part(go, Look.Quad, Rider(), x * 1.0007f, (standing ? 2.25f : 2.08f), z, w, h, 1f);
+                    // (Just outside the window slab, which reaches 0.02 m out: inside it they were hidden, round 16.)
+                    var q = Part(go, Look.Quad, Rider(), x + Mathf.Sign(x) * 0.013f, (standing ? 2.25f : 2.08f), z, w, h, 1f);
                     q.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
                 }
             }

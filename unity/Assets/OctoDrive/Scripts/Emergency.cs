@@ -53,9 +53,12 @@ namespace OctoDrive
                 if (fire) Part(go, Look.Cube, white, x * (W / 2f + 0.01f), 1.25f, 0f, 0.01f, 0.16f, L - 0.2f);
                 else
                 {
-                    Part(go, Look.Cube, redPaint, x * (W / 2f + 0.01f), 1.05f, -0.1f, 0.01f, 0.3f, L - 0.4f);
-                    for (int k = 0; k < 10; k++)
-                        Part(go, Look.Cube, k % 2 == 0 ? redPaint : white, x * (W / 2f + 0.012f), 0.78f, -L / 2f + 0.5f + k * 0.48f, 0.01f, 0.22f, 0.48f);
+                    // A thin red line, and under it the reflective two-row red and yellow check (battenburg) of a
+                    // 112 ambulance, in 15 cm squares from the cab to the back (the critic, round 16).
+                    Part(go, Look.Cube, redPaint, x * (W / 2f + 0.01f), 1.18f, -0.1f, 0.01f, 0.07f, L - 0.4f);
+                    float len = Mathf.Floor((L - 0.6f) / 0.15f) * 0.15f;
+                    var band = Part(go, Look.Quad, Check(Mathf.RoundToInt(len / 0.15f)), x * (W / 2f + 0.02f), 0.93f, -0.15f, len, 0.3f, 1f);
+                    band.transform.localRotation = Quaternion.Euler(0f, x > 0f ? -90f : 90f, 0f);
                 }
                 var side = Board(fire ? "İTFAİYE 110" : "112 ACİL", fire ? 3.2f : 2.4f, 0.42f, fire ? Color.white : new Color(0.75f, 0.05f, 0.04f), fire ? redPaint.color : Color.white);
                 var q = Part(go, Look.Quad, side, x * (W / 2f + 0.02f), fire ? 1.85f : 1.7f, -0.6f, fire ? 3.2f : 2.4f, 0.42f, 1f);
@@ -100,11 +103,18 @@ namespace OctoDrive
             }
             Part(go, Look.Cube, dark, 0f, boxH + 0.02f, -L / 2f + 0.25f, W * 0.75f, 0.06f, 0.32f);
             if (!fire)
-                for (int k = 0; k < 4; k++)
-                    Part(go, Look.Cube, k % 2 == 0 ? redPaint : white, -W / 2f + 0.2f + k * (W - 0.4f) / 4f + (W - 0.4f) / 8f, 1.05f, -L / 2f - 0.02f, (W - 0.4f) / 4f, 0.3f, 0.02f);
+            {
+                // The back doors: two windows, a big red 112 under them, and the check across between the lamps.
+                foreach (float x in new[] { -1f, 1f })
+                    Part(go, Look.Cube, glass, x * 0.45f, 2.0f, -L / 2f - 0.015f, 0.62f, 0.5f, 0.02f);
+                Part(go, Look.Cube, dark, 0f, 1.47f, -L / 2f - 0.016f, 0.02f, 1.9f, 0.02f); // the doors' seam
+                var num = Board("112", 1.0f, 0.36f, Color.white, new Color(0.75f, 0.05f, 0.04f));
+                Part(go, Look.Quad, num, 0f, 1.52f, -L / 2f - 0.025f, 1.0f, 0.36f, 1f);
+                Part(go, Look.Quad, Check(10), 0f, 1.0f, -L / 2f - 0.025f, 1.5f, 0.3f, 1f);
+            }
             var lg = new GameObject("Flash"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = new Vector3(0f, cabH + 0.6f, L / 2f - cabL / 2f);
             rig.flash = lg.AddComponent<UnityEngine.Light>();
-            rig.flash.type = LightType.Point; rig.flash.range = 14f; rig.flash.intensity = 0f; rig.flash.shadows = LightShadows.None;
+            rig.flash.type = LightType.Point; rig.flash.range = 24f; rig.flash.intensity = 0f; rig.flash.shadows = LightShadows.None;
             // The siren.
             rig.siren = go.AddComponent<AudioSource>();
             rig.siren.clip = Wail(); rig.siren.loop = true; rig.siren.playOnAwake = false;
@@ -113,6 +123,22 @@ namespace OctoDrive
             Off(rig);
             return go;
         }
+
+        /// <summary>Two rows of `cols` squares, red and yellow in turn (sharp: point filtered).</summary>
+        static Material Check(int cols)
+        {
+            string key = "EMS check " + cols;
+            if (checks.TryGetValue(key, out var m)) return m;
+            var tex = new Texture2D(cols, 2, TextureFormat.RGBA32, false) { name = key, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            Color32 red = new Color32(200, 16, 12, 255), yellow = new Color32(255, 205, 20, 255);
+            for (int y = 0; y < 2; y++) for (int x = 0; x < cols; x++) tex.SetPixel(x, y, (x + y) % 2 == 0 ? red : yellow);
+            tex.Apply(false);
+            m = Look.Solid(key, Color.white, 0.55f);
+            m.SetTexture("_BaseMap", tex);
+            checks[key] = m;
+            return m;
+        }
+        static readonly System.Collections.Generic.Dictionary<string, Material> checks = new System.Collections.Generic.Dictionary<string, Material>();
 
         static Material Board(string text, float w, float h, Color ground, Color ink)
         {
@@ -132,22 +158,28 @@ namespace OctoDrive
             rig.flash.intensity = 0f;
         }
 
+        /// <summary>Half a second red, half blue, each double-pulsed: on now? and which side.</summary>
+        public static bool Lit(float time) { float q = Mathf.Repeat(Mathf.Repeat(time * 2f, 1f) * 2f, 1f); return q < 0.35f || q > 0.5f && q < 0.85f; }
+        public static bool RedSide(float time) => Mathf.Repeat(time * 2f, 1f) < 0.5f;
+
         /// <summary>Each frame: on a call, red and blue in turn, four flashes a second, double-pulsed; the siren on.</summary>
         public static void Animate(GameObject go, bool siren, float time, bool night)
         {
             var rig = go.GetComponent<EmsRig>();
             if (rig == null) return;
             if (!siren) { Off(rig); if (rig.siren.isPlaying) rig.siren.Stop(); return; }
-            float ph = Mathf.Repeat(time * 2f, 1f);                     // half a second each side
-            bool redOn = ph < 0.5f, pulse = Mathf.Repeat(ph * 2f, 1f) < 0.35f || Mathf.Repeat(ph * 2f, 1f) is > 0.5f and < 0.85f;
-            Color r = new Color(1f, 0.05f, 0.03f), b = new Color(0.1f, 0.25f, 1f);
+            bool redOn = RedSide(time), pulse = Lit(time);
+            // (A deep red, not too bright: pushed hard, the tone curve turned it orange; round 16.)
+            Color r = new Color(1f, 0.02f, 0.02f), b = new Color(0.1f, 0.25f, 1f);
             rig.red.SetColor("_BaseColor", redOn && pulse ? r : new Color(0.3f, 0.05f, 0.05f));
-            rig.red.SetColor("_EmissionColor", redOn && pulse ? r * 6f : Color.black);
+            rig.red.SetColor("_EmissionColor", redOn && pulse ? r * 3f : Color.black);
             rig.blue.SetColor("_BaseColor", !redOn && pulse ? b : new Color(0.05f, 0.07f, 0.3f));
             rig.blue.SetColor("_EmissionColor", !redOn && pulse ? b * 6f : Color.black);
             rig.red.EnableKeyword("_EMISSION"); rig.blue.EnableKeyword("_EMISSION");
             rig.flash.color = redOn ? r : b;
-            rig.flash.intensity = pulse ? (night ? 6f : 1.5f) : 0f;
+            // Thrown on the road, the cars and the house fronts round it: strong enough after dark to read
+            // against the street lamps (320 at 20 m).
+            rig.flash.intensity = pulse ? (night ? 150f : 30f) : 0f;
             if (Application.isPlaying && !rig.siren.isPlaying) { rig.siren.time = Mathf.Repeat(time, rig.siren.clip.length); rig.siren.Play(); }
         }
 

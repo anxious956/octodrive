@@ -1054,6 +1054,25 @@ namespace OctoDrive
         /// <summary>Seconds a siren was held up by a car in its lane ahead within 25 m (not at a red), the ego car apart.</summary>
         public float evHeldByTraffic;
         readonly List<Npc> sirens = new List<Npc>();
+        /// <summary>No junction (with its crossings) and no mid-block zebra on this road between `from` and `to`
+        /// (along it): where an ambulance or fire engine may go by a car on its right. In a junction or at a
+        /// crossing one passing on the inside meets a car turning right or someone stepping out (critic, round 16).</summary>
+        public static bool OpenRoad(Axis axis, int road, float from, float to)
+        {
+            float a = Mathf.Min(from, to), b = Mathf.Max(from, to);
+            for (int k = 0; k < World.N_ROADS; k++)
+            {
+                float j = World.RoadPos(k);
+                if (j + World.WALK + World.WALK_W + 2f > a && j - World.WALK - World.WALK_W - 2f < b) return false;
+            }
+            for (int sp = 0; sp < World.N_ROADS - 1; sp++)
+                if (World.MidZebra(axis, road, sp))
+                {
+                    float z = World.ZebraPos(sp);
+                    if (z + 6f > a && z - 6f < b) return false;
+                }
+            return true;
+        }
         /// <summary>A siren on the same road and way, behind (x, z) within `range` m or still alongside (its distance,
         /// negative alongside; else +inf).</summary>
         public float SirenBehind(Axis axis, int road, int dir, float along, float range, out Npc which)
@@ -1664,7 +1683,27 @@ namespace OctoDrive
                     if (n.lane == sirenLane) n.waited = 6f;
                     else if (sirenCar.v > 2f) acc = Mathf.Min(acc, Idm.Follow(n.v, 2.5f, float.PositiveInfinity, 0f));
                 }
-                if (n.Ems && n.siren && n.laneT >= 1f && (n.lane == 1 && !blockedAhead || n.lane == 0 && emsBlocked)) n.waited = 6f; // (round one that cannot get out of its way)
+                // (Round one that cannot get out of its way: on its right only with no junction or crossing in the
+                // next 45 m; else it waits behind it.)
+                if (n.Ems && n.siren && n.laneT >= 1f && (n.lane == 1 && !blockedAhead || n.lane == 0 && emsBlocked && OpenRoad(n.axis, n.road, n.s - n.dir * 5f, n.s + n.dir * 45f))) n.waited = 6f;
+                // (Nor round the ego or a car standing at a red there, as any car may: only round roadworks or a van.)
+                if (n.Ems && n.siren && n.lane == 0 && n.laneT >= 1f && !blockedAhead && !OpenRoad(n.axis, n.road, n.s - n.dir * 5f, n.s + n.dir * 45f)) n.waited = 0f;
+                // In the kerb lane with the siren on and a junction or crossing coming: not past a car in the inner
+                // lane there (the ego too); behind it till the road is open again.
+                if (n.Ems && n.siren && n.lane == 1 && n.laneT >= 1f && !OpenRoad(n.axis, n.road, n.s, n.s + n.dir * (n.halfL + 30f)))
+                {
+                    foreach (var o in everything)
+                    {
+                        if (o == n || o.axis != n.axis || o.road != n.road || o.dir != n.dir || o.lane != 0 || o.still) continue;
+                        float g = (o.s - n.s) * n.dir - n.halfL - o.halfL;
+                        if (g > 0.5f && g < 40f) acc = Mathf.Min(acc, Idm.Follow(n.v, n.Vcap, g, n.v - o.v));
+                    }
+                    if (egoKnown && egoRoute.axis == n.axis && egoRoute.road == n.road && egoRoute.dir == n.dir && egoRoute.lane == 0)
+                    {
+                        float g = ((n.axis == Axis.NS ? ego.Z : ego.X) - n.s) * n.dir - n.halfL - World.CAR_HALF_L;
+                        if (g > 0.5f && g < 40f) acc = Mathf.Min(acc, Idm.Follow(n.v, n.Vcap, g, n.v - Mathf.Max(0f, ego.V)));
+                    }
+                }
                 // A bicycle goes round only things standing in its way, and back to the kerb as soon as it can.
                 bool bikeBack = (n.Bike || n.Bus) && n.lane == 0 && !blockedAhead;
                 // (Never out into the inner lane with a siren coming up behind.)
@@ -2209,9 +2248,34 @@ namespace OctoDrive
         /// (did not make way), and how many came up behind it (tests).</summary>
         public float sirenBehind = float.PositiveInfinity, evHeld; public int evNoYield, evMet; public Npc sirenCar;
         float evRun; bool evNear;
+        /// <summary>Times one on a call went by this car on its right (from the kerb lane), of them in a junction or
+        /// at a crossing, and the least room beside it then (m, side to side).</summary>
+        public int evRightPass, evRightPassNear; public float evRightGap = 99f;
+        readonly Dictionary<Npc, float> evAlong = new Dictionary<Npc, float>();
+        readonly Dictionary<Npc, float> evSideGap = new Dictionary<Npc, float>();
         Command YieldToSiren(Command c, float dt)
         {
             float s = route.Along(ego.x, ego.z);
+            foreach (var e in traffic.npcs)
+            {
+                if (!e.Ems) continue;
+                bool same = e.siren && !e.turning && e.axis == route.axis && e.road == route.road && e.dir == route.dir;
+                float rel = same ? (e.s - s) * route.dir : float.NaN;
+                if (same && e.lane > route.lane && Mathf.Abs(rel) < e.halfL + World.CAR_HALF_L)
+                {
+                    float across = route.axis == Axis.NS ? Mathf.Abs(e.x - ego.x) : Mathf.Abs(e.z - ego.z);
+                    float gap = across - e.halfW - World.CAR_HALF_W;
+                    evSideGap[e] = evSideGap.TryGetValue(e, out var g0) ? Mathf.Min(g0, gap) : gap;
+                }
+                if (same && evAlong.TryGetValue(e, out var was) && was < 0f && rel >= 0f && e.lane > route.lane && e.laneT >= 1f)
+                {
+                    evRightPass++;
+                    if (!Traffic.OpenRoad(route.axis, route.road, s - route.dir * 4f, s + route.dir * 4f)) evRightPassNear++;
+                    if (evSideGap.TryGetValue(e, out var g1)) evRightGap = Mathf.Min(evRightGap, g1);
+                }
+                if (!same || rel > e.halfL + World.CAR_HALF_L + 2f || rel < -60f) evSideGap.Remove(e);
+                evAlong[e] = same ? rel : float.NaN;
+            }
             sirenBehind = traffic.SirenBehind(route.axis, route.road, route.dir, s, 110f, out sirenCar);
             bool near = sirenBehind < 70f;
             if (near && !evNear) evMet++;
@@ -2225,10 +2289,21 @@ namespace OctoDrive
             bool held = false;
             if (sirenCar != null && sirenCar.lane == route.lane && sirenCar.laneT >= 1f && !route.Changing && sirenBehind - sirenCar.halfL - egoHalfL < 25f && sirenCar.v < 6f)
             {
-                var stop = route.NextStop(s);
-                held = !(stop.cross >= 0 && stop.dist < 40f && route.LightAt(stop.cross, time) != Light.Green);
+                // (Not held by this car while it waits at a red, a DUR line, or for people on the crossing ahead.)
+                // (Crept over a DUR line to look: still waiting at it.)
+                held = true;
+                for (int k = 0; k < World.N_ROADS; k++)
+                {
+                    float d = (World.RoadPos(k) - route.dir * World.STOP_DIST - s) * route.dir - egoHalfL;
+                    if (d < -(World.STOP_DIST - World.HALF) - 1f || d > 40f) continue;
+                    if (route.LightAt(k, time) != Light.Green || d < 15f && CrossingBusy(k)) held = false;
+                }
             }
-            if (held) { evHeld += dt; if (evRun < 4f && evRun + dt >= 4f) evNoYield++; evRun += dt; } else evRun = 0f;
+            // (A "did not make way" counts only time out of the junctions: in one, and on its crossings, the car may
+            // not move over; on a green it drives on through and moves over just after, as the critic asked.)
+            bool inBox = !Traffic.OpenRoad(route.axis, route.road, s - route.dir * egoHalfL, s + route.dir * egoHalfL);
+            if (held) evHeld += dt;
+            if (held && !inBox) { if (evRun < 4f && evRun + dt >= 4f) evNoYield++; evRun += dt; } else if (!held) evRun = 0f;
             return c;
         }
         /// <summary>When and where it last gave up a busy main road and turned right instead, and how often (tests).</summary>

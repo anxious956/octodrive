@@ -686,6 +686,11 @@ namespace OctoDrive.EditorTools
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + rx * 2f, 1.6f, bus.z + rz * 2f) - cam.position);
                 RenderTo(sim, "15-bus-front");
                 RenderIn(sim, Mood.Night, "15-bus-front-night");
+                // From across the road, square on to its side windows: the riders against the lit cabin.
+                cam.position = World.ToUnity(bus.x - rx * 9f, 2.1f, bus.z - rz * 9f);
+                cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x, 2.0f, bus.z) - cam.position);
+                RenderIn(sim, Mood.Night, "15-bus-side-night");
+                RenderTo(sim, "15-bus-side");
                 for (int i = 0; i < 20 && (s.time % 0.8f) > 0.3f; i++) sim.Advance(0.1f);
                 cam.position = World.ToUnity(bus.x - fx * 20f - rx * 3f, 2.6f, bus.z - fz * 20f - rz * 3f);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(bus.x + fx * 4f, 1.4f, bus.z + fz * 4f) - cam.position);
@@ -710,6 +715,17 @@ namespace OctoDrive.EditorTools
             Debug.Log("OctoDrive EMS shots done");
         }
 
+        /// <summary>On to a moment the flashers are lit (of the red side, or the blue), in steps of 1/50 s.</summary>
+        static void LitPhase(OctoDriveSim sim, bool? red = null)
+        {
+            for (int i = 0; i < 60; i++)
+            {
+                float t = sim.sim.time;
+                if (Emergency.Lit(t) && (red == null || Emergency.RedSide(t) == red.Value)) break;
+                sim.Advance(0.02f);
+            }
+        }
+
         static void EmsShots(OctoDriveSim sim)
         {
             var s = sim.sim;
@@ -730,6 +746,9 @@ namespace OctoDrive.EditorTools
                     }
                 if (!found) { Debug.Log("OctoDrive EMS: no clear stretch"); continue; }
                 foreach (var other in s.traffic.npcs) if (other.Ems && other != em) { other.axis = Axis.EW; other.road = 0; other.s = 5f; other.lane = 0; other.laneT = 1f; other.turning = false; other.Place(); }
+                // (The ambulance by day with our car already in the kerb lane: it goes by on the left. Starting in
+                // its lane the car met a red before it could move over, and the ambulance waits behind it there.)
+                if (ev == 1) r.lane = 1;
                 s.route = r; s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false; s.egoTurns = false;
                 float park = s0 + 110f;
                 foreach (var n in s.traffic.npcs)
@@ -743,11 +762,23 @@ namespace OctoDrive.EditorTools
                 var mood = ev == 1 ? Mood.Day : Mood.Night;
                 Shot(sim, OctoDriveSim.CameraMode.Chase, mood, name + "-behind-hud");
                 var cam = sim.mainCamera.transform;
+                LitPhase(sim);
                 cam.position = World.ToUnity(em.x - 2.5f, 3.2f, em.z - 14f);
                 cam.rotation = Quaternion.LookRotation(World.ToUnity(em.x + 1.5f, 1.2f, em.z + 12f) - cam.position);
                 RenderTo(sim, name + "-from-behind");
                 for (int i = 0; i < 80 && (em.s - s.route.Along(s.ego.x, s.ego.z)) < 9f; i++) sim.Advance(0.1f);
+                LitPhase(sim);
                 Shot(sim, OctoDriveSim.CameraMode.Chase, mood, name + "-past");
+                // Its flashers thrown on the road and the house fronts, from the pavement ahead, both colours.
+                for (int i = 0; i < 25; i++) sim.Advance(0.1f);
+                float hx = Mathf.Sin(em.heading), hz = Mathf.Cos(em.heading);
+                foreach (bool red in new[] { true, false })
+                {
+                    LitPhase(sim, red);
+                    cam.position = World.ToUnity(em.x + hx * 16f + hz * 8.5f, 1.7f, em.z + hz * 16f - hx * 8.5f);
+                    cam.rotation = Quaternion.LookRotation(World.ToUnity(em.x, 1.6f, em.z) - cam.position);
+                    RenderIn(sim, Mood.Night, name + (red ? "-glow-red-night" : "-glow-blue-night"));
+                }
                 Debug.Log($"OctoDrive EMS {ev}: ego lane {s.route.lane} v {s.ego.v:0.0}, it {em.s - s.route.Along(s.ego.x, s.ego.z):0.0} m ahead in lane {em.lane}, held {s.evHeld:0.0} s");
             }
             Traffic.SirenAlways = false;
@@ -840,11 +871,20 @@ namespace OctoDrive.EditorTools
                 Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-dur-stop");
                 Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "17-dur-stop-night");
                 {
-                    // The car's own dipped beams: from high up beside it, looking at the road ahead of it.
+                    // The car's own dipped beams, mid block between two lamps with the road ahead clear: from
+                    // behind and above it, the even light 5-40 m on and its cut-off (the critic, round 16; at the
+                    // DUR line the beam went out into the junction).
+                    var keep = s.route; var at = new Vector3(s.ego.x, s.ego.z, s.ego.heading);
+                    var hr = new Route { axis = Axis.NS, road = 2, dir = 1, lane = 1 };
+                    float hs = World.RoadPos(2) + World.HALF + 22f;
+                    foreach (var n in s.traffic.everything) if (n.axis == Axis.NS && n.road == 2 && n.dir == 1 && n.s > hs - 15f && n.s < hs + 60f) { n.s = hs + 75f + n.halfL; n.Place(); }
+                    var hp = hr.Point(hs); s.route = hr; s.PlaceEgo(hp.x, hp.y, hr.Heading(), 0f); s.ClearDrive();
+                    sim.mood = Mood.Night; sim.Sync(true);
                     var ec = sim.egoCar.transform; var cm = sim.mainCamera.transform;
-                    cm.position = ec.position - ec.forward * 3f - ec.right * 3.5f + Vector3.up * 5.5f;
-                    cm.rotation = Quaternion.LookRotation(ec.position + ec.forward * 16f - cm.position);
-                    RenderTo(sim, "19-headlights-night");
+                    cm.position = ec.position - ec.forward * 7f + Vector3.up * 3.4f;
+                    cm.rotation = Quaternion.LookRotation(ec.position + ec.forward * 22f - cm.position);
+                    RenderIn(sim, Mood.Night, "19-headlights-night");
+                    s.route = keep; s.PlaceEgo(at.x, at.y, at.z, 0f); s.ClearDrive(); sim.Sync(true);
                 }
                 Debug.Log($"OctoDrive DUR shot after {k * 0.1f:0.0} s, DUR stops {s.durStops}; nose to the line {firstStop:0.00} m at the stop, {st2.dist:0.00} m now at {s.ego.v * 3.6f:0} km/h, let go {Signals.EgoGoI >= 0}");
                 // The main road's diamond at the same junction, from its kerb lane.
