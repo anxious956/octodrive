@@ -15,7 +15,8 @@ namespace OctoDrive
         public Camera camera;
         public RenderTexture texture;
 
-        GameObject root, ego, stopBar;
+        GameObject root, ego, stopBar, pin;
+        Mesh routeMesh;
         readonly List<GameObject> cars = new List<GameObject>();
         Mesh pathMesh;
         Light? nextLight;
@@ -84,6 +85,17 @@ namespace OctoDrive
 
             stopBar = Look.Part(root, Look.Cube, Look.Get("VizStop"), Vector3.zero, new Vector3(3.2f, 0.05f, 0.5f));
 
+            // The way to the destination (thin, under the lane path) and the destination's pin.
+            routeMesh = new Mesh { name = "Route" };
+            var route = new GameObject("Display route");
+            route.transform.SetParent(root.transform, false);
+            route.AddComponent<MeshFilter>().sharedMesh = routeMesh;
+            var rr = route.AddComponent<MeshRenderer>(); rr.sharedMaterial = Look.Get("VizPath"); rr.shadowCastingMode = ShadowCastingMode.Off;
+            pin = new GameObject("Display pin");
+            pin.transform.SetParent(root.transform, false);
+            Look.Part(pin, Look.Cylinder, Look.Get("VizStop"), new Vector3(0f, 1.6f, 0f), new Vector3(0.25f, 1.6f, 0.25f));
+            Look.Part(pin, Look.Sphere, Look.Get("VizStop"), new Vector3(0f, 3.4f, 0f), new Vector3(1.4f, 1.4f, 1.4f));
+
             texture = new RenderTexture(1280, 720, 24) { name = "Car display", antiAliasing = 4 };
             var camGo = new GameObject("Display camera");
             camGo.transform.SetParent(root.transform, false);
@@ -132,6 +144,9 @@ namespace OctoDrive
                 if (stopping) length = Mathf.Clamp(stop.dist - 1.5f, 0f, 42f);
             }
             BuildPath(r, s + r.dir * CAR_HALF_L, length);
+            BuildRoute(sim);
+            pin.SetActive(sim.hasDest);
+            if (sim.hasDest) pin.transform.position = V(sim.Dest.x, 0f, sim.Dest.y);
 
             stopBar.SetActive(nextLight.HasValue && stop.dist < 70f);
             if (stopBar.activeSelf)
@@ -143,6 +158,9 @@ namespace OctoDrive
             }
             status = stopping ? (e.v < 0.3f ? "Stopped for red light" : $"Stopping for {(nextLight == Light.Red ? "red" : "yellow")} light · {nextDist:0} m")
                    : nextLight.HasValue && stop.dist < 70f ? $"Light ahead {(nextLight == Light.Green ? "green" : "yellow")} · {nextDist:0} m" : "Following lane";
+            if (sim.route.Changing) status = "Changing lanes";
+            if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
+            else if (sim.time - sim.arrivedAt < 4f) status = "Arrived";
 
             Vector3 car = V(e.x, 0f, e.z);
             Vector3 fwd = Yaw(e.heading) * Vector3.forward;
@@ -165,6 +183,27 @@ namespace OctoDrive
             if (length < 0.5f) return;
             pathMesh.SetVertices(verts); pathMesh.SetTriangles(tris, 0);
             pathMesh.RecalculateBounds();
+        }
+
+        /// <summary>The way to the destination as a thin line along the middle of the lanes.</summary>
+        void BuildRoute(Simulation sim)
+        {
+            routeMesh.Clear();
+            if (!sim.hasDest) return;
+            var pts = sim.NavPath();
+            var verts = new List<Vector3>(); var tris = new List<int>();
+            for (int i = 1; i < pts.Count; i++)
+            {
+                Vector2 a = pts[i - 1], b = pts[i], d = b - a;
+                if (d.sqrMagnitude < 0.01f) continue;
+                var side = new Vector2(-d.y, d.x).normalized * 0.22f;
+                int o = verts.Count;
+                verts.Add(V(a.x + side.x, 0.03f, a.y + side.y)); verts.Add(V(a.x - side.x, 0.03f, a.y - side.y));
+                verts.Add(V(b.x + side.x, 0.03f, b.y + side.y)); verts.Add(V(b.x - side.x, 0.03f, b.y - side.y));
+                tris.AddRange(new[] { o, o + 2, o + 1, o + 1, o + 2, o + 3, o, o + 1, o + 2, o + 1, o + 3, o + 2 });
+            }
+            routeMesh.SetVertices(verts); routeMesh.SetTriangles(tris, 0);
+            routeMesh.RecalculateBounds();
         }
 
         /// <summary>Draws the display in the lower-left corner, with the car's speed and status.</summary>

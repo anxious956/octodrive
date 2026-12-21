@@ -386,10 +386,24 @@ namespace OctoDrive
             m.SetFloat("_ZWrite", 0f);
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.SetColor("_BaseColor", new Color(0.8f, 0.85f, 0.92f, 0.5f));
+            // A soft streak, not a flat block: bright down the middle, gone at the sides and the ends. Before,
+            // untextured, every drop was a hard-edged bar, and the near ones blocky columns across the view.
+            const int W = 16, H = 64;
+            var t = new Texture2D(W, H, TextureFormat.RGBA32, true, false) { name = "Rain streak", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+            Made.Add(t);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = (x + 0.5f) / W * 2f - 1f, v = (y + 0.5f) / H;
+                    float a = Mathf.Exp(-u * u * 7f) * Mathf.Pow(Mathf.Sin(Mathf.PI * v), 1.5f) * Mathf.Lerp(0.55f, 1f, v);
+                    t.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            t.Apply(true, true);
+            m.SetTexture("_BaseMap", t);
             // Streaks fade out close to the camera, so no thick drops cross the lens.
             m.SetFloat("_CameraFadingEnabled", 1f);
-            m.SetFloat("_CameraNearFadeDistance", 1.5f); m.SetFloat("_CameraFarFadeDistance", 4f);
-            m.SetVector("_CameraFadeParams", new Vector4(1.5f, 1f / (4f - 1.5f), 0f, 0f));
+            m.SetFloat("_CameraNearFadeDistance", 2.5f); m.SetFloat("_CameraFarFadeDistance", 9f);
+            m.SetVector("_CameraFadeParams", new Vector4(2.5f, 1f / (9f - 2.5f), 0f, 0f));
             m.EnableKeyword("_FADING_ON");
             m.renderQueue = (int)RenderQueue.Transparent;
             return m;

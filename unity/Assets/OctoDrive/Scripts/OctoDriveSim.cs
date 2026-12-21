@@ -138,6 +138,7 @@ namespace OctoDrive
             if (Input.GetKeyDown(KeyCode.N)) mood = (Mood)(((int)mood + 1) % 4);
             if (Input.GetKeyDown(KeyCode.R)) sim.Respawn();
             if (Input.GetKeyDown(KeyCode.M)) sim.manual = !sim.manual;
+            if (Input.GetKeyDown(KeyCode.G)) mapOpen = !mapOpen;
             ReadDriver();
             accumulator += Time.deltaTime * timeScale;
             int steps = 0;
@@ -513,10 +514,15 @@ namespace OctoDrive
             }
         }
 
+        bool mapOpen;
+
+        string Nav() => sim.manual ? "no route" : sim.hasDest ? $"destination {sim.NavDistance():0} m" : sim.time - sim.arrivedAt < 4f ? "ARRIVED" : "driving around";
+
         void OnGUI()
         {
             if (sim == null || display == null) return;
             display.DrawGui();
+            if (mapOpen) NavMap.Draw(sim);
             var e = sim.ego;
             var style = new GUIStyle(GUI.skin.label) { fontSize = 15 };
             style.normal.textColor = Color.white;
@@ -540,7 +546,7 @@ namespace OctoDrive
             }
             string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, Q/E signal, H horn, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
             string sig = carAudio != null && carAudio.synth.IndicatorLit ? (carAudio.synth.indicator > 0 ? "<<  " : ">>  ") : "";
-            GUI.Label(new Rect(16, 12, 1400, 24), $"{sig}OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  C camera  N weather  R new start  V sound{(muted ? " (off)" : "")}", style);
+            GUI.Label(new Rect(16, 12, 1400, 24), $"{sig}OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  {Nav()}  ·  G map  C camera  N weather  R new start  V sound{(muted ? " (off)" : "")}", style);
         }
     }
 }

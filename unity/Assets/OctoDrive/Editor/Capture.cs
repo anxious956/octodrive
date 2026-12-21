@@ -43,6 +43,7 @@ namespace OctoDrive.EditorTools
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "4-night");
             Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Sunset, "6-sunset");
             Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Rain, "7-rain");
+            Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Rain, "7b-rain-chase");
             {
                 // Parked cars must show no lit lamp in any weather.
                 int lit = 0, mats = 0; var litNames = new HashSet<string>();

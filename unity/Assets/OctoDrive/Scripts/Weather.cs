@@ -197,7 +197,7 @@ namespace OctoDrive
             var main = rain.main;
             main.loop = true; main.duration = 1f;
             main.startLifetime = 1.4f; main.startSpeed = 0f;
-            main.startSize = 0.025f;
+            main.startSize = 0.018f;
             main.startColor = new Color(0.75f, 0.80f, 0.88f, 0.45f);
             main.maxParticles = 20000;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
@@ -211,6 +211,7 @@ namespace OctoDrive
             var pr = rainGo.GetComponent<ParticleSystemRenderer>();
             pr.renderMode = ParticleSystemRenderMode.Stretch;
             pr.velocityScale = 0.035f; pr.lengthScale = 1f;
+            pr.maxParticleSize = 0.01f; // a drop near the lens stays a thin line, not a bar across the view
             pr.sharedMaterial = Look.Get("Rain");
             pr.shadowCastingMode = ShadowCastingMode.Off;
 
@@ -475,6 +476,25 @@ namespace OctoDrive
             probeCamera.RenderToCubemap(cube);
         }
 
+        ParticleSystem.Particle[] drops;
+        /// <summary>No drops within a few metres of the lens: up close a streak fills the view as a blurred bar
+        /// (the shader's camera fade did not catch them).</summary>
+        void ClearNearCamera(Vector3 camera)
+        {
+            int n = rain.particleCount;
+            if (n == 0) return;
+            if (drops == null || drops.Length < rain.main.maxParticles) drops = new ParticleSystem.Particle[rain.main.maxParticles];
+            n = rain.GetParticles(drops);
+            bool changed = false;
+            for (int i = 0; i < n; i++)
+            {
+                var p = drops[i].position;
+                float dx = p.x - camera.x, dz = p.z - camera.z, dy = p.y - camera.y;
+                if (dx * dx + dz * dz < 16f && dy > -3f && dy < 8f) { drops[i].remainingLifetime = 0f; drops[i].startSize = 0f; changed = true; }
+            }
+            if (changed) rain.SetParticles(drops, n);
+        }
+
         public void Follow(Vector3 camera, Vector3 car, float dt, bool now)
         {
             if (streetLights[0].enabled)
@@ -483,6 +503,7 @@ namespace OctoDrive
                 for (int i = 0; i < streetLights.Count; i++) streetLights[i].transform.position = lampSpots[i];
             }
             rain.transform.position = camera + Vector3.up * 18f;
+            ClearNearCamera(camera);
             if (trafficCars != null && carLights[0].enabled)
             {
                 trafficCars.Sort((a, b) => (World.ToUnity(a.x, 0f, a.z) - camera).sqrMagnitude.CompareTo((World.ToUnity(b.x, 0f, b.z) - camera).sqrMagnitude));
