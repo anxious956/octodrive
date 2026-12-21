@@ -488,7 +488,7 @@ namespace OctoDrive.EditorTools
                 // From the pavement, looking along the road at it.
                 var cam = sim.mainCamera.transform;
                 var at = World.ToUnity(b.x, 0f, b.z);
-                var back = World.ToUnity(b.x - Mathf.Sin(b.heading) * (b.halfL + 12f), 0f, b.z - Mathf.Cos(b.heading) * (b.halfL + 12f));
+                var back = World.ToUnity(b.x - Mathf.Sin(b.heading) * (b.halfL + (kind == Npc.WORKS ? 30f : 12f)), 0f, b.z - Mathf.Cos(b.heading) * (b.halfL + (kind == Npc.WORKS ? 30f : 12f)));
                 cam.position = back + Vector3.up * 2.4f;
                 cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.5f - cam.position);
                 RenderTo(sim, $"12-{tag}-still");
