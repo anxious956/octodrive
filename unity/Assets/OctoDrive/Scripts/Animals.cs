@@ -35,10 +35,10 @@ namespace OctoDrive
         // Cats: tabby and ginger most (sarman, tekir), then black, white, grey, black-and-white. { coat, stripes }
         static readonly Color[][] CatCoats =
         {
-            new[] { new Color(0.34f, 0.29f, 0.22f), new Color(0.2f, 0.16f, 0.12f) },   // brown tabby (tekir)
-            new[] { new Color(0.37f, 0.36f, 0.34f), new Color(0.22f, 0.21f, 0.2f) },   // grey tabby
-            new[] { new Color(0.58f, 0.34f, 0.14f), new Color(0.44f, 0.24f, 0.09f) },  // ginger (sarman)
-            new[] { new Color(0.64f, 0.43f, 0.22f), new Color(0.5f, 0.31f, 0.14f) },   // pale ginger
+            new[] { new Color(0.34f, 0.29f, 0.22f), new Color(0.23f, 0.19f, 0.14f) },  // brown tabby (tekir)
+            new[] { new Color(0.37f, 0.36f, 0.34f), new Color(0.25f, 0.24f, 0.23f) },  // grey tabby
+            new[] { new Color(0.58f, 0.34f, 0.14f), new Color(0.43f, 0.24f, 0.09f) },  // ginger (sarman)
+            new[] { new Color(0.64f, 0.43f, 0.22f), new Color(0.48f, 0.31f, 0.14f) },  // pale ginger
             new[] { new Color(0.04f, 0.04f, 0.04f), new Color(0f, 0f, 0f) },          // black
             new[] { new Color(0.78f, 0.77f, 0.74f), new Color(0f, 0f, 0f) },          // white
             new[] { new Color(0.38f, 0.38f, 0.39f), new Color(0f, 0f, 0f) },          // grey
@@ -176,7 +176,7 @@ namespace OctoDrive
             P(b.head, Look.Sphere, dark, new Vector3(0, -0.035f, 0.185f), new Vector3(0.05f, 0.04f, 0.035f));  // nose
             foreach (float x in new[] { -0.06f, 0.06f })
             {
-                P(b.head, Look.Sphere, dark, new Vector3(x, 0.03f, 0.085f), new Vector3(0.024f, 0.02f, 0.016f)); // eyes
+                P(b.head, Look.Sphere, dark, new Vector3(x * 0.92f, 0.025f, 0.058f), new Vector3(0.022f, 0.018f, 0.016f)); // eyes, half sunk in the skull
                 // Half-dropped ears: up from the top of the skull, folding forward and out at the tip.
                 var ear = Node(b.head, "Ear", new Vector3(x * 1.25f, 0.07f, -0.02f));
                 ear.localRotation = Quaternion.Euler(-30f, x > 0 ? -25f : 25f, x > 0 ? -70f : 70f);
@@ -209,6 +209,8 @@ namespace OctoDrive
             return b;
         }
 
+        static Mesh catSpine, catBand;
+
         /// <summary>A cat: long low body, small round head with upright ears, a long tail.</summary>
         static Beast Cat(Transform parent, Material coat, Material marks, bool striped, Material dark, float size)
         {
@@ -217,9 +219,21 @@ namespace OctoDrive
             b.root.localScale = Vector3.one * size;
             b.body = Node(b.root, "Body", Vector3.zero);
             P(b.body, Look.Capsule, coat, new Vector3(0, 0.25f, 0f), new Vector3(0.14f, 0.23f, 0.15f), new Vector3(90f, 0, 0));
-            if (marks != null && striped) // a tabby's darker bands round the back
-                for (int k = 0; k < 7; k++)
-                    P(b.body, Look.Cylinder, marks, new Vector3(0, 0.258f, -0.13f + k * 0.035f), new Vector3(0.143f, 0.006f, 0.152f), new Vector3(90f, 0, 0));
+            if (marks != null && striped)
+            {
+                // A tabby: a darker line down the spine, and short bands from it part way down the sides, over the
+                // top half only (whole rings round it read as a zebra).
+                if (catSpine == null)
+                {
+                    catSpine = Loft("Cat spine", new[] { -0.19f, -0.16f, 0.1f, 0.14f }, new[] { 0.073f, 0.073f, 0.073f, 0.073f },
+                        new[] { 0.078f, 0.078f, 0.078f, 0.078f }, new[] { 0.25f, 0.25f, 0.25f, 0.25f }, 72f, 108f, 0.002f);
+                    catBand = Loft("Cat band", new[] { -0.007f, 0.007f }, new[] { 0.072f, 0.072f }, new[] { 0.077f, 0.077f },
+                        new[] { 0.25f, 0.25f }, 28f, 152f, 0.001f);
+                }
+                P(b.body, catSpine, marks, Vector3.zero, Vector3.one);
+                for (int k = 0; k < 6; k++)
+                    P(b.body, catBand, marks, new Vector3(0, 0, -0.13f + k * 0.042f), Vector3.one, new Vector3(0, 0, (k % 2 == 0 ? 6f : -6f)));
+            }
             else if (marks != null) // black and white: a white chest and belly
                 P(b.body, Look.Sphere, marks, new Vector3(0, 0.215f, 0.08f), new Vector3(0.11f, 0.1f, 0.2f));
             b.head = Node(b.body, "Head", new Vector3(0, 0.33f, 0.24f));
@@ -237,6 +251,7 @@ namespace OctoDrive
                 {
                     var leg = Node(b.body, "Leg", new Vector3(x, 0.22f, z));
                     P(leg, Look.Capsule, coat, new Vector3(0, -0.1f, 0), new Vector3(0.04f, 0.11f, 0.04f));
+                    P(leg, Look.Capsule, coat, new Vector3(0, -0.03f, z < 0f ? -0.01f : 0f), z < 0f ? new Vector3(0.065f, 0.09f, 0.085f) : new Vector3(0.055f, 0.08f, 0.06f)); // thigh, shoulder
                     b.legs[i++] = leg;
                 }
             b.tail = Node(b.body, "Tail", new Vector3(0, 0.28f, -0.22f));

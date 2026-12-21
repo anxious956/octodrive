@@ -492,6 +492,24 @@ namespace OctoDrive.EditorTools
                 cam.position = back + Vector3.up * 2.4f;
                 cam.rotation = Quaternion.LookRotation(at + Vector3.up * 0.5f - cam.position);
                 RenderTo(sim, $"12-{tag}-still");
+                if (kind == Npc.WORKS)
+                {
+                    // The warning sign close, from the driver's side of it.
+                    var signs = Object.FindObjectsByType<Transform>(FindObjectsSortMode.None);
+                    Transform best = null; float bd = 1e9f;
+                    foreach (var t in signs)
+                        if (t.name == "Road works sign" && (t.position - cam.position).sqrMagnitude < bd) { bd = (t.position - cam.position).sqrMagnitude; best = t; }
+                    if (best != null)
+                    {
+                        var look = best.position + Vector3.up * 1.2f;
+                        var from = look - best.forward * 4f; from.y = 1.3f;
+                        if (Physics.Linecast(from, look)) from = look + best.forward * 4f;
+                        var keepPos = cam.position; var keepRot = cam.rotation;
+                        cam.position = from; cam.rotation = Quaternion.LookRotation(look - from);
+                        RenderTo(sim, "12-works-sign");
+                        cam.position = keepPos; cam.rotation = keepRot;
+                    }
+                }
             }
             // A cyclist in the kerb lane: come up behind it, follow, go round.
             var bike = s.traffic.npcs.Find(n => n.Bike && n.s > World.HALF + 60f && n.s < World.CITY - 120f);

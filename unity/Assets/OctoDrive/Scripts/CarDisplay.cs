@@ -255,10 +255,17 @@ namespace OctoDrive
                 }
                 case Kind.Bus:
                 {
+                    // Grey like the cars, long and boxy, the window band and wheels darker (white read as a plain block).
                     var go = LeadMark(new GameObject("Seen bus"), 2.9f, 12.4f);
-                    var m = Look.Get("VizPerson"); var dark = Look.Get("VizLine");
-                    Look.Part(go, Look.Cube, m, new Vector3(0f, 1.6f, 0f), new Vector3(2.5f, 2.7f, 12f));
-                    Look.Part(go, Look.Cube, dark, new Vector3(0f, 2.1f, 0f), new Vector3(2.52f, 0.9f, 11f)); // the windows
+                    var m = Look.Get("VizCar"); // (flat, as all of the screen: a lit grey came out white)
+                    var dark = Look.Get("VizLine");
+                    Look.Part(go, Look.Cube, m, new Vector3(0f, 1.65f, 0f), new Vector3(2.5f, 2.6f, 12f));
+                    Look.Part(go, Look.Cube, m, new Vector3(0f, 3.0f, -0.5f), new Vector3(2.0f, 0.15f, 9f)); // roof units
+                    Look.Part(go, Look.Cube, dark, new Vector3(0f, 2.15f, -0.2f), new Vector3(2.52f, 0.9f, 10.4f)); // the windows
+                    Look.Part(go, Look.Cube, dark, new Vector3(0f, 1.95f, 6.0f), new Vector3(2.3f, 1.4f, 0.04f)); // the windscreen
+                    foreach (float z in new[] { -3.6f, 3.9f })
+                        foreach (float x in new[] { -1.15f, 1.15f })
+                            Look.Part(go, Look.Cylinder, dark, new Vector3(x, 0.5f, z), new Vector3(1f, 0.12f, 1f)).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
                     return go;
                 }
                 case Kind.Moto:

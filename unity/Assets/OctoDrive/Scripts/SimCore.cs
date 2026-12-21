@@ -232,6 +232,14 @@ namespace OctoDrive
     public static class Autopilot
     {
         public const float CRUISE_SPEED = 11f, BUS_PASS_SPEED = 4.2f;
+        /// <summary>How far the cameras make out the shortest-seen thing that matters (an animal at night); the car
+        /// goes no faster than it could stop within 0.8 of it (0.2 s to react, 6 m/s²).</summary>
+        public static float SightReach = 999f;
+        public static float SightSpeed(float reach)
+        {
+            float d = 0.8f * reach; // v*0.2 + v²/12 = d
+            return (-0.2f + Mathf.Sqrt(0.04f + d / 3f)) * 6f;
+        }
         const float WHEELBASE = 2.9f;
         const float STOP_MARGIN = 1.5f, START_BRAKING = 1.2f, YELLOW_STOP_DECEL = 3f, MAX_BRAKE = 6f, EMERGENCY_BRAKE = 9f;
 
@@ -494,7 +502,7 @@ namespace OctoDrive
             float left = dx * cos - dz * sin;
             float steer = Mathf.Atan(2f * WHEELBASE * Mathf.Sin(Mathf.Atan2(left, ahead)) / reach);
 
-            float accel = Idm.Follow(v, Mathf.Min(CRUISE_SPEED, careful.cap), float.PositiveInfinity, 0f);
+            float accel = Idm.Follow(v, Mathf.Min(Mathf.Min(CRUISE_SPEED, SightSpeed(SightReach)), careful.cap), float.PositiveInfinity, 0f);
             foreach (var n in npcs)
             {
                 float along = r.Along(n.X, n.Z), gap = (along - s) * r.dir;
@@ -1235,7 +1243,9 @@ namespace OctoDrive
             // Reverse only when asked for (a person driving); otherwise braking stops at zero.
             float nv = v + accel * dt;
             if (cmd.reverse) v = Mathf.Max(-5f, nv);
-            else if (v < 0f) v = Mathf.Min(0f, nv);
+            // Still rolling back with the gear in drive: braking slows the roll back (a hard brake, accel -9,
+            // sped it up backwards to 4.4 m/s into the car behind).
+            else if (v < 0f) v = Mathf.Min(0f, v + Mathf.Max(Mathf.Abs(accel), 3f) * dt);
             else v = Mathf.Max(0f, nv);
             heading += v / WHEELBASE * Mathf.Tan(steer) * dt;
             x += Mathf.Sin(heading) * v * dt;
@@ -1272,6 +1282,8 @@ namespace OctoDrive
             public bool child;
             /// <summary>Not a person: 1 a street dog, 2 a cat. A lying dog (speed 0) stays put on the pavement.</summary>
             public int animal;
+            /// <summary>An animal that runs out without looking (one in ten).</summary>
+            public bool reckless;
             public bool Dog => animal == 1; public bool Cat => animal == 2; public bool Lying => animal == 1 && !crosser && speed == 0f;
             public bool OnCrossing => crosser && (state == 1 || state == 3);
         }
@@ -1406,6 +1418,7 @@ namespace OctoDrive
                         if (axis == Axis.NS) { w.ax = r - e; w.az = zp; w.bx = r + e; w.bz = zp; }
                         else { w.ax = zp; w.az = r - e; w.bx = zp; w.bz = r + e; }
                         w.len = 2f * e;
+                        w.reckless = Mathf.Repeat(pace * 37f, 1f) < 0.1f;
                         Place(w, w.state == 0 ? 0f : 1f, w.state == 0);
                         all.Add(w); crossers.Add(w);
                     }
@@ -1558,7 +1571,7 @@ namespace OctoDrive
                 w.step = 0f; // feet together
                 if (w.darter) { if (w.timer > w.wait) { w.state++; w.timer = 0f; } return; }
                 bool walkSignal = w.junction < 0 || Signals.Phase(w.road, w.junction, w.axis == Axis.NS ? Axis.EW : Axis.NS, lastTime) < 4f;
-                if (w.timer > w.wait && walkSignal && (clearToCross == null || clearToCross(w))) { w.state++; w.timer = 0f; }
+                if (w.timer > w.wait && walkSignal && (clearToCross == null || w.reckless || clearToCross(w))) { w.state++; w.timer = 0f; }
                 return;
             }
             float f = Mathf.Clamp01(w.timer * w.speed / w.len);
@@ -1662,6 +1675,7 @@ namespace OctoDrive
                 PlanEgoTurn();
                 EgoLanes(dt);
                 Autopilot.Seen = CanSee;
+                Autopilot.SightReach = Mathf.Min(sightPeople, sightAnimals);
                 Autopilot.Caution = Caution;
                 Autopilot.LaneBlocked = (ax, rd, dr, ln, from) =>
                 {
@@ -1691,6 +1705,7 @@ namespace OctoDrive
             // past it, having crossed on green and stopped there for the way ahead to clear).
             var stop = route.NextStop(route.Along(ego.x, ego.z), -2f);
             bool crossed = stop.cross >= 0 && stop.cross == lineCross && lineDist > 0f && stop.dist <= 0f;
+            if (crossed) { lineK = stop.cross; lineT = time; lineLight = route.LightAt(stop.cross, time); }
             lineCross = stop.cross; lineDist = stop.dist;
             if (crossed && route.LightAt(stop.cross, time) == Light.Red)
             {
@@ -1706,14 +1721,16 @@ namespace OctoDrive
                 float d = (World.RoadPos(k) - route.dir * World.HALF - sAlong) * route.dir - egoHalfL;
                 if (d <= 0f && d > -1.5f) edgeNow = k;
             }
-            if (edgeNow >= 0 && edgeNow != edgeLast && !(plan.turn != 0 && plan.at == edgeNow) && !plan.active && route.LightAt(edgeNow, time) == Light.Red)
+            // (Not one that crossed its line on yellow a moment ago and is clearing the junction: that is the rule.)
+            bool clearing = edgeNow == lineK && lineLight != Light.Red && time - lineT < 2.5f;
+            if (edgeNow >= 0 && edgeNow != edgeLast && !clearing && !(plan.turn != 0 && plan.at == edgeNow) && !plan.active && route.LightAt(edgeNow, time) == Light.Red)
             {
                 string key = route.axis + ":" + route.road + ":" + edgeNow + ":" + route.dir;
                 if (key != lastRedKey) { redRuns++; lastRedKey = key; }
             }
             edgeLast = edgeNow;
         }
-        int edgeLast = -1;
+        int edgeLast = -1, lineK = -1; float lineT = -99f; Light lineLight = Light.Red;
 
         public void PlaceEgo(float x, float z, float h, float speed = 0f)
         {
@@ -1786,6 +1803,9 @@ namespace OctoDrive
                 foreach (var w in people.all)
                     if (w.active && World.Overlap(ego.x, ego.z, ego.heading, egoHalfL, egoHalfW, w.x, w.z, 0f, Walkers.RADIUS, Walkers.RADIUS))
                     {
+                        // Walked into the car standing still (an animal running out blind): not hit, it goes on.
+                        // Frozen there as if hit, it held the car for good.
+                        if (Mathf.Abs(ego.v) < 0.3f && !w.stopped) continue;
                         what = w.Dog ? "a dog" : w.Cat ? "a cat" : "a person";
                         w.stopped = true; w.stoppedAt = time;
                         break;
@@ -2385,9 +2405,12 @@ namespace OctoDrive
             // Reversing but not moving (pressed against something behind, a corner on a car): stop trying.
             backStill = ego.v > -0.05f ? backStill + stepDt : 0f;
             // Nor back into something: the car is often at an angle, its tail swinging into the next lane.
-            float bx = ego.x - Mathf.Sin(ego.heading) * 0.5f, bz = ego.z - Mathf.Cos(ego.heading) * 0.5f;
+            // Looking as far back as it would roll while stopping, plus a margin: at an angle across the lanes its
+            // rear corner reaches the car behind before the lane's free length runs out (it backed into one at 1.2 m/s).
+            float look = 0.6f + Mathf.Abs(ego.v) * 0.6f;
+            float bx = ego.x - Mathf.Sin(ego.heading) * look, bz = ego.z - Mathf.Cos(ego.heading) * look;
             bool behindHit = Touches(bx, bz, ego.heading);
-            bool done = someone || behindHit || backStill > 1f || gap >= backTo || RoomBehind(s) < 0.5f || (s - backFrom) * -route.dir >= backFor;
+            bool done = someone || behindHit || backStill > 1f || gap >= backTo || RoomBehind(s) < 1.0f || (s - backFrom) * -route.dir >= backFor;
             if (done && ego.v > -0.05f) { backingUp = false; backFor = 99f; backStill = 0f; return new Command { accel = 0f }; }
             return new Command { steer = 0f, accel = done ? 3f : (ego.v > -1.2f ? -1.5f : 0f), reverse = true };
         }
