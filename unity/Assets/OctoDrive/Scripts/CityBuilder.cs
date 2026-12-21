@@ -330,6 +330,7 @@ namespace OctoDrive
             BuildOutskirts(span);
             BuildStreetLamps();
             BuildSignals();
+            BuildTrafficSigns();
             BuildSkyline(mid);
             BuildEdge();
             BuildTreeline();
@@ -1527,6 +1528,50 @@ namespace OctoDrive
                 }
         }
 
+        /// <summary>A grey post at (x, z) with sign faces stacked up it, the lowest one's lower edge 2.2 m up, facing
+        /// traffic coming along (dx, dz). Solid to the cars.</summary>
+        void SignPost(float x, float z, float dx, float dz, params (Material face, float size)[] stack)
+        {
+            var post = Look.Get("Metal");
+            float y = 2.2f;
+            foreach (var f in stack) y += f.size + 0.05f;
+            Box(post, x, 0f, z, 0.07f, y - 0.1f, 0.07f);
+            Solid(x, z, 0.2f, 0.2f);
+            y = 2.2f;
+            foreach (var f in stack)
+            {
+                var at = ToUnity(x, y + f.size / 2f, z);
+                Add(Look.Quad, f.face, Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.05f), Facing(dx, dz), new Vector3(f.size, f.size, 1f)));
+                Add(Look.Quad, TrafficSigns.Back(f.face), Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.04f), Facing(-dx, -dz), new Vector3(f.size, f.size, 1f)));
+                y += f.size + 0.05f;
+            }
+        }
+
+        /// <summary>Speed limits at the start of each block along each road (a 30 under a school crossing triangle
+        /// where a school is, 50 elsewhere), and no parking by the zebras, on the driver's right by the kerb.</summary>
+        void BuildTrafficSigns()
+        {
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                for (int road = 0; road < N_ROADS; road++)
+                    for (int span = 0; span < N_ROADS - 1; span++)
+                        foreach (int dir in new[] { 1, -1 })
+                        {
+                            float dx = axis == Axis.NS ? 0 : dir, dz = axis == Axis.NS ? dir : 0;
+                            float rx = -dz, rz = dx;
+                            float side = HALF + 0.6f, r = RoadPos(road);
+                            (float x, float z) At(float s) => axis == Axis.NS ? (r + rx * side, s) : (s, r + rz * side);
+                            float s0 = dir > 0 ? RoadPos(span) + SIGN_AT : RoadPos(span + 1) - SIGN_AT;
+                            var p = At(s0);
+                            if (School(axis, road, span)) SignPost(p.x, p.z, dx, dz, (TrafficSigns.Limit(30), 0.6f), (TrafficSigns.School, 0.9f));
+                            else SignPost(p.x, p.z, dx, dz, (TrafficSigns.Limit(50), 0.6f));
+                            if (MidZebra(axis, road, span))
+                            {
+                                var q = At(ZebraPos(span) - dir * 8f);
+                                SignPost(q.x, q.z, dx, dz, (TrafficSigns.NoParking, 0.6f));
+                            }
+                        }
+        }
+
         void BuildSignals()
         {
             var dark = Look.Get("Metal");
@@ -1540,6 +1585,17 @@ namespace OctoDrive
                         {
                             float dx = axis == Axis.NS ? 0 : dir, dz = axis == Axis.NS ? dir : 0;
                             float rx = -dz, rz = dx; // the approaching driver's right-hand side
+                            // No lights here: a DUR or YOL VER sign for the side road, the main road's diamond for it.
+                            int u = Signals.UnlitIndex(i, j);
+                            if (u >= 0)
+                            {
+                                var face = Signals.UNLIT[u].major == axis ? TrafficSigns.MainRoad : Signals.UNLIT[u].dur ? TrafficSigns.Dur : TrafficSigns.YolVer;
+                                // At the stop line on the kerb, before the crossing (at the corner it stood past it).
+                                float back = STOP_DIST + 0.3f, out_ = HALF + 0.6f;
+                                float sx = x - dx * back + rx * out_, sz = z - dz * back + rz * out_;
+                                SignPost(sx, sz, dx, dz, (face, Signals.UNLIT[u].major == axis ? 0.75f : 0.9f));
+                                continue;
+                            }
                             var lamps = new List<(float x, float y, float z, float r)>[3];
                             for (int n = 0; n < 3; n++) lamps[n] = new List<(float, float, float, float)>();
 

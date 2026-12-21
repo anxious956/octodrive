@@ -127,7 +127,8 @@ namespace OctoDrive
             // The traffic light for our road at the next junction ahead.
             var route = sim.route;
             var stop = route.NextStop(route.Along(e.x, e.z));
-            if (stop.cross >= 0 && stop.dist < 90f)
+            int li = route.axis == Axis.NS ? route.road : stop.cross, lj = route.axis == Axis.NS ? stop.cross : route.road;
+            if (stop.cross >= 0 && stop.dist < 90f && !Signals.Unlit(li, lj)) // (no lights there: signs, on the screen's corner)
             {
                 var J = route.axis == Axis.NS ? new Vector2(World.RoadPos(route.road), World.RoadPos(stop.cross)) : new Vector2(World.RoadPos(stop.cross), World.RoadPos(route.road));
                 // On the far right corner, as the city puts them; keyed by junction and our way into it.

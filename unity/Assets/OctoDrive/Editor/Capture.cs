@@ -669,6 +669,63 @@ namespace OctoDrive.EditorTools
             cam.rotation = Quaternion.LookRotation(World.ToUnity(dog.x, 0.25f, dog.z) - cam.position);
             RenderTo(sim, "16-dog-lying");
             Debug.Log("OctoDrive animals shot");
+            SignShots(sim);
+        }
+
+        /// <summary>A junction with no lights: the car stood at its DUR line (with its screen), the sign close; a
+        /// school's 30 under its triangle, close and with the car going through at 27.</summary>
+        static void SignShots(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            var cam = sim.mainCamera.transform;
+            s.egoTurns = false; s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false;
+            void Close(float x, float z, float dx, float dz, float y, string name)
+            {
+                // From the driver's seat 8 m before it, in the kerb lane.
+                float rx = -dz, rz = dx;
+                var eye = World.ToUnity(x - dx * 8f - rx * 2.2f, 1.4f, z - dz * 8f - rz * 2.2f);
+                cam.position = eye; cam.rotation = Quaternion.LookRotation(World.ToUnity(x, y, z) - eye);
+                RenderTo(sim, name);
+            }
+            {
+                var u = Signals.UNLIT[0];
+                Axis minor = u.major == Axis.NS ? Axis.EW : Axis.NS;
+                int road = minor == Axis.EW ? u.j : u.i, cross = minor == Axis.EW ? u.i : u.j;
+                s.route = new Route { axis = minor, road = road, dir = 1, lane = 1 };
+                var p = s.route.Point(World.RoadPos(cross) - 50f);
+                s.PlaceEgo(p.x, p.y, s.route.Heading(), 8f);
+                int k = 0;
+                for (; k < 300; k++)
+                {
+                    sim.Advance(0.1f);
+                    var st = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z));
+                    if (k > 20 && st.dist < 3f && s.ego.v < 0.1f) break;
+                }
+                sim.Advance(0.4f);
+                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-dur-stop");
+                Debug.Log($"OctoDrive DUR shot after {k * 0.1f:0.0} s, DUR stops {s.durStops}");
+                float dx = minor == Axis.NS ? 0f : 1f, dz = minor == Axis.NS ? 1f : 0f, c = World.HALF + 1f;
+                float X = World.RoadPos(u.i), Z = World.RoadPos(u.j);
+                float back = World.STOP_DIST + 0.3f, out_ = World.HALF + 0.6f;
+                Close(X - dx * back - dz * out_, Z - dz * back + dx * out_, dx, dz, 2.6f, "17-dur-sign");
+            }
+            for (int road = 0; road < World.N_ROADS; road++)
+                for (int span = 0; span < World.N_ROADS - 1; span++)
+                {
+                    if (!World.School(Axis.EW, road, span)) continue;
+                    s.route = new Route { axis = Axis.EW, road = road, dir = 1, lane = 1 };
+                    float s0 = World.RoadPos(span) + World.SIGN_AT;
+                    var p = s.route.Point(s0 - 60f + 0f);
+                    s.PlaceEgo(p.x, p.y, s.route.Heading(), 12f);
+                    for (int k = 0; k < 120 && (s.route.Along(s.ego.x, s.ego.z) - s0) < 6f; k++) sim.Advance(0.1f);
+                    Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-school-drive");
+                    Debug.Log($"OctoDrive school shot: {s.ego.v * 3.6f:0} km/h");
+                    float side = World.HALF + 0.6f, r = World.RoadPos(road);
+                    Close(s0, r + side, 1f, 0f, 3.0f, "17-school-sign");
+                    var q = World.ZebraPos(span) - 8f;
+                    Close(q, r + side, 1f, 0f, 2.5f, "17-noparking-sign");
+                    return;
+                }
         }
 
         public static void SeedTest()

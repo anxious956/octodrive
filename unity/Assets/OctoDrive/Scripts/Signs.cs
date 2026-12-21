@@ -1,0 +1,121 @@
+// Turkish (Vienna convention) road signs as cut-out faces: speed limits (a red ring round black figures), DUR
+// (a red octagon), YOL VER (a red-bordered triangle point down), the main road (a yellow diamond), a school
+// crossing (a red-bordered triangle with two children) and no parking (a blue disc in a red ring, one red bar).
+// Each face is drawn once into a texture, its outside cut away with alpha; the back is the same shape in grey.
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace OctoDrive
+{
+    public static class TrafficSigns
+    {
+        const int N = 256;
+        static readonly Color32 Red = new Color32(200, 20, 25, 255), White = new Color32(245, 245, 240, 255),
+            Ink = new Color32(15, 15, 15, 255), Clear = new Color32(0, 0, 0, 0), Blue = new Color32(20, 80, 170, 255),
+            Yellow = new Color32(245, 190, 20, 255);
+
+        static readonly Dictionary<string, Material> faces = new Dictionary<string, Material>(), backs = new Dictionary<string, Material>();
+
+        /// <summary>A face from `paint` (p from -0.5 to 0.5 each way, y up; the colour under it from `under`,
+        /// a picture with text when there is some).</summary>
+        static Material Make(string name, Func<Vector2, Color32, Color32> paint, Texture2D under = null)
+        {
+            if (faces.TryGetValue(name, out var m)) return m;
+            var src = under != null ? under.GetPixels32() : null;
+            int w = under != null ? under.width : N, h = under != null ? under.height : N;
+            var px = new Color32[w * h];
+            var back = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    var p = new Vector2((x + 0.5f) / w - 0.5f, (y + 0.5f) / h - 0.5f);
+                    var c = paint(p, src != null ? src[y * w + x] : White);
+                    px[y * w + x] = c;
+                    back[y * w + x] = c.a > 0 ? new Color32(140, 142, 146, 255) : Clear;
+                }
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+            tex.SetPixels32(px); tex.Apply(true);
+            var btex = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name + " back", wrapMode = TextureWrapMode.Clamp };
+            btex.SetPixels32(back); btex.Apply(true);
+            m = Cut(Look.Solid(name, Color.white, 0.35f), tex);
+            faces[name] = m;
+            backs[name] = Cut(Look.Solid(name + " back", Color.white, 0.4f, 0.5f), btex);
+            if (under != null) UnityEngine.Object.Destroy(under);
+            return m;
+        }
+
+        static Material Cut(Material m, Texture2D tex)
+        {
+            m.SetTexture("_BaseMap", tex);
+            m.SetFloat("_AlphaClip", 1f); m.SetFloat("_Cutoff", 0.5f); m.EnableKeyword("_ALPHATEST_ON");
+            return m;
+        }
+
+        /// <summary>The grey back of a face made here.</summary>
+        public static Material Back(Material face) => backs[face.name];
+
+        static Texture2D Words(string name, string text, float height, Color ink, Color ground) =>
+            Labels.Render(name + " words", 1f, 1f, N, ground, st => st.Text(text, 0f, 0f, height, ink));
+
+        /// <summary>A speed limit: black figures in a white disc with a red ring.</summary>
+        public static Material Limit(int kmh) => Make("Limit " + kmh, (p, c) =>
+        {
+            float r = p.magnitude;
+            return r > 0.49f ? Clear : r > 0.4f ? Red : c;
+        }, faces.ContainsKey("Limit " + kmh) ? null : Words("Limit " + kmh, kmh.ToString(), 0.38f, Color.black, Color.white));
+
+        /// <summary>DUR: white letters on a red octagon with a thin white rim.</summary>
+        public static Material Dur => Make("DUR", (p, c) =>
+        {
+            float o = Mathf.Max(Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.y)), (Mathf.Abs(p.x) + Mathf.Abs(p.y)) * 0.7071f);
+            return o > 0.48f ? Clear : o > 0.45f ? White : c;
+        }, faces.ContainsKey("DUR") ? null : Words("DUR", "DUR", 0.25f, Color.white, new Color(0.78f, 0.08f, 0.1f)));
+
+        static float Edge(Vector2 p, Vector2 u, Vector2 v) { var d = (v - u).normalized; return (p.x - u.x) * d.y - (p.y - u.y) * d.x; }
+        static float Seg(Vector2 p, Vector2 u, Vector2 v) { var d = v - u; float t = Mathf.Clamp01(Vector2.Dot(p - u, d) / d.sqrMagnitude); return (p - (u + d * t)).magnitude; }
+        /// <summary>How far inside a triangle (clockwise corners), negative outside.</summary>
+        static float Inside(Vector2 p, Vector2 a, Vector2 b, Vector2 c) => Mathf.Min(Edge(p, a, b), Mathf.Min(Edge(p, b, c), Edge(p, c, a)));
+
+        /// <summary>YOL VER: a white triangle point down in a broad red border.</summary>
+        public static Material YolVer => Make("YOL VER", (p, c) =>
+        {
+            float i = Inside(p, new Vector2(0f, -0.46f), new Vector2(-0.48f, 0.38f), new Vector2(0.48f, 0.38f));
+            return i < 0f ? Clear : i < 0.085f ? Red : White;
+        });
+
+        /// <summary>The main road: a yellow diamond with a white rim and a thin dark edge.</summary>
+        public static Material MainRoad => Make("Ana yol", (p, c) =>
+        {
+            float d = (Mathf.Abs(p.x) + Mathf.Abs(p.y)) * 0.7071f;
+            return d > 0.35f ? Clear : d > 0.335f ? Ink : d > 0.27f ? White : Yellow;
+        });
+
+        /// <summary>School crossing: a red-bordered triangle with two children walking, the elder ahead.</summary>
+        public static Material School => Make("Okul geçidi", (p, c) =>
+        {
+            float i = Inside(p, new Vector2(0f, 0.46f), new Vector2(0.48f, -0.36f), new Vector2(-0.48f, -0.36f));
+            if (i < 0f) return Clear;
+            if (i < 0.075f) return Red;
+            bool Child(Vector2 at, float s, float lean)
+            {
+                Vector2 q = (p - at) / s;
+                return (q - new Vector2(0.02f + lean, 0.5f)).magnitude < 0.1f                                    // head
+                    || Seg(q, new Vector2(lean, 0.36f), new Vector2(0f, 0.05f)) < 0.075f                        // body
+                    || Seg(q, new Vector2(0f, 0.05f), new Vector2(-0.12f, -0.32f)) < 0.05f                      // back leg
+                    || Seg(q, new Vector2(0f, 0.05f), new Vector2(0.14f, -0.32f)) < 0.05f                       // front leg
+                    || Seg(q, new Vector2(lean, 0.3f), new Vector2(0.18f, 0.12f)) < 0.04f;                      // arm
+            }
+            return Child(new Vector2(0.08f, -0.08f), 0.36f, 0.04f) || Child(new Vector2(-0.12f, -0.14f), 0.28f, 0.02f) ? Ink : White;
+        });
+
+        /// <summary>No parking: a blue disc in a red ring with one red bar from top left to bottom right.</summary>
+        public static Material NoParking => Make("Park yasak", (p, c) =>
+        {
+            float r = p.magnitude;
+            if (r > 0.49f) return Clear;
+            if (r > 0.4f) return Red;
+            return Mathf.Abs(p.x + p.y) * 0.7071f < 0.05f ? Red : Blue;
+        });
+    }
+}

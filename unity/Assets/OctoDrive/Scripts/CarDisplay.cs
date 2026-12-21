@@ -26,7 +26,9 @@ namespace OctoDrive
         Light? nextLight;
         float nextDist;
         string status = "";
-        float speedKmh;
+        float speedKmh, sightM; int limitKmh = 50;
+        /// <summary>The sign for the junction ahead when it has no lights (DUR, YOL VER, main road), else null.</summary>
+        Material junctionSign;
         float camYaw = float.NaN, camAt = -1f;
 
         static Vector3 V(float x, float y, float z) => ToUnity(x, VIZ_Y + y, z);
@@ -148,6 +150,8 @@ namespace OctoDrive
         {
             var e = sim.ego;
             speedKmh = e.v * 3.6f;
+            limitKmh = Mathf.RoundToInt(World.LimitAt(sim.route.axis, sim.route.road, sim.route.dir, sim.route.Along(e.x, e.z)) * 3.6f);
+            sightM = Mathf.Min(sim.sightPeople, sim.sightAnimals);
             ego.transform.SetPositionAndRotation(V(e.x, 0.02f, e.z), Yaw(e.heading));
             ShowTracks(sim.perception);
 
@@ -179,11 +183,32 @@ namespace OctoDrive
                 stopBar.transform.SetPositionAndRotation(V(p.x, 0.03f, p.y), Yaw(r.Heading()));
                 stopBar.GetComponent<Renderer>().sharedMaterial = Look.Get(nextLight == Light.Green ? "VizGo" : nextLight == Light.Yellow ? "LampYellow" : "VizStop");
             }
+ 
+            junctionSign = null;
+            if (stop.cross >= 0 && stop.dist < 70f)
+            {
+                int ji = r.axis == Axis.NS ? r.road : stop.cross, jj = r.axis == Axis.NS ? stop.cross : r.road;
+                int u = Signals.UnlitIndex(ji, jj);
+                if (u >= 0)
+                {
+                    bool side = Signals.UNLIT[u].major != r.axis, dur = Signals.UNLIT[u].dur;
+                    junctionSign = !side ? TrafficSigns.MainRoad : dur ? TrafficSigns.Dur : TrafficSigns.YolVer;
+                    bool held = side && nextLight == Light.Red;
+                    status = !side ? $"Main road · junction {stop.dist:0} m"
+                           : held ? (e.v < 0.3f ? (dur ? "Stopped at stop sign · waiting for the main road" : "Giving way to the main road")
+                                                 : $"{(dur ? "Stop sign" : "Give way")} ahead · {stop.dist:0} m")
+                           : "Main road clear · going";
+                    if (sim.route.Changing) status = "Changing lanes";
+                    if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
+                    goto statusDone;
+                }
+            }
             status = stopping ? (e.v < 0.3f ? "Stopped for red light" : $"Stopping for {(nextLight == Light.Red ? "red" : "yellow")} light · {nextDist:0} m")
                    : nextLight.HasValue && stop.dist < 70f ? $"Light ahead {(nextLight == Light.Green ? "green" : "yellow")} · {nextDist:0} m" : "Following lane";
             if (sim.route.Changing) status = "Changing lanes";
             if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
             else if (sim.time - sim.arrivedAt < 4f) status = "Arrived";
+            statusDone:
 
             // Low behind the car, as Tesla's screen: 8 m back, 4.5 m up, looking down the road. The view turns
             // after the car a little late, so a lane change reads as the car moving, not the world swinging.
@@ -407,7 +432,13 @@ namespace OctoDrive
             big.normal.textColor = Color.white;
             var small = new GUIStyle(GUI.skin.label) { fontSize = 13 };
             small.normal.textColor = new Color(0.8f, 0.82f, 0.86f);
+            // Orange once 5 km/h over the limit; the limit as its sign beside the speed, the sight under it.
+            if (speedKmh > limitKmh + 5f) big.normal.textColor = new Color(1f, 0.6f, 0.15f);
             GUI.Label(new Rect(rect.x + 14, rect.y + 8, 220, 40), $"{speedKmh:0} km/h", big);
+            var limitTex = TrafficSigns.Limit(limitKmh).mainTexture;
+            GUI.DrawTexture(new Rect(rect.x + 150, rect.y + 10, 36, 36), limitTex, ScaleMode.ScaleToFit, true);
+            if (junctionSign != null) GUI.DrawTexture(new Rect(rect.x + 192, rect.y + 8, 40, 40), junctionSign.mainTexture, ScaleMode.ScaleToFit, true);
+            GUI.Label(new Rect(rect.x + 14, rect.y + 46, 300, 20), sightM < 500f ? $"limit {limitKmh} · sight {sightM:0} m" : $"limit {limitKmh}", small);
             GUI.Label(new Rect(rect.x + 14, rect.yMax - 28, w - 28, 22), status, small);
             if (shownLight.HasValue)
             {

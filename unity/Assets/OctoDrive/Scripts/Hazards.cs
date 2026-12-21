@@ -145,6 +145,19 @@ namespace OctoDrive
             var sign = new GameObject("Road works sign"); sign.transform.SetParent(go.transform, false);
             // On the pavement's edge by the kerb (local +x is the kerb side from either lane), not in the road.
             sign.transform.localPosition = new Vector3(b.lane == 1 ? 2.2f : 5.7f, 0.15f, sz);
+            // Not in a parking bay (a parked car would stand on it): along to the nearest stretch of plain pavement.
+            for (float step = 0f; step < 8f; step += 0.5f)
+            {
+                bool clear = false;
+                foreach (float d in new[] { -step, step })
+                {
+                    var at = new Vector3(b.lane == 1 ? 2.2f : 5.7f, 0.15f, sz + d);
+                    var w = go.transform.TransformPoint(at);
+                    if (World.InBay(w.x, w.z) || World.InBay(w.x, w.z + 1f) || World.InBay(w.x, w.z - 1f) || World.InBay(w.x + 1f, w.z) || World.InBay(w.x - 1f, w.z)) continue;
+                    sign.transform.localPosition = at; clear = true; break;
+                }
+                if (clear) break;
+            }
             // On a grey post, its lower edge 2.1 m up as signs on a pavement are (it stood at knee height on an A-frame).
             var post = Look.Solid("Sign post", new Color(0.55f, 0.56f, 0.58f), 0.5f);
             Part(sign, Look.Cylinder, post, 0f, 1.4f, 0.03f, 0.06f, 1.4f, 0.06f);
