@@ -9,7 +9,7 @@ namespace OctoDrive
 {
     public static class Buses
     {
-        static Material body, band, glass, cabin, tyre, rim, floor;
+        static Material body, band, glass, cabin, seat, tyre, rim, floor;
         static readonly string[] Routes = { "12 MERKEZ", "34 SAHİL", "7 ÇARŞI", "21 GAR", "5 HASTANE", "48 KAMPÜS" };
         static readonly Color[] Bands = { new Color(0.05f, 0.45f, 0.5f), new Color(0.1f, 0.3f, 0.65f), new Color(0.75f, 0.2f, 0.1f) };
 
@@ -19,6 +19,7 @@ namespace OctoDrive
             body = Look.Solid("Bus body", new Color(0.92f, 0.93f, 0.94f), 0.6f, 0.1f);
             glass = Look.Solid("Bus glass", new Color(0.04f, 0.05f, 0.06f), 0.92f);
             cabin = Look.Solid("Bus side windows", new Color(0.04f, 0.05f, 0.06f), 0.92f);
+            seat = Look.Solid("Bus inside dark", new Color(0.05f, 0.05f, 0.06f), 0.2f);
             tyre = Look.Solid("Bus tyre", new Color(0.04f, 0.04f, 0.04f), 0.2f);
             rim = Look.Solid("Bus rim", new Color(0.6f, 0.62f, 0.64f), 0.6f, 0.6f);
             floor = Look.Solid("Bus bumper", new Color(0.12f, 0.12f, 0.13f), 0.4f);
@@ -76,6 +77,17 @@ namespace OctoDrive
                 Part(go, Look.Cube, cabin, x, 2.05f, -0.4f, 0.02f, 1.2f, L - 2.4f);
                 for (int k = 0; k <= 6; k++)
                     Part(go, Look.Cube, body, x * 1.001f, 2.05f, -0.4f - (L - 2.4f) / 2f + k * (L - 2.4f) / 6f, 0.025f, 1.22f, 0.12f);
+                // Inside, against the lit windows: the seat backs as a dark band, and a few riders' heads and
+                // shoulders (a plain white pane read as paper at night).
+                Part(go, Look.Cube, seat, x * 1.0005f, 1.62f, -0.4f, 0.022f, 0.34f, L - 2.6f);
+                var rng = new System.Random(look * 31 + (x > 0 ? 7 : 3));
+                int riders = 2 + rng.Next(3);
+                for (int r = 0; r < riders; r++)
+                {
+                    float z = -0.4f - (L - 2.6f) / 2f + 0.6f + (float)rng.NextDouble() * (L - 3.8f);
+                    Part(go, Look.Cube, seat, x * 1.0007f, 2.0f, z, 0.022f, 0.42f, 0.5f);            // shoulders
+                    Part(go, Look.Cube, seat, x * 1.0007f, 2.38f, z, 0.022f, 0.3f, 0.24f);           // head
+                }
             }
             foreach (float z in new[] { L / 2f - 1.15f, -0.2f })
             {
@@ -125,7 +137,8 @@ namespace OctoDrive
         {
             if (cabin == null || on == lit) return;
             lit = on;
-            if (on) { cabin.EnableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", new Color(0.75f, 0.8f, 0.78f) * 0.9f); cabin.SetColor("_BaseColor", new Color(0.55f, 0.58f, 0.56f)); }
+            // Warm white (about 4000 K) at some 60 %: the cabin's lights, not a light box.
+            if (on) { cabin.EnableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", new Color(1f, 0.86f, 0.68f) * 0.55f); cabin.SetColor("_BaseColor", new Color(0.3f, 0.27f, 0.22f)); }
             else { cabin.DisableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", Color.black); cabin.SetColor("_BaseColor", new Color(0.04f, 0.05f, 0.06f)); }
         }
 

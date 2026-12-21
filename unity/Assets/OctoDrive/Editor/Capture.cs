@@ -489,6 +489,34 @@ namespace OctoDrive.EditorTools
         /// each, crashes, red lights run, turns and restarts counted. Writes Captures/seeds.txt.</summary>
         /// <summary>A random day's roadworks and a double-parked van: the car comes up behind each in its lane
         /// and goes round it (chase views a few seconds apart), and a still look from the pavement.</summary>
+        /// <summary>Night lighting tried at a few settings, the same view each time: Captures/lab-*.png.</summary>
+        public static void NightLab()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            DynamicGI.UpdateEnvironment();
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(11);
+            Directory.CreateDirectory("Captures");
+            var s = sim.sim;
+            s.route = new Route { axis = Axis.NS, road = 2, dir = 1, lane = 1 };
+            s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false;
+            var p0 = s.route.Point(World.RoadPos(2) + 20f); s.PlaceEgo(p0.x, p0.y, s.route.Heading(), 0f);
+            sim.Advance(0.5f);
+            var sets = new (string n, float head, float lamp, float range, float exp, float pitch)[]
+            {
+                ("old", 22f, 170f, 13f, -0.3f, 7f), ("p7", 160f, 320f, 20f, 0.1f, 7f), ("p3", 160f, 320f, 20f, 0.1f, 3f), ("p2", 220f, 320f, 20f, 0.1f, 2f),
+            };
+            foreach (var t in sets)
+            {
+                Weather.HeadPower = t.head; Weather.LampPower = t.lamp; Weather.LampRange = t.range; Weather.NightExposure = t.exp; Weather.HeadPitch = t.pitch;
+                sim.mood = Mood.Day; sim.Sync(true);
+                Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "lab-" + t.n);
+                Shot(sim, OctoDriveSim.CameraMode.Low, Mood.Night, "lab-low-" + t.n);
+            }
+            Weather.HeadPower = 160f; Weather.LampPower = 320f; Weather.LampRange = 20f; Weather.NightExposure = 0.1f; Weather.HeadPitch = 3f;
+            Debug.Log("OctoDrive night lab done");
+        }
+
         public static void HazardShots()
         {
             EditorSceneManager.OpenScene(Setup.ScenePath);
@@ -748,6 +776,13 @@ namespace OctoDrive.EditorTools
                 var st2 = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z), -2f);
                 Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "17-dur-stop");
                 Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Night, "17-dur-stop-night");
+                {
+                    // The car's own dipped beams: from high up beside it, looking at the road ahead of it.
+                    var ec = sim.egoCar.transform; var cm = sim.mainCamera.transform;
+                    cm.position = ec.position - ec.forward * 3f - ec.right * 3.5f + Vector3.up * 5.5f;
+                    cm.rotation = Quaternion.LookRotation(ec.position + ec.forward * 16f - cm.position);
+                    RenderTo(sim, "19-headlights-night");
+                }
                 Debug.Log($"OctoDrive DUR shot after {k * 0.1f:0.0} s, DUR stops {s.durStops}; nose to the line {firstStop:0.00} m at the stop, {st2.dist:0.00} m now at {s.ego.v * 3.6f:0} km/h, let go {Signals.EgoGoI >= 0}");
                 // The main road's diamond at the same junction, from its kerb lane.
                 float mdx = u.major == Axis.EW ? 1f : 0f, mdz = u.major == Axis.NS ? 1f : 0f;

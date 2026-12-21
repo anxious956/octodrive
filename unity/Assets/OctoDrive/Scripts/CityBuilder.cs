@@ -772,6 +772,7 @@ namespace OctoDrive
             var at = alongX ? new Vector3(x + j, 0.17f, z) : new Vector3(x, 0.17f, z + j);
             if (World.InBay(at.x, at.z) || World.InBay(at.x + 1.2f, at.z) || World.InBay(at.x - 1.2f, at.z) || World.InBay(at.x, at.z + 1.2f) || World.InBay(at.x, at.z - 1.2f)) return; // a parking bay
             foreach (var k in World.Kiosks()) if (at.x > k.xMin - 1.5f && at.x < k.xMax + 1.5f && at.z > k.yMin - 1.5f && at.z < k.yMax + 1.5f) return; // a corner kiosk
+            foreach (var g in World.Schools()) if (Mathf.Abs(at.x - g.gx) < 6f && Mathf.Abs(at.z - g.gz) < 6f) return; // not in front of a school's gate and its name
             trees.Add(at);
         }
 
@@ -1155,12 +1156,30 @@ namespace OctoDrive
                 Box(glass, cx, Y + 1.1f, cz, w - 0.06f, 1.35f, d - 0.06f);           // glass all round
                 Box(body, cx, Y + 2.45f, cz, w, 0.3f, d);                           // band over the glass
                 Box(roofM, cx, Y + World.KIOSK_H - 0.16f, cz, w + 0.6f, 0.16f, d + 0.6f); // flat roof, overhanging
-                // Shelves of papers and bottles just inside the glass.
-                for (int n = 0; n < 6; n++)
+                // Behind the glass, three shelves of goods seen through it on every side: papers and magazines
+                // low, packets in the middle, bottles at the top (the opaque dark glass showed an empty box).
+                // They sit on the glass's face, as the glass hides what is inside.
+                var paper = Look.Solid("Kiosk papers", new Color(0.86f, 0.85f, 0.80f), 0.2f);
+                var rngK = new System.Random(Mathf.RoundToInt(cx * 7f + cz));
+                foreach (var (nx, nz, len) in new[] { (1f, 0f, d), (-1f, 0f, d), (0f, 1f, w), (0f, -1f, w) })
                 {
-                    float f = (n + 0.5f) / 6f;
-                    Box(goods[n % 3], cx - w / 2 + 0.2f + f * (w - 0.4f), Y + 1.15f, cz - d / 2 + 0.18f, (w - 0.4f) / 6.5f, 0.3f + 0.1f * (n % 2), 0.12f);
-                    Box(goods[(n + 1) % 3], cx - w / 2 + 0.2f + f * (w - 0.4f), Y + 1.15f, cz + d / 2 - 0.18f, (w - 0.4f) / 6.5f, 0.3f + 0.1f * (n % 2), 0.12f);
+                    float fx = cx + nx * (w / 2 - 0.03f + 0.012f), fz = cz + nz * (d / 2 - 0.03f + 0.012f);
+                    float tx = -nz, tz = nx;
+                    for (int row = 0; row < 3; row++)
+                    {
+                        float y0 = Y + 1.2f + row * 0.42f;
+                        Box(paper, fx, y0 - 0.04f, fz, Mathf.Abs(tx) * (len - 0.3f) + Mathf.Abs(nx) * 0.02f, 0.025f, Mathf.Abs(tz) * (len - 0.3f) + Mathf.Abs(nz) * 0.02f); // the shelf
+                        int items = Mathf.FloorToInt((len - 0.4f) / 0.16f);
+                        for (int n = 0; n < items; n++)
+                        {
+                            if (rngK.NextDouble() < 0.15) continue;
+                            float t = -(len - 0.4f) / 2f + (n + 0.5f) * (len - 0.4f) / items;
+                            float hgt = row == 0 ? 0.28f : row == 1 ? 0.14f + 0.06f * (float)rngK.NextDouble() : 0.26f + 0.06f * (float)rngK.NextDouble();
+                            float wid = row == 2 ? 0.07f : 0.13f;
+                            var m = row == 0 && rngK.NextDouble() < 0.6 ? paper : goods[rngK.Next(3)];
+                            Box(m, fx + tx * t, y0, fz + tz * t, Mathf.Abs(tx) * wid + Mathf.Abs(nx) * 0.02f, hgt, Mathf.Abs(tz) * wid + Mathf.Abs(nz) * 0.02f);
+                        }
+                    }
                 }
                 // BÜFE on all four sides.
                 foreach (var (nx, nz, len) in new[] { (1f, 0f, d), (-1f, 0f, d), (0f, 1f, w), (0f, -1f, w) })

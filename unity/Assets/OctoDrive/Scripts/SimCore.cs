@@ -798,14 +798,16 @@ namespace OctoDrive
             {
                 float d = (World.RoadPos(k) - r.dir * World.STOP_DIST - s) * r.dir - World.CAR_HALF_L;
                 if (d > -0.3f || d < -(World.STOP_DIST - World.HALF) || v > 2f) continue;
-                if (plan != null && plan.turn != 0 && plan.at == k) continue; // turning there: the turn's own rules
                 // Rolling up past a side road's line to see round a kiosk: on to its mark at a walk, then wait.
+                // (Before the turn's own rules: with a turn planned there it skipped this, the line was behind
+                // it, and it drove out into the main road unbidden and was hit, round 14.)
                 if (SideLineReady && SideCreep > 0f && d > -SideCreep - 0.3f && r.LightAt(k, t) != Light.Green && Signals.SideRoad(r.axis, r.road, k, out _))
                 {
                     float want = d > -SideCreep + 0.05f ? Mathf.Min(0.8f, 0.9f * Mathf.Sqrt(d + SideCreep)) : 0f;
                     accel = Mathf.Min(accel, want <= 0f ? -3f : (want - v) * 3f);
                     continue;
                 }
+                if (plan != null && plan.turn != 0 && plan.at == k) continue; // turning there: the turn's own rules
                 if (r.LightAt(k, t) != Light.Green) accel = Mathf.Min(accel, StopBrake(v, 0f).accel);
             }
             // Someone on a zebra ahead: stop a metre short of it and wait until they are off the road.
@@ -1224,6 +1226,7 @@ namespace OctoDrive
             int majorRoad = major == Axis.NS ? i : j, cross = axis == Axis.NS ? j : i;
             float Jmajor = major == Axis.NS ? Z : X;
             int majorCross = major == Axis.NS ? j : i; // the junction's index along the main road
+            bool forEgo = self is not Npc;
             bool Blocks(IPose c, float halfL, Axis cAxis, int cRoad, int cDir, bool turning, float cArrive, int cGo, bool cLeft)
             {
                 if (Mathf.Abs(c.X - X) < World.HALF + 0.5f && Mathf.Abs(c.Z - Z) < World.HALF + 0.5f) return true; // in it
@@ -1248,13 +1251,21 @@ namespace OctoDrive
                         // Further out, standing with nothing to keep it there (a bus near the end of its stop, one
                         // stopped for a crossing): it may set off now and be here in 4 s (a bus pulled out of its
                         // stop 13 m from the mouth and hit the ego car crossing).
-                        return d < 25f && !(c is Npc q2 && (Queued(q2) || q2.Bus && q2.dwell > 4f));
+                        // As far out as pulling away at 2.5 m/s² would bring it here within the gap (38 m): one
+                        // standing at a crossing 27 m up the road was let off, set off as the ego went and made
+                        // it brake hard in the junction mouth (round 13, in rain).
+                        // (The ego car's rule; traffic keeps 25 m, else side-road cars waited on for good.)
+                        float reach = forEgo ? 0.5f * 2.5f * Signals.MAIN_GAP * Signals.MAIN_GAP : 25f;
+                        return d < reach && !(c is Npc q2 && (Queued(q2) || q2.Bus && q2.dwell > 4f));
                     }
                     // As it could get there speeding up at 2.5 m/s² (one creeping at 1 m/s 9 m out was taken as
                     // 8 s away; it picked up and hit the ego car pulling out).
-                    float u = Mathf.Abs(c.V);
-                    return (-u + Mathf.Sqrt(u * u + 5f * Mathf.Max(0f, d))) / 2.5f < Signals.MAIN_GAP && d / u < Signals.MAIN_GAP + 3f
-                        || d / u < Signals.MAIN_GAP;
+                    float u = Mathf.Abs(c.V), tAcc = (-u + Mathf.Sqrt(u * u + 5f * Mathf.Max(0f, d))) / 2.5f;
+                    // Just pulling away (under 3 m/s): it is speeding up, so as it could get here doing so. (Two
+                    // moving off from a crossing 16 m out at 0.8 m/s were taken as 20 s away; the ego went and
+                    // had to brake hard in the mouth as they came through, round 13.)
+                    if (u < 3f && forEgo) return tAcc < Signals.MAIN_GAP;
+                    return tAcc < Signals.MAIN_GAP && d / u < Signals.MAIN_GAP + 3f || d / u < Signals.MAIN_GAP;
                 }
                 if (cAxis == axis && cRoad == (axis == Axis.NS ? i : j) && cDir == -dir)
                 {
@@ -1272,7 +1283,6 @@ namespace OctoDrive
                 }
                 return false;
             }
-            bool forEgo = self is not Npc;
             foreach (var o in npcs)
             {
                 if (o == self || o.still && !o.Bus) continue;
@@ -2118,7 +2128,8 @@ namespace OctoDrive
         public static bool DriveOnPerception = true;
         float unseenT = -1f, creepTo;
         /// <summary>Someone on or by the crossing over this side road at junction k (the car may not roll onto it).</summary>
-        bool CrossingBusy(int k)
+        float crossHeld;
+        bool CrossingBusy(int k, bool waiting = true)
         {
             if (people == null) return false;
             float zp = World.RoadPos(k) - route.dir * World.WALK, R = World.RoadPos(route.road);
@@ -2126,7 +2137,17 @@ namespace OctoDrive
             {
                 if (!w.active) continue;
                 float along = route.axis == Axis.NS ? w.z : w.x, across = route.axis == Axis.NS ? w.x : w.z;
-                if (Mathf.Abs(along - zp) < World.WALK_W / 2f + 1.5f && Mathf.Abs(across - R) < World.HALF + 1f) return true;
+                if (Mathf.Abs(along - zp) >= World.WALK_W / 2f + 1.5f) continue;
+                float off = Mathf.Abs(across - R);
+                if (off < World.HALF + 1f) return true;
+                // Or walking up to it on the pavement, under 5 m from the kerb: the car would stand in their way
+                // (the critic, round 14: someone about to cross must not find the car's nose on the zebra).
+                // (Only someone who crosses there, within the crossing's width: people walking past the corner on
+                // the main road's pavement held the car at the line for minutes.)
+                if (!w.crosser || Mathf.Abs(along - zp) > World.WALK_W / 2f + 0.5f) continue;
+                // About to step out: waiting at its kerb with the wait nearly over. (Someone standing there, their
+                // face to the road, was taken as walking up to it, and held the car at the line for minutes.)
+                if (waiting && (w.state == 0 || w.state == 2) && off < World.HALF + 3f && w.timer > w.wait - 1.5f) return true;
             }
             return false;
         }
@@ -2759,7 +2780,15 @@ namespace OctoDrive
             {
                 if (!creeping) { creeping = true; creeps++; creepTo = 1.2f; }
                 const float EDGE = World.STOP_DIST - World.HALF - 0.3f;
-                if (hiddenNear && stop.dist < -0.9f && creepTo < EDGE && !CrossingBusy(stop.cross)) creepTo = EDGE;
+                if (hiddenNear && stop.dist < -0.9f && creepTo < EDGE)
+                {
+                    // Someone waiting at the crossing's kerb may be waiting for this car: after 6 s the car goes on
+                    // over (people go round a car standing on their way); one on it or about to step out it never
+                    // drives at. (A crosser and the car waited on each other for minutes.)
+                    bool busy = CrossingBusy(stop.cross, crossHeld < 6f);
+                    crossHeld = busy ? crossHeld + dt : 0f;
+                    if (!busy) creepTo = EDGE;
+                }
                 Autopilot.SideCreep = creepTo;
             }
             else { Autopilot.SideCreep = 0f; creeping = false; }

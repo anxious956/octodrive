@@ -60,6 +60,11 @@ namespace OctoDrive
         public static readonly List<Material> RoadCopies = new List<Material>();
         static readonly string[] Glowing = { "Facade0", "Facade1", "Facade2", "Facade3", "Facade4", "Facade5", "Apt0", "Apt1", "Apt2", "Apt3", "Apt4", "Apt5", "Tower", "Shop", "Shop2", "Shop3" };
         const int STREET_LIGHTS = 28;
+        /// <summary>Night lighting, public so test frames can try values: the ego's dipped beams, the street lamps
+        /// (power, reach) and the night exposure.</summary>
+        /// (Round 14: at 22 the beams hardly showed on the road ahead and the lamps left no pool below them; a
+        /// Turkish street at night is lit every 25-30 m, the dipped beams reach some 40-50 m.)
+        public static float HeadPower = 160f, LampPower = 320f, LampRange = 20f, NightExposure = 0.1f, HeadPitch = 3f;
 
         readonly List<UnityEngine.Light> streetLights = new List<UnityEngine.Light>();
         readonly List<UnityEngine.Light> headlights = new List<UnityEngine.Light>();
@@ -427,7 +432,7 @@ namespace OctoDrive
             else RenderSettings.ambientMode = AmbientMode.Skybox;
             // At night the glass mirrored a grey cube of the street as if lit: much less of it.
             RenderSettings.reflectionIntensity = mood == Mood.Night ? 0.4f : 1f;
-            if (Grade != null) Grade.postExposure.Override(p.exposure);
+            if (Grade != null) Grade.postExposure.Override(mood == Mood.Night ? NightExposure : p.exposure);
             if (CarModel.PlateMaterial != null)
                 CarModel.PlateMaterial.SetColor("_EmissionColor", p.lights ? new Color(0.26f, 0.26f, 0.25f) : Color.black); // plate lamp
             DynamicGI.UpdateEnvironment();
@@ -458,8 +463,15 @@ namespace OctoDrive
             pavement.SetColor("_BaseColor", Color.Lerp(new Color(0.8f, 0.8f, 0.8f), new Color(0.55f, 0.55f, 0.57f), p.wet)); // pale slabs burn out in full sun
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
-            foreach (var l in streetLights) { l.enabled = p.lights; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? 170f : 110f; }
-            foreach (var l in headlights) { l.enabled = p.lights; l.intensity = 22f; } // test frames with each light off showed it: at 60-420 the back of a car 6-8 m ahead burned cyan-white
+            foreach (var l in streetLights) { l.enabled = p.lights; l.range = LampRange; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? LampPower : 110f; }
+            foreach (var l in headlights)
+            {
+                l.enabled = p.lights; l.intensity = HeadPower;
+                // Aimed a few degrees down, so the bright middle lands some 15 m out and the beam runs on to 40-50 m
+                // (at 7 degrees it met the road 5 m ahead, under the bonnet as seen from behind).
+                var e = l.transform.localEulerAngles; l.transform.localRotation = Quaternion.Euler(HeadPitch, e.y, 0f);
+                l.range = 70f;
+            } // test frames with each light off showed it: at 60-420 the back of a car 6-8 m ahead burned cyan-white
             tailGlow.SetColor("_BaseColor", new Color(1f, 0.06f, 0.04f, p.lights && p.wet > 0.5f ? 0.38f : 0f));
             foreach (var st in streaks) st.t.gameObject.SetActive(p.lights && p.wet > 0.5f);
             if (p.rain) { rain.Play(); rain.Simulate(1.5f, true, true); } else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -515,7 +527,7 @@ namespace OctoDrive
                     carLights[i].gameObject.SetActive(on);
                     // From the car's pose in the simulator: the detailed model's own transform is not nose-forward.
                     if (on) carLights[i].transform.SetPositionAndRotation(
-                        World.ToUnity(tc.x + Mathf.Sin(tc.heading) * 2.2f, 0.66f, tc.z + Mathf.Cos(tc.heading) * 2.2f),
+                        World.ToUnity(tc.x + Mathf.Sin(tc.heading) * (tc.halfL - 0.1f), 0.66f, tc.z + Mathf.Cos(tc.heading) * (tc.halfL - 0.1f)),
                         World.Yaw(tc.heading) * Quaternion.Euler(5f, 0f, 0f));
                 }
             }

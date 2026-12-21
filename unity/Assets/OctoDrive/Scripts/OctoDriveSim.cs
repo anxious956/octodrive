@@ -114,7 +114,7 @@ namespace OctoDrive
             var volume = FindAnyObjectByType<UnityEngine.Rendering.Volume>();
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet(out UnityEngine.Rendering.Universal.ColorAdjustments grade)) weather.Grade = grade;
             weather.AddGlow(city.modelGlow);
-            weather.trafficCars = sim.traffic.npcs.FindAll(n => n.kind == Npc.CAR);
+            weather.trafficCars = sim.traffic.npcs.FindAll(n => n.kind == Npc.CAR || n.Bus); // buses light the road too
             sim.perception.isTaxi = n => Look.Taxi(Look.Paints[n.paint]);
             display = new CarDisplay();
             display.Build(world.transform, sim);
