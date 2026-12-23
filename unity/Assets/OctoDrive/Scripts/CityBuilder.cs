@@ -312,6 +312,7 @@ namespace OctoDrive
                         Paint(white, x - walk, z + o, 2.8f, 0.5f);
                         Paint(white, x + walk, z + o, 2.8f, 0.5f);
                     }
+                    if (Round.At(i, j)) { RoundPaint(white); continue; }
                     // A manhole or two in the junction.
                     int holes = furn.Next() < 0.5f ? 1 : 2;
                     for (int h = 0; h < holes; h++)
@@ -326,6 +327,7 @@ namespace OctoDrive
                     Paint(white, x + STOP_DIST, z - HALF / 2, 0.4f, HALF - 0.4f);
                 }
 
+            BuildRound();
             BuildBlocks(mid);
             BuildOutskirts(span);
             BuildStreetLamps();
@@ -1864,6 +1866,123 @@ namespace OctoDrive
 
         /// <summary>Speed limits at the start of each block along each road (a 30 under a school crossing triangle
         /// where a school is, 50 elsewhere), and no parking by the zebras, on the driver's right by the kerb.</summary>
+        static Mesh triangle;
+        /// <summary>A flat triangle, point at +z, base 1 wide at -z (for paint).</summary>
+        static Mesh Triangle()
+        {
+            if (triangle != null) return triangle;
+            triangle = new Mesh { name = "Triangle" };
+            triangle.SetVertices(new List<Vector3> { new Vector3(-0.5f, 0f, -0.5f), new Vector3(0f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f) });
+            triangle.SetNormals(new List<Vector3> { Vector3.up, Vector3.up, Vector3.up });
+            triangle.SetUVs(0, new List<Vector2> { Vector2.zero, new Vector2(0.5f, 1f), Vector2.right });
+            triangle.SetTriangles(new[] { 0, 1, 2 }, 0);
+            return triangle;
+        }
+
+        /// <summary>A thin painted strip from (ax, az) to (bx, bz), w wide.</summary>
+        void Strip(Material m, float ax, float az, float bx, float bz, float w, float y = 0.021f)
+        {
+            float dx = bx - ax, dz = bz - az, len = Mathf.Sqrt(dx * dx + dz * dz);
+            Add(Look.Cube, m, Matrix4x4.TRS(ToUnity((ax + bx) / 2f, y, (az + bz) / 2f), Facing(dx, dz), new Vector3(w, 0.01f, len)));
+        }
+
+        /// <summary>The roundabout's paint, each way in: a dashed YOL VER line where the stop line would be, a YOL VER
+        /// triangle on the lane before it; the inner lane's end hatched from LANE_END up to the line, with a solid
+        /// edge, and an arrow bent to the right in it before.</summary>
+        void RoundPaint(Material white)
+        {
+            var c = Round.Centre;
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                foreach (int dir in new[] { 1, -1 })
+                {
+                    var f = axis == Axis.NS ? new Vector2(0f, dir) : new Vector2(dir, 0f);
+                    var rt = new Vector2(-f.y, f.x);
+                    Vector2 P(float lat, float along) => c + rt * lat + f * along;
+                    // The give-way line: dashes 0.6 m, gaps 0.4, across the lanes coming in.
+                    for (float l = 0.3f; l + 0.5f <= HALF - 0.2f; l += 1f)
+                    {
+                        var a = P(l, -STOP_DIST); var b = P(l + 0.6f, -STOP_DIST);
+                        Strip(white, a.x, a.y, b.x, b.y, 0.4f);
+                    }
+                    // The YOL VER triangle in the kerb lane, point towards the driver, long for the low angle it is seen at.
+                    {
+                        var tip = P(LANE_OFFSETS[1], -STOP_DIST - 9f); var bl = P(LANE_OFFSETS[1] - 0.75f, -STOP_DIST - 4f); var br = P(LANE_OFFSETS[1] + 0.75f, -STOP_DIST - 4f);
+                        Strip(white, tip.x, tip.y, bl.x, bl.y, 0.22f); Strip(white, tip.x, tip.y, br.x, br.y, 0.22f); Strip(white, bl.x, bl.y, br.x, br.y, 0.22f);
+                    }
+                    // The inner lane's end: its edge solid, the lane hatched with slanting bars.
+                    {
+                        var a = P(3.5f, -Round.LANE_END - 2f); var b = P(3.5f, -STOP_DIST);
+                        Strip(white, a.x, a.y, b.x, b.y, 0.15f);
+                        for (float al = -Round.LANE_END + 1.5f; al < -STOP_DIST - 1f; al += 2.2f)
+                        {
+                            var s0 = P(0.45f, al - 1.4f); var s1 = P(3.2f, al + 1.4f);
+                            Strip(white, s0.x, s0.y, s1.x, s1.y, 0.35f);
+                        }
+                        // The arrow: a shaft, then a slant to the right, and its head.
+                        float a0 = -Round.LANE_END - 18f;
+                        var q0 = P(1.75f, a0); var q1 = P(1.75f, a0 + 3.2f); var q2 = P(3.0f, a0 + 5.2f);
+                        Strip(white, q0.x, q0.y, q1.x, q1.y, 0.22f); Strip(white, q1.x, q1.y, q2.x, q2.y, 0.22f);
+                        var head = P(3.25f, a0 + 5.6f); var dirv = (q2 - q1).normalized;
+                        Add(Triangle(), white, Matrix4x4.TRS(ToUnity(head.x, 0.021f, head.y), Facing(dirv.x, dirv.y), new Vector3(0.9f, 1f, 1.1f)));
+                    }
+                }
+        }
+
+        /// <summary>The roundabout's island: a kerb painted red and white, grass and flowers in it, a young tree in
+        /// the middle, and a blue roundabout sign at its edge facing each way in.</summary>
+        void BuildRound()
+        {
+            var c = Round.Centre;
+            var red = Look.Solid("Kerb red", new Color(0.62f, 0.08f, 0.07f), 0.25f);
+            var white = Look.Solid("Kerb white", new Color(0.86f, 0.86f, 0.84f), 0.25f);
+            const int SEG = 28;
+            for (int k = 0; k < SEG; k++)
+            {
+                float a = (k + 0.5f) * Mathf.PI * 2f / SEG;
+                float px = c.x + Mathf.Cos(a) * (Round.ISLAND - 0.16f), pz = c.y + Mathf.Sin(a) * (Round.ISLAND - 0.16f);
+                Add(Look.Cube, k % 2 == 0 ? red : white, Matrix4x4.TRS(ToUnity(px, 0.11f, pz), Facing(-Mathf.Sin(a), Mathf.Cos(a)),
+                    new Vector3(0.32f, 0.22f, 2f * Mathf.PI * Round.ISLAND / SEG + 0.02f)));
+            }
+            Add(Look.Cylinder, Look.Get("Grass"), Matrix4x4.TRS(ToUnity(c.x, 0.1f, c.y), Quaternion.identity, new Vector3(2f * (Round.ISLAND - 0.3f), 0.1f, 2f * (Round.ISLAND - 0.3f))));
+            // Flowers in a ring: small round clumps in red, yellow and violet, some leaves under them.
+            var colours = new[] { new Color(0.75f, 0.1f, 0.12f), new Color(0.9f, 0.72f, 0.1f), new Color(0.5f, 0.2f, 0.6f), new Color(0.92f, 0.9f, 0.88f) };
+            var mats = new Material[colours.Length];
+            for (int k = 0; k < colours.Length; k++) mats[k] = Look.Solid("Flowers " + k, colours[k], 0.2f);
+            var leaves = Look.Get("Leaves");
+            for (int k = 0; k < 40; k++)
+            {
+                float a = k * 2.399f, r = 1.0f + 0.95f * ((k * 37) % 11) / 10f;
+                float px = c.x + Mathf.Cos(a) * r, pz = c.y + Mathf.Sin(a) * r, sz = 0.22f + 0.1f * ((k * 13) % 5) / 4f;
+                Add(Look.Sphere, leaves, Matrix4x4.TRS(ToUnity(px, 0.22f, pz), Quaternion.identity, new Vector3(sz * 1.3f, sz * 0.7f, sz * 1.3f)));
+                Add(Look.Sphere, mats[(k / 3) % mats.Length], Matrix4x4.TRS(ToUnity(px, 0.3f, pz), Quaternion.identity, new Vector3(sz, sz * 0.55f, sz)));
+            }
+            Tree(c.x + 1.0f, 0.2f, c.y + 0.8f, 0.4f);
+            // A lighting mast in the middle, four heads reaching out over the ring (lit at night like the street's).
+            {
+                var metal = Look.Get("Metal"); var lampOn = Look.Get("LampOn");
+                Box(metal, c.x - 0.4f, 0.2f, c.y - 0.4f, 0.2f, 10f, 0.2f);
+                foreach (var (ox, oz) in new[] { (1f, 0f), (-1f, 0f), (0f, 1f), (0f, -1f) })
+                {
+                    float hx = c.x - 0.4f + ox * 1.6f, hz = c.y - 0.4f + oz * 1.6f;
+                    Box(metal, c.x - 0.4f + ox * 0.8f, 10.05f, c.y - 0.4f + oz * 0.8f, ox != 0f ? 1.6f : 0.1f, 0.1f, oz != 0f ? 1.6f : 0.1f);
+                    Box(lampOn, hx, 9.95f, hz, 0.5f, 0.12f, 0.5f);
+                    streetLamps.Add(new Light2Pos { pos = ToUnity(hx, 9.8f, hz) });
+                }
+            }
+            foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                foreach (int dir in new[] { 1, -1 })
+                {
+                    float dx = axis == Axis.NS ? 0 : dir, dz = axis == Axis.NS ? dir : 0;
+                    // At the island's edge towards that way in, a little to its side (facing the cars coming in).
+                    float px = c.x - dx * (Round.ISLAND - 0.5f) + dz * 0.6f, pz = c.y - dz * (Round.ISLAND - 0.5f) - dx * 0.6f;
+                    var post = Look.Get("Metal");
+                    Box(post, px, 0f, pz, 0.06f, 1.25f, 0.06f);
+                    var at = ToUnity(px, 1.55f, pz);
+                    Add(Look.Quad, TrafficSigns.Roundabout, Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.04f), Facing(dx, dz), new Vector3(0.6f, 0.6f, 1f)));
+                    Add(Look.Quad, TrafficSigns.Back(TrafficSigns.Roundabout), Matrix4x4.TRS(at + Facing(-dx, -dz) * new Vector3(0f, 0f, 0.03f), Facing(-dx, -dz), new Vector3(0.6f, 0.6f, 1f)));
+                }
+        }
+
         void BuildTrafficSigns()
         {
             foreach (Axis axis in new[] { Axis.NS, Axis.EW })
@@ -1900,6 +2019,15 @@ namespace OctoDrive
                         {
                             float dx = axis == Axis.NS ? 0 : dir, dz = axis == Axis.NS ? dir : 0;
                             float rx = -dz, rz = dx; // the approaching driver's right-hand side
+                            // The roundabout: YOL VER under its blue sign at each line, and its warning further back.
+                            if (Round.At(i, j))
+                            {
+                                float back = STOP_DIST + 0.3f, out_ = HALF + 0.6f;
+                                SignPost(x - dx * back + rx * out_, z - dz * back + rz * out_, dx, dz, (TrafficSigns.YolVer, 0.9f), (TrafficSigns.Roundabout, 0.7f));
+                                float warn = Round.LANE_END + 24f;
+                                SignPost(x - dx * warn + rx * out_, z - dz * warn + rz * out_, dx, dz, (TrafficSigns.RoundaboutAhead, 0.9f));
+                                continue;
+                            }
                             // No lights here: a DUR or YOL VER sign for the side road, the main road's diamond for it.
                             int u = Signals.UnlitIndex(i, j);
                             if (u >= 0)

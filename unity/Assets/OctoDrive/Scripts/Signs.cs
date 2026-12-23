@@ -171,6 +171,35 @@ namespace OctoDrive
             return walker ? Ink : White;
         });
 
+        /// <summary>Three arrows chasing each other round a ring (anticlockwise, as the traffic goes round an island
+        /// where it keeps right), between radii r0 and r1.</summary>
+        static bool RingArrows(Vector2 p, float r0, float r1)
+        {
+            float r = p.magnitude, a = Mathf.Repeat(Mathf.Atan2(p.y, p.x) * Mathf.Rad2Deg + 30f, 120f);
+            float rm = (r0 + r1) / 2f, w = (r1 - r0) / 2f;
+            if (a > 8f && a < 84f) return Mathf.Abs(r - rm) < w;
+            if (a >= 84f && a < 116f) return Mathf.Abs(r - rm) < (w + 0.075f) * (1f - (a - 84f) / 32f);
+            return false;
+        }
+
+        /// <summary>Roundabout (Turkish "Ada etrafında dönünüz"): three white arrows round a blue disc with a white rim.</summary>
+        public static Material Roundabout => Make("Göbek", (p, c) =>
+        {
+            float r = p.magnitude;
+            if (r > 0.49f) return Clear;
+            if (r > 0.455f) return White;
+            return RingArrows(p, 0.17f, 0.27f) ? White : Blue;
+        });
+
+        /// <summary>Roundabout ahead: a red-bordered triangle with three black arrows going round in it.</summary>
+        public static Material RoundaboutAhead => Make("Dönel kavşak", (p, c) =>
+        {
+            float i = Inside(p, new Vector2(0f, 0.46f), new Vector2(0.48f, -0.36f), new Vector2(-0.48f, -0.36f));
+            if (i < 0f) return Clear;
+            if (i < 0.075f) return Red;
+            return RingArrows((p - new Vector2(0f, -0.06f)) / 0.62f, 0.15f, 0.27f) ? Ink : White;
+        });
+
         /// <summary>No parking: a blue disc in a red ring with one red bar from top left to bottom right.</summary>
         public static Material NoParking => Make("Park yasak", (p, c) =>
         {

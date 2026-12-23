@@ -23,7 +23,10 @@ namespace OctoDrive
             tyre = Look.Solid("Bus tyre", new Color(0.04f, 0.04f, 0.04f), 0.2f);
             rim = Look.Solid("Bus rim", new Color(0.6f, 0.62f, 0.64f), 0.6f, 0.6f);
             floor = Look.Solid("Bus bumper", new Color(0.12f, 0.12f, 0.13f), 0.4f);
+            seatTop = Look.Solid("Bus seat tops", new Color(0.2f, 0.19f, 0.18f), 0.3f);
         }
+        static Material seatTop, ceiling;
+        static Material Ceiling() => ceiling ??= Look.Solid("Bus ceiling light", new Color(0.55f, 0.56f, 0.58f), 0.5f);
 
         static GameObject Part(GameObject parent, Mesh mesh, Material m, float x, float y, float z, float sx, float sy, float sz)
             => Look.Part(parent, mesh, m, new Vector3(x, y, z), new Vector3(sx, sy, sz));
@@ -42,17 +45,17 @@ namespace OctoDrive
                 for (int x = 0; x < TW; x++)
                 {
                     float u = (x + 0.5f) / TW - 0.5f, v = (y + 0.5f) / TH; // v 0 at the bottom
-                    // Head: a circle of radius 0.19 (of the width) centred 0.76 up; neck; shoulders: the top half of
-                    // an ellipse 0.5 across and 0.42 high, standing on the bottom edge.
-                    float hx = u / 0.19f, hy = (v - 0.76f) / (0.19f * TW / TH);
+                    // Head: a circle 0.4 of the shoulders' width, sitting down into them (no neck: a long one read as
+                    // a chess pawn, round 16); shoulders: the top of an ellipse the full width and 0.5 high.
+                    float hx = u / 0.2f, hy = (v - 0.6f) / (0.2f * TW / TH);
                     bool head = hx * hx + hy * hy < 1f;
-                    bool neck = Mathf.Abs(u) < 0.08f && v > 0.45f && v < 0.66f;
                     float sx = u / 0.5f, sy = v / 0.5f;
                     bool shoulders = sx * sx + sy * sy < 1f;
-                    px[y * TW + x] = head || neck || shoulders ? new Color32(13, 13, 15, 255) : new Color32(13, 13, 15, 0);
+                    px[y * TW + x] = head || shoulders ? new Color32(255, 255, 255, 255) : new Color32(255, 255, 255, 0);
                 }
             tex.SetPixels32(px); tex.Apply(true);
-            rider = Look.Solid("Bus rider", new Color(0.05f, 0.05f, 0.06f), 0.2f);
+            // A dark grey, not black: against the lit cabin black was too hard.
+            rider = Look.Solid("Bus rider", new Color(0.17f, 0.17f, 0.18f), 0.2f);
             rider.SetTexture("_BaseMap", tex);
             rider.SetFloat("_AlphaClip", 1f); rider.SetFloat("_Cutoff", 0.5f); rider.EnableKeyword("_ALPHATEST_ON");
             rider.SetFloat("_Cull", 0f);
@@ -111,6 +114,9 @@ namespace OctoDrive
                 // Inside, against the lit windows: the seat backs as a dark band, and a few riders' heads and
                 // shoulders (a plain white pane read as paper at night).
                 Part(go, Look.Cube, seat, x * 1.0005f, 1.62f, -0.4f, 0.022f, 0.34f, L - 2.6f);
+                // The seat backs' top edge, and the strip light along the ceiling (the cabin read as one flat beige).
+                Part(go, Look.Cube, seatTop, x + Mathf.Sign(x) * 0.012f, 1.8f, -0.4f, 0.004f, 0.035f, L - 2.6f);
+                Part(go, Look.Cube, Ceiling(), x + Mathf.Sign(x) * 0.012f, 2.57f, -0.4f, 0.004f, 0.06f, L - 2.6f);
                 var rng = new System.Random(look * 31 + (x > 0 ? 7 : 3));
                 int riders = 2 + rng.Next(3);
                 for (int r = 0; r < riders; r++)
@@ -186,7 +192,12 @@ namespace OctoDrive
                 if (on) { front.EnableKeyword("_EMISSION"); front.SetColor("_EmissionColor", new Color(1f, 0.86f, 0.68f) * 0.035f); }
                 else { front.DisableKeyword("_EMISSION"); front.SetColor("_EmissionColor", Color.black); }
             }
-            if (on) { cabin.EnableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", new Color(1f, 0.86f, 0.68f) * 0.55f); cabin.SetColor("_BaseColor", new Color(0.3f, 0.27f, 0.22f)); }
+            if (ceiling != null)
+            {
+                if (on) { ceiling.EnableKeyword("_EMISSION"); ceiling.SetColor("_EmissionColor", new Color(1f, 0.97f, 0.9f) * 2.2f); }
+                else { ceiling.DisableKeyword("_EMISSION"); ceiling.SetColor("_EmissionColor", Color.black); }
+            }
+            if (on) { cabin.EnableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", new Color(1f, 0.86f, 0.68f) * 0.42f); cabin.SetColor("_BaseColor", new Color(0.3f, 0.27f, 0.22f)); }
             else { cabin.DisableKeyword("_EMISSION"); cabin.SetColor("_EmissionColor", Color.black); cabin.SetColor("_BaseColor", new Color(0.04f, 0.05f, 0.06f)); }
         }
 

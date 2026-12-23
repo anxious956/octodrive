@@ -11,6 +11,7 @@ namespace OctoDrive
     {
         readonly List<Renderer> flashers = new List<Renderer>();
         readonly GameObject root;
+        static Material dirtDark, stone;
         static Material cone, band, white, red, dirt, pit, vest, van, glass, tyre, flashOn, flashOff;
 
         static void Mats()
@@ -20,7 +21,9 @@ namespace OctoDrive
             band = Look.Solid("Cone band", new Color(0.92f, 0.92f, 0.9f), 0.7f);
             white = Look.Solid("Barrier white", new Color(0.9f, 0.9f, 0.88f), 0.5f);
             red = Look.Solid("Barrier red", new Color(0.75f, 0.06f, 0.05f), 0.5f);
-            dirt = Look.Solid("Dug earth", new Color(0.24f, 0.18f, 0.13f), 0.1f);
+            dirt = Look.Solid("Dug earth", new Color(0.085f, 0.064f, 0.046f), 0f);
+            dirtDark = Look.Solid("Dug earth dark", new Color(0.06f, 0.045f, 0.033f), 0f);
+            stone = Look.Solid("Stone", new Color(0.17f, 0.165f, 0.155f), 0.1f);
             pit = Look.Solid("Pit", new Color(0.05f, 0.04f, 0.035f), 0.05f);
             vest = Look.Solid("Work vest", new Color(1f, 0.42f, 0.05f), 0.35f);
             van = Look.Solid("Van paint", new Color(0.88f, 0.89f, 0.9f), 0.55f, 0.1f);
@@ -134,8 +137,30 @@ namespace OctoDrive
             Part(go, Look.Cube, dirt, -open * 0.1f, 0.012f, dzm, 2.3f, 0.024f, dz1 - dz0);
             Part(go, Look.Cube, pit, -open * 0.2f, 0.03f, dzm - 0.5f, 1.3f, 0.02f, 2.4f);
             foreach (float sx in new[] { -0.7f, 0.7f }) Part(go, Look.Cube, dirt, -open * 0.2f + sx, 0.06f, dzm - 0.5f, 0.12f, 0.12f, 2.5f);
-            var heap = Part(go, Look.Sphere, dirt, -open * 0.45f, 0.1f, dzm + 2.2f, 1.5f, 0.55f, 1.9f);
-            Part(go, Look.Sphere, dirt, -open * 0.35f, 0.28f, dzm + 2.0f, 0.9f, 0.45f, 1.0f);
+            // The heap: lumps of earth piled unevenly, a little turned this way and that, darker ones on top, and
+            // some stones (one flat sphere read as a dish or a flying saucer, the critic, round 16).
+            var hr = new System.Random(Mathf.RoundToInt(b.s * 7f) + b.road * 131);
+            float hx0 = -open * 0.42f, hz0 = dzm + 2.1f;
+            // (A mound of three low humps run into each other, then clods and stones strewn over it: angular bits,
+            // dark and dull, read as dug earth; smooth round lumps read as bread rolls, a cake.)
+            Part(go, Look.Sphere, dirtDark, hx0, -0.05f, hz0, 1.15f, 0.36f, 1.35f).transform.localRotation = Quaternion.Euler(0f, 17f, 0f);
+            Part(go, Look.Sphere, dirt, hx0 + 0.18f, -0.02f, hz0 - 0.22f, 0.75f, 0.46f, 0.85f).transform.localRotation = Quaternion.Euler(4f, -25f, 3f);
+            Part(go, Look.Sphere, dirtDark, hx0 - 0.15f, -0.04f, hz0 + 0.3f, 0.6f, 0.38f, 0.7f).transform.localRotation = Quaternion.Euler(-3f, 40f, 0f);
+            for (int k = 0; k < 46; k++)
+            {
+                float a = (float)hr.NextDouble() * 6.283f, rr = Mathf.Sqrt((float)hr.NextDouble()) * 0.95f;
+                float big = 0.05f + (float)hr.NextDouble() * (float)hr.NextDouble() * 0.16f;
+                float y = 0.19f * (1f - rr * rr) + 0.02f - big * 0.25f;
+                var clod = Part(go, Look.Cube, k % 3 == 0 ? dirt : dirtDark, hx0 + Mathf.Cos(a) * rr * 0.6f, y, hz0 + Mathf.Sin(a) * rr * 0.7f,
+                    big * (0.8f + (float)hr.NextDouble() * 0.5f), big * (0.6f + (float)hr.NextDouble() * 0.5f), big * (0.8f + (float)hr.NextDouble() * 0.5f));
+                clod.transform.localRotation = Quaternion.Euler((float)hr.NextDouble() * 360f, (float)hr.NextDouble() * 360f, (float)hr.NextDouble() * 360f);
+            }
+            for (int k = 0; k < 9; k++)
+            {
+                float a = (float)hr.NextDouble() * 6.283f, rr = 0.2f + (float)hr.NextDouble() * 0.85f, st = 0.06f + (float)hr.NextDouble() * 0.09f;
+                Part(go, Look.Cube, stone, hx0 + Mathf.Cos(a) * rr * 0.65f, 0.17f * Mathf.Max(0f, 1f - rr * rr) + 0.01f, hz0 + Mathf.Sin(a) * rr * 0.75f, st * 1.3f, st * 0.8f, st)
+                    .transform.localRotation = Quaternion.Euler((float)hr.NextDouble() * 40f, (float)hr.NextDouble() * 180f, (float)hr.NextDouble() * 40f);
+            }
             Worker(go, -open * 0.05f, dzm + 0.9f, open);
             // The warning sign before it all, on a folding stand at the lane's outer edge.
             float rear = b.s - b.dir * L;

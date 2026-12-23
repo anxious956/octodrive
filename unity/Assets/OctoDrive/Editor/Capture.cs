@@ -715,6 +715,48 @@ namespace OctoDrive.EditorTools
             Debug.Log("OctoDrive EMS shots done");
         }
 
+        /// <summary>The roundabout: coming up to it on the car's screen (its sign, the inner lane ending), from
+        /// above by day and night, from the inner lane's end, and the car going round the island.</summary>
+        public static void RoundOnly()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            DynamicGI.UpdateEnvironment();
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(11);
+            Directory.CreateDirectory("Captures");
+            RoundShots(sim);
+            Debug.Log("OctoDrive round shots done");
+        }
+
+        static void RoundShots(OctoDriveSim sim)
+        {
+            var s = sim.sim;
+            for (int i = 0; i < 200; i++) sim.Advance(0.1f); // traffic settled in round it
+            var c = Round.Centre;
+            var r = new Route { axis = Axis.NS, road = Round.I, dir = 1, lane = 1 };
+            s.route = r; s.ClearDestination(); s.autoDest = false; s.egoTurns = false; s.ClearDrive();
+            float J = World.RoadPos(Round.J);
+            foreach (var n in s.traffic.npcs)
+                if (!n.still && n.axis == r.axis && n.road == r.road && n.dir == r.dir && (J - n.s) > 10f && (J - n.s) < 60f) { n.s -= 70f; n.turning = false; n.Place(); }
+            var p = r.Point(J - 42f); s.PlaceEgo(p.x, p.y, r.Heading(), 6f);
+            Autopilot.PlanTurn(s.plan, s.route, Round.J, -1);
+            sim.Advance(0.1f);
+            Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "21-round-approach");
+            var cam = sim.mainCamera.transform;
+            cam.position = World.ToUnity(c.x - 20f, 26f, c.y - 20f);
+            cam.rotation = Quaternion.LookRotation(World.ToUnity(c.x, 0f, c.y) - cam.position);
+            RenderTo(sim, "21-round-above");
+            RenderIn(sim, Mood.Night, "21-round-above-night");
+            // From the kerb by the inner lane's end, looking on to the island.
+            cam.position = World.ToUnity(c.x - World.HALF - 1.5f, 1.7f, c.y - Round.LANE_END - 8f);
+            cam.rotation = Quaternion.LookRotation(World.ToUnity(c.x + 1f, 0.8f, c.y) - cam.position);
+            RenderTo(sim, "21-round-laneend");
+            for (int i = 0; i < 300 && !s.plan.active; i++) sim.Advance(0.1f);
+            for (int i = 0; i < 12; i++) sim.Advance(0.1f);
+            Shot(sim, OctoDriveSim.CameraMode.Chase, Mood.Day, "21-round-in");
+            Debug.Log($"OctoDrive round: ego at ({s.ego.x - c.x:0.0},{s.ego.z - c.y:0.0}) turning {s.plan.active} entries {s.roundEntries}");
+        }
+
         /// <summary>On to a moment the flashers are lit (of the red side, or the blue), in steps of 1/50 s.</summary>
         static void LitPhase(OctoDriveSim sim, bool? red = null)
         {

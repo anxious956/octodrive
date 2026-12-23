@@ -93,6 +93,32 @@ namespace OctoDrive
                 for (int k = 0; k < N_ROADS; k++)
                     for (int zs = 0; zs < N_ROADS - 1; zs++)
                         if (MidZebra(axis, k, zs)) Zebra(axis, k, ZebraPos(zs));
+            // The roundabout: its island as a ring, and the inner lane's end each way in (an edge line to the
+            // YOL VER line, slanting bars across the lane).
+            {
+                var rc = Round.Centre;
+                void Put(Mesh m, Material mat, Matrix4x4 trs)
+                {
+                    if (!batches.TryGetValue(mat, out var l)) batches[mat] = l = new List<CombineInstance>();
+                    l.Add(new CombineInstance { mesh = m, transform = trs });
+                }
+                Put(Look.Cylinder, line, Matrix4x4.TRS(V(rc.x, 0.014f, rc.y), Quaternion.identity, new Vector3(2f * Round.ISLAND, 0.01f, 2f * Round.ISLAND)));
+                Put(Look.Cylinder, Look.Get("VizGround"), Matrix4x4.TRS(V(rc.x, 0.02f, rc.y), Quaternion.identity, new Vector3(2f * Round.ISLAND - 0.5f, 0.01f, 2f * Round.ISLAND - 0.5f)));
+                foreach (Axis axis in new[] { Axis.NS, Axis.EW })
+                    foreach (int dir in new[] { 1, -1 })
+                    {
+                        var f = axis == Axis.NS ? new Vector2(0f, dir) : new Vector2(dir, 0f);
+                        var rt = new Vector2(-f.y, f.x);
+                        Vector2 P(float lat, float al) => rc + rt * lat + f * al;
+                        void Bar(Vector2 a, Vector2 b2, float w)
+                        {
+                            var d = b2 - a; var m = (a + b2) / 2f;
+                            Put(Look.Cube, line, Matrix4x4.TRS(V(m.x, 0.012f, m.y), Yaw(Mathf.Atan2(d.x, d.y)), new Vector3(w, 0.02f, d.magnitude)));
+                        }
+                        Bar(P(3.5f, -Round.LANE_END - 2f), P(3.5f, -STOP_DIST), 0.12f);
+                        for (float al = -Round.LANE_END + 1.5f; al < -STOP_DIST - 1f; al += 2.2f) Bar(P(0.45f, al - 1.4f), P(3.2f, al + 1.4f), 0.25f);
+                    }
+            }
             foreach (var pair in batches)
             {
                 var mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
@@ -189,9 +215,28 @@ namespace OctoDrive
             }
  
             junctionSign = null;
+            if (sim.plan.active && sim.plan.round)
+            {
+                junctionSign = TrafficSigns.Roundabout;
+                status = $"In the roundabout · {(sim.plan.turn > 0 ? "first exit, right" : "third exit, left")}";
+                if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
+                goto statusDone;
+            }
             if (stop.cross >= 0 && stop.dist < 70f)
             {
                 int ji = r.axis == Axis.NS ? r.road : stop.cross, jj = r.axis == Axis.NS ? stop.cross : r.road;
+                if (Round.At(ji, jj))
+                {
+                    junctionSign = TrafficSigns.Roundabout;
+                    bool held = nextLight == Light.Red;
+                    status = sim.route.lane == 0 && !sim.route.Changing && stop.dist > 8f ? "Lane ends · merging right for the roundabout"
+                           : held ? (e.v < 0.3f ? "Giving way at the roundabout" : $"Roundabout ahead · give way · {stop.dist:0} m")
+                           : sim.plan.round && sim.plan.at == stop.cross && sim.plan.turn != 0 ? $"Roundabout · {(sim.plan.turn > 0 ? "first exit, right" : "third exit, left")}"
+                           : "Roundabout · straight on";
+                    if (sim.route.Changing) status = "Changing lanes";
+                    if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
+                    goto statusDone;
+                }
                 int u = Signals.UnlitIndex(ji, jj);
                 if (u >= 0)
                 {

@@ -25,7 +25,7 @@ namespace OctoDrive
             white = Look.Solid("EMS white", new Color(0.93f, 0.93f, 0.92f), 0.6f, 0.1f);
             redPaint = Look.Solid("EMS red", new Color(0.70f, 0.05f, 0.04f), 0.6f, 0.1f);
             dark = Look.Solid("EMS trim", new Color(0.08f, 0.08f, 0.09f), 0.4f);
-            glass = Look.Solid("EMS glass", new Color(0.05f, 0.06f, 0.07f), 0.95f, 0.5f);
+            glass = Look.Solid("EMS glass", new Color(0.05f, 0.06f, 0.07f), 0.75f, 0.3f);
             tyre = Look.Solid("EMS tyre", new Color(0.06f, 0.06f, 0.06f), 0.15f);
             grey = Look.Solid("EMS ladder", new Color(0.62f, 0.63f, 0.65f), 0.5f, 0.7f);
         }
@@ -39,7 +39,8 @@ namespace OctoDrive
             var go = new GameObject(fire ? "Fire engine" : "Ambulance");
             go.transform.SetParent(parent, false);
             var body = fire ? redPaint : white;
-            float cabL = fire ? 2.4f : 1.5f, cabH = fire ? 2.75f : 2.0f, boxH = fire ? 3.0f : 2.7f;
+            // (The fire engine: a low cab 1.8 m long in front of a taller body; the two were one box, round 16.)
+            float cabL = fire ? 1.8f : 1.5f, cabH = fire ? 2.45f : 2.0f, boxH = fire ? 3.15f : 2.7f;
             // The box behind the cab, and the cab: lower on the ambulance, with a sloping bonnet.
             Part(go, Look.Cube, body, 0f, 0.5f + (boxH - 0.5f) / 2f, -cabL / 2f, W, boxH - 0.5f, L - cabL);
             Part(go, Look.Cube, body, 0f, 0.5f + (cabH - 0.5f) / 2f, L / 2f - cabL / 2f, W - 0.04f, cabH - 0.5f, cabL);
@@ -50,7 +51,22 @@ namespace OctoDrive
             // Markings: the ambulance's red band and checks, the fire engine's white band.
             foreach (float x in new[] { -1f, 1f })
             {
-                if (fire) Part(go, Look.Cube, white, x * (W / 2f + 0.01f), 1.25f, 0f, 0.01f, 0.16f, L - 0.2f);
+                if (fire)
+                {
+                    // A white band the whole length, three aluminium roller shutters over the body, the cab door's
+                    // big İTFAİYE.
+                    Part(go, Look.Cube, white, x * (W / 2f + 0.01f), 0.98f, 0f, 0.01f, 0.18f, L - 0.2f);
+                    float b0 = -L / 2f + 0.25f, bl = L - cabL - 0.45f;
+                    for (int k = 0; k < 3; k++)
+                        Part(go, Look.Cube, Shutter(), x * (W / 2f + 0.012f), 1.95f, b0 + (k + 0.5f) * bl / 3f, 0.012f, 1.55f, bl / 3f - 0.12f);
+                    var door = Board("İTFAİYE", 1.5f, 0.34f, redPaint.color, Color.white);
+                    Part(go, Look.Quad, door, x * (W / 2f + 0.02f), 1.35f, L / 2f - cabL / 2f, 1.5f, 0.34f, 1f)
+                        .transform.localRotation = Quaternion.Euler(0f, x > 0f ? -90f : 90f, 0f);
+                    var top = Board("İTFAİYE 110", 3.0f, 0.32f, Color.white, redPaint.color);
+                    Part(go, Look.Quad, top, x * (W / 2f + 0.02f), 2.94f, b0 + bl / 2f, 3.0f, 0.32f, 1f)
+                        .transform.localRotation = Quaternion.Euler(0f, x > 0f ? -90f : 90f, 0f);
+                    continue;
+                }
                 else
                 {
                     // A thin red line, and under it the reflective two-row red and yellow check (battenburg) of a
@@ -66,15 +82,19 @@ namespace OctoDrive
             }
             // AMBULANS mirrored on the front, to be read in a mirror; İTFAİYE plain on the fire engine.
             var front = Board(fire ? "İTFAİYE" : "AMBULANS", 1.7f, 0.3f, fire ? redPaint.color : Color.white, fire ? Color.white : new Color(0.75f, 0.05f, 0.04f));
-            var fq = Part(go, Look.Quad, front, 0f, fire ? 2.95f - 0.32f : 1.32f, L / 2f + 0.02f, fire ? 1.7f : -1.7f, 0.3f, 1f);
+            // (The fire engine's over the cab, on the front of the taller body.)
+            var fq = Part(go, Look.Quad, front, 0f, fire ? (cabH + boxH) / 2f : 1.32f, fire ? L / 2f - cabL + 0.02f : L / 2f + 0.02f, fire ? 1.7f : -1.7f, 0.3f, 1f);
             fq.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             if (fire)
             {
-                // The ladder on the roof, and lockers down the sides.
-                Part(go, Look.Cube, grey, 0f, boxH + 0.18f, -0.6f, 0.9f, 0.14f, L - 1.2f);
-                for (int k = 0; k < 9; k++) Part(go, Look.Cube, grey, 0f, boxH + 0.26f, -0.6f - (L - 1.6f) / 2f + k * (L - 1.6f) / 8f, 0.9f, 0.04f, 0.06f);
-                foreach (float x in new[] { -1f, 1f })
-                    for (int k = 0; k < 3; k++) Part(go, Look.Cube, dark, x * (W / 2f + 0.012f), 2.0f, -L / 2f + 1.2f + k * 1.6f, 0.01f, 1.0f, 0.04f);
+                // The ladder on the roof: two silver rails with rungs, on two stands, reaching out over the cab.
+                float ll = L - 0.6f, lz = 0.1f;
+                foreach (float x in new[] { -0.42f, 0.42f })
+                {
+                    Part(go, Look.Cube, grey, x, boxH + 0.32f, lz, 0.07f, 0.12f, ll);
+                    foreach (float z in new[] { lz - ll * 0.35f, lz + ll * 0.2f }) Part(go, Look.Cube, dark, x, boxH + 0.13f, z, 0.08f, 0.26f, 0.08f);
+                }
+                for (int k = 0; k < 15; k++) Part(go, Look.Cube, grey, 0f, boxH + 0.32f, lz - ll / 2f + 0.3f + k * (ll - 0.6f) / 14f, 0.84f, 0.035f, 0.05f);
             }
             // Lamps.
             foreach (float x in new[] { -1f, 1f })
@@ -114,7 +134,8 @@ namespace OctoDrive
             }
             var lg = new GameObject("Flash"); lg.transform.SetParent(go.transform, false); lg.transform.localPosition = new Vector3(0f, cabH + 0.6f, L / 2f - cabL / 2f);
             rig.flash = lg.AddComponent<UnityEngine.Light>();
-            rig.flash.type = LightType.Point; rig.flash.range = 24f; rig.flash.intensity = 0f; rig.flash.shadows = LightShadows.None;
+            // (Casting shadows: without, it lit a tree and the wall behind it all the same, round 16.)
+            rig.flash.type = LightType.Point; rig.flash.range = 16f; rig.flash.intensity = 0f; rig.flash.shadows = LightShadows.Hard; rig.flash.shadowStrength = 0.9f;
             // The siren.
             rig.siren = go.AddComponent<AudioSource>();
             rig.siren.clip = Wail(); rig.siren.loop = true; rig.siren.playOnAwake = false;
@@ -123,6 +144,19 @@ namespace OctoDrive
             Off(rig);
             return go;
         }
+
+        /// <summary>Brushed aluminium roller-shutter slats.</summary>
+        static Material Shutter()
+        {
+            if (shutter != null) return shutter;
+            var tex = new Texture2D(4, 40, TextureFormat.RGBA32, true) { name = "EMS shutter", wrapMode = TextureWrapMode.Repeat };
+            for (int y = 0; y < 40; y++) for (int x = 0; x < 4; x++) { byte g = (byte)(y % 2 == 0 ? 196 : 150); tex.SetPixel(x, y, new Color32(g, g, (byte)(g + 4), 255)); }
+            tex.Apply(true);
+            shutter = Look.Solid("EMS shutter", Color.white, 0.55f, 0.75f);
+            shutter.SetTexture("_BaseMap", tex);
+            return shutter;
+        }
+        static Material shutter;
 
         /// <summary>Two rows of `cols` squares, red and yellow in turn (sharp: point filtered).</summary>
         static Material Check(int cols)
@@ -179,7 +213,8 @@ namespace OctoDrive
             rig.flash.color = redOn ? r : b;
             // Thrown on the road, the cars and the house fronts round it: strong enough after dark to read
             // against the street lamps (320 at 20 m).
-            rig.flash.intensity = pulse ? (night ? 150f : 30f) : 0f;
+            // (At 150 it painted the whole corner, trees and the walls 20 m off; by day the sun drowns it: none.)
+            rig.flash.intensity = pulse && night ? 50f : 0f;
             if (Application.isPlaying && !rig.siren.isPlaying) { rig.siren.time = Mathf.Repeat(time, rig.siren.clip.length); rig.siren.Play(); }
         }
 
