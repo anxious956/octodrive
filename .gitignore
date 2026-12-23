@@ -12,3 +12,10 @@ public/ort/
 
 __pycache__/
 .claude/settings.local.json
+
+# Test harness builds and results
+tools/headless/out*/
+tools/headless/**/bin/
+tools/headless/**/obj/
+tools/headless/*.txt
+tools/headless/*.log

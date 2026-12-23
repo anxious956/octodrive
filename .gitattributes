@@ -1,0 +1,2 @@
+# Shell scripts keep LF: with CRLF bash on Windows reads "\r" into the commands.
+*.sh text eol=lf

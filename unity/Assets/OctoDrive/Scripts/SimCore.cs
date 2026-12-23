@@ -228,9 +228,12 @@ namespace OctoDrive
         const float CYCLE = HALF_CYCLE * 2f;
 
         /// <summary>Seconds since the light at (i, j) for traffic along `axis` last turned green.</summary>
+        /// <summary>Set by a staged test (the exam's yellow light): every light in the city this many seconds
+        /// further on in its cycle.</summary>
+        public static float Shift;
         public static float Phase(int i, int j, Axis axis, float t)
         {
-            float phase = t + (((i + j) % 2) != 0 ? HALF_CYCLE : 0f);
+            float phase = t + Shift + (((i + j) % 2) != 0 ? HALF_CYCLE : 0f);
             if (axis == Axis.EW) phase += HALF_CYCLE;
             return phase % CYCLE;
         }
@@ -276,7 +279,7 @@ namespace OctoDrive
             if (Round.At(i, j)) return Light.Red; // (green for each car once it is let in)
             int u = UnlitIndex(i, j);
             if (u >= 0) return UNLIT[u].major == axis ? Light.Green : Light.Red;
-            float phase = t + (((i + j) % 2) != 0 ? HALF_CYCLE : 0f);
+            float phase = t + Shift + (((i + j) % 2) != 0 ? HALF_CYCLE : 0f);
             if (axis == Axis.EW) phase += HALF_CYCLE;
             phase %= CYCLE;
             if (phase < GREEN) return Light.Green;
@@ -2708,13 +2711,16 @@ namespace OctoDrive
         /// <summary>How far apart the model's steering and acceleration are from the autopilot's (eased over a second):
         /// kept up whether or not the model drives ("shadow mode").</summary>
         public float steerApart, accelApart;
-        float steerOff, brakeLate, stillFor, stampSeen = -99f, steerDiff, accelMore, settle;
+        float steerOff, brakeLate, stillFor, stampSeen = -99f, steerDiff, accelMore, settle; bool guardOwn;
+        /// <summary>Takeovers because the model gave no answer in time (it should be none).</summary>
+        public int noAnswers;
         /// <summary>The parts of the drive the first models are not asked to do, and the autopilot does for them
         /// (null elsewhere): a siren behind, a DUR or YOL VER sign, the roundabout. One camera looking ahead
         /// cannot see what comes from behind or along the main road, so pictures of those stretches would teach
         /// a model to guess (the critic, round 18). Not counted as takeovers, not trained on, and said on screen.</summary>
         public string ExpertOnly()
         {
+            if (stopNow) return "stop command";
             if (sirenBehind < 110f) return "siren behind";
             float s = route.Along(ego.x, ego.z);
             int k = plan.active ? plan.at : -1;
@@ -2728,7 +2734,10 @@ namespace OctoDrive
             return Signals.SideRoad(route.axis, route.road, k, out bool dur) ? (dur ? "DUR sign" : "YOL VER sign") : null;
         }
         /// <summary>Is this reason for the autopilot having the car one of its own parts (ExpertOnly), not a fault of the model's?</summary>
-        public static bool OwnPart(string why) => why == "siren behind" || why == "roundabout" || why != null && why.EndsWith(" sign");
+        public static bool OwnPart(string why) => why == "siren behind" || why == "roundabout" || why == "stop command" || why != null && why.EndsWith(" sign");
+        /// <summary>Told to stop there and then (the exam's emergency stop): the autopilot brakes as hard as is safe
+        /// with a dry or wet road, and stands until this is taken back.</summary>
+        public bool stopNow;
         /// <summary>Seconds the autopilot drove its own parts (ExpertOnly) while the model had the car.</summary>
         public float ownTime;
         public bool ModelHasIt => modelDrives && !manual && guardT <= 0f && time - modelStamp < 0.6f;
@@ -2804,12 +2813,20 @@ namespace OctoDrive
             {
                 // (Counted when it is taken from the model: not while the safety driver already has it, and
                 // not for backing up or the autopilot's own parts, which the model was never taught.)
-                if (guardT <= 0f && fresh && counted) takeovers++;
-                if (guardT <= 0f) guardWhy = why;
-                guardT = 2f; steerOff = 0f; brakeLate = 0f; stillFor = 0f;
+                // (No answer: counted once the model has answered at all, not while it is still loading.)
+                if ((guardT <= 0f || guardOwn) && counted && (fresh || stampSeen > -90f)) { takeovers++; if (!fresh) noAnswers++; }
+                if (guardT <= 0f || guardOwn && counted) guardWhy = why;
+                // (After a fault the autopilot keeps the car 2 s; after a part of its own, half a second, and that
+                // time is its own too: it was booked as taken from the model.)
+                guardOwn = !counted;
+                guardT = counted ? 2f : 0.5f; steerOff = 0f; brakeLate = 0f; stillFor = 0f;
             }
             else guardT = Mathf.Max(0f, guardT - dt);
-            if (guardT > 0f) { if (counted || why == null) guardTime += dt; return expert; }
+            if (guardT > 0f)
+            {
+                if (!guardOwn) guardTime += dt; else if (why == null) ownTime += dt;
+                return expert;
+            }
             modelTime += dt; modelKm += Mathf.Abs(ego.v) * dt / 1000f;
             return new Command { steer = Mathf.Clamp(modelCommand.steer, -0.6f, 0.6f), accel = Mathf.Clamp(modelCommand.accel, -9f, 3f) };
         }
@@ -2905,10 +2922,23 @@ namespace OctoDrive
                 }
             }
             // The full stop at a DUR line is counted here: the autopilot's own count is part of its waiting there.
+            // (As the autopilot's: one stop of a full second, the nose within 3 m of the line. It was any standing
+            // added up from 12 m before it: a second's stop 11 m back, then rolling over the line, passed. Up to a
+            // metre over the line the stop still counts, as a fault of its own: `durOver`.)
             var stop = route.NextStop(route.Along(ego.x, ego.z), -(World.STOP_DIST - World.HALF) - 0.5f);
-            bool side = stop.cross >= 0 && stop.dist < 12f && Signals.SideRoad(route.axis, route.road, stop.cross, out _);
-            egoLineWait = !side ? 0f : Mathf.Abs(ego.v) < 0.3f ? egoLineWait + dt : egoLineWait;
+            bool dur = false;
+            bool side = stop.cross >= 0 && stop.dist < 3f && Signals.SideRoad(route.axis, route.road, stop.cross, out dur);
+            if (!side) { egoLineWait = 0f; durRan = false; }
+            else if (egoLineWait < 1f)
+            {
+                egoLineWait = Mathf.Abs(ego.v) < 0.3f && stop.dist > -1f ? egoLineWait + dt : 0f;
+                if (egoLineWait >= 1f && stop.dist < -0.2f) durOver++;
+                if (dur && stop.dist <= -1f && !durRan) { durRan = true; durRuns++; }
+            }
         }
+
+        /// <summary>A person's full stops made with the nose over a DUR line (up to a metre).</summary>
+        public int durOver; bool durRan;
 
         float stepDt = 1f / 60f;
         public void Step(float dt)
@@ -2921,6 +2951,7 @@ namespace OctoDrive
                 if (Mathf.Abs(ego.x) > World.HI + 40f || Mathf.Abs(ego.z) > World.HI + 40f) Respawn();
                 lastCommand = manualCommand;
                 TrackManual(dt);
+                YieldToSiren(manualCommand, dt); // (only its counting: a person holding an ambulance up is marked as the autopilot is)
             }
             else
             {
@@ -2949,6 +2980,7 @@ namespace OctoDrive
                 // steering behind, and stood a hand from the corner of the roadworks for 75 s, the queue behind it.
                 if (!backingUp && route.Changing && route.changeLen < 12f)
                     lastCommand.accel = Mathf.Min(lastCommand.accel, Idm.Follow(ego.v, route.changeLen / 2.5f, float.PositiveInfinity, 0f));
+                if (stopNow && !backingUp) lastCommand.accel = Mathf.Min(lastCommand.accel, ego.v > 0.1f ? -7.5f : -3f);
                 lastCommand = ModelOrExpert(lastCommand, dt);
             }
             prevX = ego.x; prevZ = ego.z; prevHeading = ego.heading;
@@ -2969,7 +3001,8 @@ namespace OctoDrive
             bool crossed = stop.cross >= 0 && stop.cross == lineCross && lineDist > 0f && stop.dist <= 0f;
             if (crossed) { lineK = stop.cross; lineT = time; lineLight = route.LightAt(stop.cross, time); }
             // Over a DUR line without the full stop of a second.
-            if (crossed && Signals.SideRoad(route.axis, route.road, stop.cross, out bool durHere) && durHere && egoLineWait < 1f) durRuns++;
+            // (A person's is counted in TrackManual: a metre over the line without it.)
+            if (crossed && !manual && Signals.SideRoad(route.axis, route.road, stop.cross, out bool durHere) && durHere && egoLineWait < 1f) durRuns++;
             lineCross = stop.cross; lineDist = stop.dist;
             // (A side road's line with no lights is counted by the DUR and priority counters, not as a red.)
             if (crossed && route.LightAt(stop.cross, time) == Light.Red && !Signals.SideRoad(route.axis, route.road, stop.cross, out _))
@@ -3146,7 +3179,11 @@ namespace OctoDrive
             {
                 if (!b.Bus || b.dwell <= 0f || b.axis != r.axis || b.road != r.road || b.dir != r.dir) continue;
                 float front = (r.Along(b.x, b.z) - s) * r.dir + b.halfL - World.CAR_HALF_L; // its front ahead of ours
-                if (front > -1f && front < 25f) return (Autopilot.BUS_PASS_SPEED, 0f);
+                // Round its front corner at 10 km/h and a hand further from it: someone who got off walks round the
+                // front of the bus and is hidden by it until they are two steps into the road. At 15 the car stopped
+                // 0.9 m from one, braking as hard as it can.
+                if (front > -1f && front < 25f)
+                    return (Mathf.Min(Autopilot.BUS_PASS_SPEED, Mathf.Sqrt(2.8f * 2.8f + 3f * Mathf.Max(0f, front - 4f))), r.lane != b.lane ? Autopilot.CAUTION_SHIFT : 0f);
                 // (Coming up to it: down to that speed at 1.5 m/s², not all at once at 25 m.)
                 if (front >= 25f && front < 80f) return (Mathf.Sqrt(Autopilot.BUS_PASS_SPEED * Autopilot.BUS_PASS_SPEED + 3f * (front - 25f)), 0f);
             }
@@ -3482,7 +3519,9 @@ namespace OctoDrive
             // Held over 30 s at the line of a busy main road, going straight on or left: turn right instead, which
             // only has to fit in with the traffic from the left, and find the way again from there (the critic,
             // round 15: drivers do that rather than wait a minute and more).
-            if (egoLineWait > 30f && route.lane == 1 && !(plan.turn > 0 && plan.at == stop.cross) && rerouteAt != stop.cross)
+            // (Not at the roundabout: every way through it gives way to the same ring, and the half minute there was
+            // mostly people on the crossing in front. The exam's form 9: told to go left, it left by the right.)
+            if (egoLineWait > 30f && !Round.At(i, j) && route.lane == 1 && !(plan.turn > 0 && plan.at == stop.cross) && rerouteAt != stop.cross)
             {
                 Autopilot.PlanTurn(plan, route, stop.cross, 1);
                 rerouteT = time; rerouteAt = stop.cross; reroutes++;
@@ -3633,20 +3672,32 @@ namespace OctoDrive
         /// <summary>Room in `lane` for a change over `len` metres: nobody beside or in the stretch, and nobody
         /// coming up from behind who would be on the car within 3 s.</summary>
         float mergeAskT;
+        /// <summary>Is there room to move over into the other lane now (for the exam: could the driver have made way)?</summary>
+        public bool OtherLaneFree() => LaneFree(1 - route.lane, route.Along(ego.x, ego.z), 7f);
         bool LaneFree(int lane, float s, float len, bool queue = false)
         {
-            float c = LaneCentre(lane);
+            float c = LaneCentre(lane), own = LaneCentre(route.lane);
+            // (Setting off from a stand the change takes longer and ends at a walk: 5 s of room behind, not 3. The car
+            // in the exam's form 22 was 3.1 s back at 40 km/h when the ego set off, and on it half way over.)
+            // (Not once the traffic has been asked to let it in, `queue`: they are slowing for it by then. Asking for
+            // 5 s then too, run 122 stood 67 s behind a broken-down car beside a queue.)
+            float need = queue ? 3f : 3f + 2f * Mathf.Clamp01((3f - ego.v) / 3f);
             foreach (var n in traffic.everything)
             {
-                if (Mathf.Abs(route.Across(n.x, n.z) - c) > 2.2f) continue;
                 float g = (route.Along(n.x, n.z) - s) * route.dir;
+                // One coming up fast behind in our own lane will go round us through `lane`: as good as in it already.
+                // (The exam's form 22: setting off round the roadworks as a car at 40 km/h behind moved out to pass
+                // them too; the change was dropped half way, and that car braked hard for the nose in its way.)
+                if (lane != route.lane && Mathf.Abs(route.Across(n.x, n.z) - own) < 1.9f && !n.turning
+                    && g < -(egoHalfL + n.halfL) && g > -60f && n.v - ego.v > 4f && (-g - 6f) / (n.v - ego.v) < need) return false;
+                if (Mathf.Abs(route.Across(n.x, n.z) - c) > 2.2f) continue;
                 // Merging into a standing queue: behind a car standing ahead, with room for most of the S.
                 if (queue && g > 0f && n.v < 0.5f && !n.Moto && g - n.halfL - egoHalfL > 0.7f * len + 1.5f) continue;
                 // A car standing behind, clear of our tail (held by us, as like as not): no threat to pull in front of.
                 bool heldBehind = g < 0f && n.v < 0.3f && !n.Moto && -g > egoHalfL + n.halfL + 0.3f && ego.v < 2f; // (going forward only widens the gap)
                 if (g > -9f - n.halfL && g < len + 6f + n.halfL && !heldBehind) return false;
                 float closing = n.turning ? 0f : n.v - ego.v;
-                if (g <= -9f && g > -45f && closing > 0.5f && (-g - 9f) / closing < 3f) return false;
+                if (g <= -9f && g > (need > 3f ? -60f : -45f) && closing > 0.5f && (-g - 9f) / closing < need) return false;
             }
             return true;
         }

@@ -16,7 +16,9 @@ ALL = re.compile(r"ALL: ([\d.]+) km by the model, (\d+) takeovers = (\d+) m a ta
 SEED = re.compile(r"seed (\d+) (\w+): model drove ([\d.]+) km \((\d+)% of the time\), (\d+) takeovers \((.*?)\), crashes (\d+)")
 STATION = re.compile(r"^\s*(\d+)\s{2}(.+?)\s{2,}(?:([\d.]+) / 10\s+(\d+) s(.*)|not driven)\s*$")
 FAULT = re.compile(r"^\s+(fails the exam|-[\d.]+): (.*)$")
-TOTAL = re.compile(r"^\s+([\d.]+) / 100\s+(PASSED|FAILED.*)$")
+TOTAL = re.compile(r"^\s+([\d.]+) / 100\s+(PASSED|FAILED.*|NOT FINISHED.*|NOT A WHOLE EXAM.*)$")
+TAUGHT = re.compile(r"([\d.]+) / 100 on the (\d+) stations|on the (\d+) stations it was taught: ([\d.]+) / 100")
+EVENTS = re.compile(r"done without a takeover: (.*?); takeovers for no answer from the model: (\d+)")
 
 MOODS = {"Day": "gündüz", "Night": "gece", "Rain": "yağmur", "Sunset": "gün batımı"}
 
@@ -38,7 +40,8 @@ def gens():
                 reasons[name] = int(n)
         seeds = [dict(seed=s[0], mood=MOODS.get(s[1], s[1]), km=float(s[2]), share=int(s[3]), takes=int(s[4]), crashes=int(s[6]))
                  for s in SEED.findall(text)]
-        found.append(dict(name="taban" if f == base else f.stem, base=f == base, km=float(m.group(1)), takes=int(m.group(2)), metres=int(m.group(3)),
+        ev = EVENTS.search(text)
+        found.append(dict(events=ev.group(1) if ev else "", silent=int(ev.group(2)) if ev else 0, name="taban" if f == base else f.stem, base=f == base, km=float(m.group(1)), takes=int(m.group(2)), metres=int(m.group(3)),
                           share=int(m.group(4)), crashes=int(m.group(5)), reasons=reasons, seeds=seeds))
     return found
 
@@ -107,21 +110,79 @@ def page():
         head = "".join(f"<th class='n'>{esc(g['name'])}</th>" for g in gs)
         body = "".join(f"<tr><td>{esc(r)}</td>" + "".join(f"<td class='n'>{g['reasons'].get(r, 0)}</td>" for g in gs) + "</tr>" for r in names)
         parts.append(f"<h2>Güvenlik şoförü neden müdahale etti</h2><table><tr><th>Sebep</th>{head}</tr>{body}</table>")
+        TR = {"turn left": "sola dönüş", "turn right": "sağa dönüş", "lane to the left": "sola şerit", "lane to the right": "sağa şerit"}
+        evrows = ""
+        for g in gs:
+            if not g.get("events"):
+                continue
+            cells = []
+            for part in g["events"].split(","):
+                name, _, frac = part.strip().rpartition(" ")
+                cells.append(f"{TR.get(name, name)} {frac}")
+            evrows += f"<tr><td>{esc(g['name'])}</td><td>{esc(', '.join(cells))}</td><td class='n'>{g['silent']}</td></tr>"
+        if evrows:
+            parts.append("<h2>İstenen iş, müdahalesiz kaç kez yapıldı</h2><p class='note'>Metre sayısı çoğunlukla düz yolu ölçer; dönüşler ve şerit değiştirmeler burada ayrı sayılır.</p>"
+                         f"<table><tr><th>Nesil</th><th>Müdahalesiz / toplam</th><th class='n'>Model cevap vermedi</th></tr>{evrows}</table>")
         rows = "".join(f"<tr><td>{esc(g['name'])}</td><td>{esc(s['seed'])}</td><td>{esc(s['mood'])}</td><td class='n'>{s['km']:.2f}</td><td class='n'>%{s['share']}</td><td class='n'>{s['takes']}</td><td class='n'>{s['crashes']}</td></tr>"
                        for g in gs for s in g["seeds"])
-        parts.append("<h2>Şehir şehir</h2><table><tr><th>Nesil</th><th>Şehir</th><th>Hava</th><th class='n'>km</th><th class='n'>Model sürdü</th><th class='n'>Müdahale</th><th class='n'>Kaza</th></tr>" + rows + "</table>")
+        parts.append("<h2>Sürüş sürüş</h2><table><tr><th>Nesil</th><th>Sürüş</th><th>Hava</th><th class='n'>km</th><th class='n'>Model sürdü</th><th class='n'>Müdahale</th><th class='n'>Kaza</th></tr>" + rows + "</table>")
+    # The same stations, driver by driver: mean points over each one's forms.
+    WHO = [("the autopilot", "Otopilot"), ("no model", "Modelsiz (taban)"),
+           ("the trained model with its safety driver", "Model + güvenlik şoförü"), ("the trained model, alone", "Model, tek başına")]
+    cols = []
+    for key, label in WHO:
+        mine = [c for c in cards if c["who"].startswith(key)]
+        if mine:
+            cols.append((label, mine))
+    if len(cols) > 1:
+        names = max((c["stations"] for _, mine in cols for c in mine), key=len)
+        head = "".join(f"<th class='n'>{esc(label)}</th>" for label, _ in cols)
+        rows = ""
+        for i, st in enumerate(names):
+            cells = ""
+            for _, mine in cols:
+                got = [c["stations"][i] for c in mine if i < len(c["stations"])]
+                pts = [0.0 if "FAILED HERE" in g["note"] else float(g["points"]) for g in got if g["points"] is not None]
+                if not pts:
+                    cells += "<td class='n'>–</td>"
+                elif all("FAILED HERE" in g["note"] for g in got):
+                    cells += "<td class='n'>✕</td>"
+                else:
+                    star = "*" if any("not taught yet" in g["note"] for g in got) else ""
+                    cells += f"<td class='n'>{sum(pts) / len(pts):.1f}{star}</td>"
+            rows += f"<tr><td>{i + 1}. {esc(st['name'])}</td>{cells}</tr>"
+        cells = ""
+        for _, mine in cols:
+            tot = [float(c["total"]) for c in mine if c["total"] is not None]
+            ok = sum(1 for c in mine if c["verdict"].startswith("PASSED"))
+            cells += f"<td class='n'><b>{sum(tot) / len(tot):.0f}</b> · {ok}/{len(mine)} geçti</td>" if tot else "<td class='n'>–</td>"
+        rows += f"<tr><td><b>100 üzerinden</b></td>{cells}</tr>"
+        parts.append("<h2>Ehliyet sınavı: kim kaç aldı</h2><p class='note'>İstasyon başına 10 puan, her sürücünün formlarının ortalaması. ✕: her formda sınavı bitiren hata. "
+                     "“Modelsiz” sütunu sınavın bedavaya verdiğidir; model onu geçmiyorsa öğrenmemiştir. "
+                     "* modele henüz öğretilmedi: o istasyonun kendine ait kısmını otopilot sürdü.</p>"
+                     f"<table><tr><th>İstasyon</th>{head}</tr>{rows}</table>")
     for c in cards:
         rows = ""
         for i, st in enumerate(c["stations"]):
             score = "sürülmedi" if st["points"] is None else f"{st['points']} / 10"
             if "FAILED HERE" in st["note"]:
                 score = "✕ burada kaldı"
+            elif "not finished" in st["note"]:
+                score += " (bitmedi)"
+            if "not taught yet" in st["note"]:
+                score += " · öğretilmedi"
             rows += f"<tr><td>{i + 1}. {esc(st['name'])}</td><td class='n'>{esc(score)}</td><td class='n'>{esc(st['seconds'] or '')}{' sn' if st['seconds'] else ''}</td></tr>"
             for kind, what in st["faults"]:
                 rows += f"<tr class='fault'><td colspan='3'>{'✕ sınavı bitirir' if kind.startswith('fails') else esc(kind)}: {esc(what)}</td></tr>"
-        verdict = "geçti" if c["verdict"].startswith("PASSED") else "kaldı"
-        mark = "✓" if verdict == "geçti" else "✕"
+        v = c["verdict"]
+        verdict = ("geçti" if v.startswith("PASSED") else "tamamlanmadı" if v.startswith("NOT FINISHED")
+                   else "tam sınav değil" if v.startswith("NOT A WHOLE") else "kaldı")
+        mark = "✓" if verdict == "geçti" else "✕" if verdict == "kaldı" else "–"
         result = f"{mark} {esc(c['total'])} / 100, {verdict}" if c["total"] is not None else "yarım kaldı"
+        t = TAUGHT.search(v)
+        if t:
+            pts, n = (t.group(1), t.group(2)) if t.group(1) else (t.group(4), t.group(3))
+            result += f". Modele öğretilen {n} istasyonda: {esc(pts)} / 100 (kalanı henüz öğretilmedi: DUR, göbek, ambulans, dur komutu; oralarda otopilot sürdü)"
         parts.append(f"<h2>Ehliyet sınavı: {esc(c['who'])}</h2><p class='note'>{result}</p>"
                      f"<table><tr><th>İstasyon</th><th class='n'>Puan</th><th class='n'>Süre</th></tr>{rows}</table>")
     return """<!DOCTYPE html>

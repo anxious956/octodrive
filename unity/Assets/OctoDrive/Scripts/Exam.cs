@@ -4,25 +4,35 @@ using UnityEngine;
 
 namespace OctoDrive
 {
-    /// <summary>The driving exam: twelve short drives ("stations") in the city, each past one thing a driver has
+    /// <summary>The driving exam: fifteen short drives ("stations") in the city, each past one thing a driver has
     /// to get right, marked the way an examiner marks: ten points a station, less for each fault, and some
     /// faults (a crash, a red light, someone on a crossing not given way to) fail the exam outright. Whoever
     /// drives takes the same exam: the autopilot, a trained model with its safety driver, later a person at the
-    /// keyboard. Every station starts from standing, as a driving test does (but for the ambulance one, where
-    /// the car is already on its way). Nothing here draws anything. The host makes a fresh city for each
+    /// keyboard. Every station starts from standing, as a driving test does (but for the ambulance one, the
+    /// car ahead braking and the lights going yellow, where the car is already on its way). Nothing here draws anything. The host makes a fresh city for each
     /// station (seed from Seed; the next seed up if Begin says that city has not got what the station needs),
     /// calls Begin, then steps the simulation until Over (the exam marks every step by itself); End when all
     /// is done.</summary>
     public class Exam
     {
         public class Fault { public int station; public string what; public float points; public bool grave; public float t; }
-        public class Result { public string name; public float points; public bool finished, grave; public float seconds; }
+        public class Result
+        {
+            public string name; public float points; public bool finished, grave; public float seconds;
+            /// <summary>Who drove it (set by the host), and for a trained model: whether the station is one it was
+            /// never taught (the autopilot drives those for it), and the share of the time it had the wheel.</summary>
+            public string driver = ""; public bool untaught, helped; public float share = 1f;
+        }
+        /// <summary>The stations a model of the first generation is not taught: DUR sign, roundabout, ambulance, and
+        /// stopping when told to (it is not given the word).</summary>
+        static readonly int[] UNTAUGHT = { 3, 4, 6, 14 };
 
-        public const int STATIONS = 12;
+        public const int STATIONS = 15;
         public static readonly string[] Names =
         {
             "Red light", "Zebra crossing", "School zone", "DUR sign", "Roundabout", "Roadworks",
             "Ambulance behind", "Bus at its stop", "Dog runs out, in rain", "Left turn at the lights", "Right turn, people crossing", "At night",
+            "The car ahead brakes hard", "Lights go yellow, too late to stop", "Emergency stop",
         };
         /// <summary>What the driver is told at the start of each station.</summary>
         public static readonly string[] Tasks =
@@ -39,11 +49,12 @@ namespace OctoDrive
             "Turn left at the lights.",
             "Turn right at the lights.",
             "Straight on for two junctions.",
+            "Straight on, behind the car ahead. You are already moving.",
+            "Straight on at the lights ahead. You are already moving.",
+            "Straight on. When STOP comes up, stop as fast as you safely can. You are already moving.",
         };
-        /// <summary>Seconds a careful driver takes when nothing holds the car up (the autopilot's usual time over ten
-        /// forms), and the most allowed.</summary>
-        static readonly float[] PAR = { 26, 16, 16, 26, 16, 12, 10, 36, 24, 15, 14, 18 };
-        static readonly float[] LIMIT = { 90, 90, 90, 150, 120, 100, 45, 100, 70, 120, 120, 130 };
+        /// <summary>The most seconds allowed for each station.</summary>
+        static readonly float[] LIMIT = { 90, 90, 90, 150, 120, 100, 45, 100, 70, 120, 120, 130, 60, 90, 60 };
 
         /// <summary>The city for a station: each form of the exam (0, 1, 2 ...) has other traffic and other people in it.</summary>
         public static uint Seed(int station, int form = 0) => (uint)(7001 + station * 37 + form * 1009);
@@ -53,13 +64,18 @@ namespace OctoDrive
         public int station = -1;
         /// <summary>For the host: the station is driven at night, in rain.</summary>
         public bool night, rain;
+        /// <summary>For the host: what the examiner says just now, to be shown large (null: nothing).</summary>
+        public string say;
         public bool Over => over;
         public float Seconds => s == null ? 0f : s.time - t0;
         /// <summary>Points left at this station so far.</summary>
         public float Points => grave ? 0f : Mathf.Max(0f, 10f - lost);
 
         Simulation s; bool over, grave, calm; float t0, lost, overT, wrongT, brakeT = -9f, kerbT = -9f; int overMarks, brakeMarks;
-        int c0, tch0, red0, dur0, pri0, rr0, ev0, tk0; float bump0;
+        float islandTurn, islandX, islandZ; bool islandIn;
+        struct Cut { public float v, side, inPath, markedAt; public bool seen, byEgo; }
+        readonly Dictionary<Npc, Cut> cuts = new Dictionary<Npc, Cut>();
+        int c0, tch0, red0, dur0, pri0, rr0, ev0, tk0, durOver0, slowMarks; float bump0, slowT, graveOverT, mt0, gt0, own0;
         Axis axis0; int dir0, turn, turnAt, nextRoad, nextDir;
         Func<bool> done; Action<float> tick;
         readonly HashSet<Walkers.Walker> closeTo = new HashSet<Walkers.Walker>();
@@ -71,20 +87,37 @@ namespace OctoDrive
         {
             s = sim; station = st; End();
             over = grave = false; night = rain = false; calm = true; lost = 0f; overT = wrongT = 0f; overMarks = brakeMarks = 0;
+            islandTurn = 0f; islandIn = false; say = null; cuts.Clear();
+            slowT = graveOverT = 0f; slowMarks = 0;
             tick = null; done = null; turn = 0; closeTo.Clear();
+            faults.RemoveAll(f => f.station == st); results[st] = null; // (a station begun again: for another driver)
             for (int k = 0; k < 60 * 20; k++) s.Step(1f / 60f); // the traffic settled in
             if (!Stage(st)) { End(); return false; }
             s.SetSight(night, rain);
             if (turn != 0) { turnAt = s.plan.at; nextRoad = s.plan.next.road; nextDir = s.plan.next.dir; }
             c0 = s.crashes; tch0 = s.touches; red0 = s.redRuns; dur0 = s.durRuns; pri0 = s.priorityRuns; rr0 = s.roundRuns; ev0 = s.evNoYield; tk0 = s.takeovers;
             bump0 = s.lastBump; t0 = s.time; brakeT = kerbT = -9f;
+            durOver0 = s.durOver; mt0 = s.modelTime; gt0 = s.guardTime; own0 = s.ownTime;
             results[st] = new Result { name = Names[st] };
             s.afterStep = dt => After(dt);
             return true;
         }
 
         /// <summary>Puts back what the stations switch on in the simulation (sirens always on, for one).</summary>
-        public void End() { Signals.GreenFor = null; Traffic.SirenAlways = false; }
+        public void End() { Signals.GreenFor = null; Signals.Shift = 0f; Traffic.SirenAlways = false; say = null; if (s != null) s.stopNow = false; }
+
+        /// <summary>The exam broken off (X in the middle of a station): that station stands as not finished, no
+        /// points, and the drive goes on unmarked.</summary>
+        public void Stop()
+        {
+            if (s != null) s.afterStep = null;
+            if (!over && station >= 0 && results[station] != null)
+            {
+                var r = results[station]; r.finished = false; r.grave = grave; r.seconds = Seconds; r.points = 0f;
+                over = true;
+            }
+            End();
+        }
 
         bool Stage(int st)
         {
@@ -143,6 +176,31 @@ namespace OctoDrive
                         amb.axis = Axis.EW; amb.road = 2; amb.dir = 1; amb.lane = 0; amb.laneT = 1f; amb.turning = false; amb.turn = 0; amb.plannedFor = -1; amb.s = a0 - 34f; amb.v = 13f; amb.Place();
                         // (Over once it has gone by or turned off; or after 30 s out of its way, when other traffic holds it.)
                         done = () => amb.axis == Axis.EW && amb.road == 2 && amb.s - s.route.Along(s.ego.x, s.ego.z) > 8f || amb.axis != Axis.EW || amb.road != 2 || Seconds > 30f;
+                        // (In its lane right in front of it, out of the junctions, no red ahead to wait at: five seconds
+                        // of that is not making way, whoever drives and however fast. The simulation's own count
+                        // only saw a car slow enough to slow the ambulance down.)
+                        float inWay = 0f;
+                        tick = dt =>
+                        {
+                            float x = s.ego.x, behind = x - amb.s - amb.halfL - s.egoHalfL;
+                            bool box = false;
+                            for (int k = 0; k < World.N_ROADS; k++) if (Mathf.Abs(x - World.RoadPos(k)) < World.HALF + 4f) box = true;
+                            var st = s.route.NextStop(x, -1f);
+                            bool red = st.cross >= 0 && st.dist < 40f && s.route.LightAt(st.cross, s.time) != Light.Green;
+                            // (Nor while boxed in: a car close ahead in its lane and no room to move over. Form 11: in a queue
+                            // setting off at a green behind a car turning left, riders alongside in the kerb lane.)
+                            bool lead = false;
+                            foreach (var n in s.traffic.everything)
+                            {
+                                float g = n.x - x - n.halfL - s.egoHalfL;
+                                if (n != amb && Mathf.Abs(n.z - s.ego.z) < 1.6f && g > 0f && g < Mathf.Max(10f, 2f * s.ego.v)) lead = true;
+                            }
+                            bool boxed = lead && !s.OtherLaneFree();
+                            bool mine = s.route.axis == Axis.EW && s.route.dir == 1 && amb.axis == Axis.EW && amb.road == 2 && !amb.turning && amb.siren
+                                     && behind > 0f && behind < 20f && Mathf.Abs(s.ego.z - amb.z) < 1.6f && !s.route.Changing && !box && !red && !boxed;
+                            inWay = mine ? inWay + dt : Mathf.Max(0f, inWay - dt);
+                            if (inWay > 5f) Grave("did not make way for the ambulance");
+                        };
                         calm = false;
                         return true;
                     }
@@ -183,7 +241,9 @@ namespace OctoDrive
                         {
                             if (out_) return;
                             w.state = 0; w.timer = -999f;
-                            if ((w.zp - s.route.Along(s.ego.x, s.ego.z)) * dir - World.CAR_HALF_L < 20f) { w.state = 1; w.timer = 0f; out_ = true; }
+                            // (2.5 s ahead, 20 m at the least: at 20 m flat, a driver at the limit on the wet road
+                            // who takes a second to brake could not stop, and failed the exam for it.)
+                            if ((w.zp - s.route.Along(s.ego.x, s.ego.z)) * dir - World.CAR_HALF_L < Mathf.Max(20f, 2.5f * s.ego.v)) { w.state = 1; w.timer = 0f; out_ = true; }
                         };
                         done = () => Past(w.zp + dir * 15f);
                         calm = false;
@@ -207,6 +267,91 @@ namespace OctoDrive
                     night = true;
                     WaitPhase(1, 1, Axis.EW, 22f, 23f);
                     return Open(Axis.EW, 1, 1, World.RoadPos(1) - 45f, 150f) && Zebra(Axis.EW, 1, 1, 1, World.RoadPos(1) - 45f, World.RoadPos(2) + World.HALF + 18f, 36f);
+                case 12: // Behind a car at 40 km/h, 13 m off its bumper; it brakes as hard as it can, stands 3 s, goes on.
+                    {
+                        float a0 = World.RoadPos(1) + World.HALF + 6f;
+                        var lead = s.traffic.npcs.Find(n => n.kind == Npc.CAR && !n.still && !n.turning);
+                        if (lead == null || !Open(Axis.EW, 2, 1, a0 - 20f, 80f)) return false;
+                        foreach (var n in s.traffic.npcs) if (n != lead && !n.still && n.axis == Axis.EW && n.road == 2 && Mathf.Abs(n.s - a0 - 20f) < 90f) { n.s = a0 + 20f + 200f * (n.s > a0 + 20f ? 1 : -1); n.Place(); }
+                        Signals.GreenFor = Axis.EW; // nothing but the car ahead to stop for
+                        Start(Axis.EW, 2, 1, 1, a0, 11f);
+                        lead.axis = Axis.EW; lead.road = 2; lead.dir = 1; lead.lane = 1; lead.laneFrom = -1; lead.laneT = 1f; lead.turning = false; lead.turn = 0; lead.plannedFor = -1;
+                        lead.goAt = -1; lead.mergeWait = false; lead.s = a0 + 18f; lead.v = 11f; lead.Place();
+                        float lv = 11f, stoodAt = -1f, goneAt = -1f, least = 99f; bool marked = false;
+                        tick = dt =>
+                        {
+                            if (goneAt >= 0f) return;
+                            if (Seconds < 1f) { lead.v = 11f; return; }
+                            lv = Mathf.Max(0f, lv - 7f * dt); lead.v = lv; lead.braking = true;
+                            if (lv <= 0f && stoodAt < 0f) stoodAt = Seconds;
+                            if (stoodAt >= 0f && Seconds - stoodAt > 3f) goneAt = Seconds;
+                            // (How near the car comes to its bumper, in its lane behind it.)
+                            if (s.route.axis == Axis.EW && Mathf.Abs(s.ego.z - lead.z) < 1.6f) least = Mathf.Min(least, lead.x - lead.halfL - s.ego.x - s.egoHalfL);
+                            if (!marked && stoodAt >= 0f && Mathf.Abs(s.ego.v) < 0.3f && least < 0.8f) { marked = true; Mark(2f, $"stopped {Mathf.Max(0f, least):0.0} m from the car ahead"); }
+                        };
+                        // (Over once it has gone and the car is on its way again: one that stays standing has not finished.)
+                        done = () => goneAt >= 0f && Seconds - goneAt > 2f && s.ego.v > 3f;
+                        calm = false;
+                        return true;
+                    }
+                case 13: // The lights go yellow when only braking at 6 m/s² would stop the car at the line: on through.
+                    {
+                        // (Up to junction (2,3): no zebra on the way to it, where someone crossing would stop the car first.)
+                        float from = World.RoadPos(3) - 58f, line = World.RoadPos(3) - World.STOP_DIST;
+                        if (!Open(Axis.NS, 2, 1, from, 90f)) return false;
+                        WaitPhase(2, 3, Axis.NS, 2f, 2.1f);
+                        // (No one ahead on the way to the lights or just over them: they would stop the car, not the lights.)
+                        foreach (var n in s.traffic.npcs)
+                            if (!n.turning && n.axis == Axis.NS && n.road == 2 && n.dir == 1 && n.s - from > -20f && n.s - from < 110f) return false;
+                        Start(Axis.NS, 2, 1, 1, from, 11.5f);
+                        bool braked = false, stood = false, yellow = false;
+                        tick = dt =>
+                        {
+                            float nose = s.route.Along(s.ego.x, s.ego.z) + s.egoHalfL;
+                            // (Yellow that moment, whatever speed the car has come up at; a car crawling up gets none.)
+                            if (!yellow && s.ego.v > 5f && line - nose < s.ego.v * s.ego.v / 12f && nose < line && Signals.Phase(2, 3, Axis.NS, s.time) < 10f)
+                            { yellow = true; Signals.Shift += 10f - Signals.Phase(2, 3, Axis.NS, s.time); }
+                            if (!braked && nose < line && s.ego.accel < -5.5f && Signals.Phase(2, 3, Axis.NS, s.time) >= 10f)
+                            { braked = true; Mark(3f, $"braked hard ({-s.ego.accel:0.0} m/s²) at a yellow it was too close to stop for"); }
+                            if (!stood && nose > line + 1f && nose < World.RoadPos(3) + World.HALF && Mathf.Abs(s.ego.v) < 0.3f)
+                            { stood = true; Mark(5f, "stopped over the line, in the way of the cross traffic"); }
+                        };
+                        done = () => Past(World.RoadPos(3) + World.HALF + 18f);
+                        calm = false;
+                        return true;
+                    }
+                case 14: // At 40 km/h on a clear street the examiner says STOP: stand as soon as the car can, then go on.
+                    {
+                        float a0 = World.RoadPos(1) + World.HALF + 6f;
+                        if (!Open(Axis.EW, 2, 1, a0 - 20f, 80f)) return false;
+                        foreach (var n in s.traffic.npcs) if (!n.still && n.axis == Axis.EW && n.road == 2 && Mathf.Abs(n.s - a0 - 20f) < 90f) { n.s = a0 + 20f + 200f * (n.s > a0 + 20f ? 1 : -1); n.Place(); }
+                        Signals.GreenFor = Axis.EW; // nothing on the street to stop for but the word
+                        Start(Axis.EW, 2, 1, 1, a0, 11f);
+                        calm = false;
+                        float saidAt = -1f, v0 = 0f, x0 = 0f, stoodAt = -1f, goAt = -1f;
+                        tick = dt =>
+                        {
+                            if (goAt >= 0f) return;
+                            if (saidAt < 0f)
+                            {
+                                // (Said once the car is at speed; to one that never gets there, after eight seconds.)
+                                if (Seconds < 2f || s.ego.v < 8f && Seconds < 8f) return;
+                                saidAt = Seconds; v0 = Mathf.Abs(s.ego.v); x0 = s.ego.x; say = "STOP!"; s.stopNow = true;
+                                return;
+                            }
+                            if (stoodAt < 0f && Mathf.Abs(s.ego.v) < 0.2f)
+                            {
+                                // A second to react, then 6 m/s² (the car can do 9), and a metre.
+                                stoodAt = Seconds;
+                                float took = s.ego.x - x0, enough = v0 * 1f + v0 * v0 / 12f + 1f;
+                                if (took > enough) Mark(took > 1.5f * enough ? 5f : 3f, $"took {took:0} m to stop from {v0 * 3.6f:0} km/h ({enough:0} m is enough)");
+                            }
+                            if (stoodAt < 0f && Seconds - saidAt > 8f) { Grave("did not stop when told to"); return; }
+                            if (stoodAt >= 0f && Seconds - stoodAt > 2f) { goAt = Seconds; say = "Carry on."; s.stopNow = false; }
+                        };
+                        done = () => goAt >= 0f && Seconds - goAt > 1f && s.ego.v > 4f;
+                        return true;
+                    }
             }
             return false;
         }
@@ -300,11 +445,20 @@ namespace OctoDrive
         {
             over = true; s.afterStep = null;
             var r = results[station]; r.finished = finished; r.grave = grave; r.seconds = Seconds;
-            if (finished)
+            // A trained model: the stations it was never taught are named so (the autopilot drives its own parts of
+            // them), and the points are for the share of the time the model itself had the wheel: one takeover
+            // that lasted the whole station cost two points before.
+            if (s.modelDrives)
             {
-                // (Half a minute over: a whole turn of the lights waited out is no fault, dawdling is.)
-                if (r.seconds > PAR[station] + 60f) Mark(2f, $"slow: {r.seconds:0} s (a careful driver: about {PAR[station]:0} s)");
-                else if (r.seconds > PAR[station] + 30f) Mark(1f, $"rather slow: {r.seconds:0} s (a careful driver: about {PAR[station]:0} s)");
+                float mt = s.modelTime - mt0, gt = s.guardTime - gt0, own = s.ownTime - own0;
+                r.untaught = Array.IndexOf(UNTAUGHT, station) >= 0 || !s.modelAlone && own > 0.2f * Mathf.Max(1f, r.seconds);
+                r.helped = r.untaught && !s.modelAlone;
+                if (!s.modelAlone && finished && !grave && mt + gt > 1f && gt > 0.5f)
+                {
+                    r.share = mt / (mt + gt);
+                    float cut = Points * (1f - r.share);
+                    if (cut > 0.05f) Mark(cut, $"the safety driver drove {100f * (1f - r.share):0}% of it");
+                }
             }
             r.points = finished ? Points : 0f;
         }
@@ -314,6 +468,7 @@ namespace OctoDrive
         {
             if (over) return true;
             tick?.Invoke(dt);
+            if (over) return true; // (the station's own rule ended it)
             var ego = s.ego; var route = s.route;
             float v = Mathf.Abs(ego.v), along = route.Along(ego.x, ego.z);
 
@@ -335,7 +490,7 @@ namespace OctoDrive
             if (s.evNoYield > ev0) { Grave("did not make way for the ambulance"); return true; }
 
             // People: over a crossing in front of someone walking on it; close by someone in the road.
-            if (s.people != null && v > 1.5f)
+            if (s.people != null && v > 0.3f)
                 foreach (var w in s.people.all)
                 {
                     if (!w.active || w.animal != 0) continue;
@@ -367,8 +522,11 @@ namespace OctoDrive
             // Speed.
             if (!s.plan.active)
             {
-                float lim = World.LimitAt(route.axis, route.road, route.dir, along);
-                if (v > lim + 15f / 3.6f) { Grave($"{v * 3.6f:0} km/h where the limit is {lim * 3.6f:0}"); return true; }
+                // (25 m of room after a sign to come down to it, and a second over before it fails the exam: the
+                // limit steps from 50 to 30 at the sign, and a driver passing it at 46 failed in that frame.)
+                float lim = Mathf.Max(World.LimitAt(route.axis, route.road, route.dir, along), World.LimitAt(route.axis, route.road, route.dir, along - route.dir * 25f));
+                graveOverT = v > lim + 15f / 3.6f ? graveOverT + dt : 0f;
+                if (graveOverT >= 1f) { Grave($"{v * 3.6f:0} km/h where the limit is {lim * 3.6f:0}"); return true; }
                 if (v > lim + 4f / 3.6f)
                 {
                     overT += dt;
@@ -387,10 +545,63 @@ namespace OctoDrive
                 if (wrongT > 1f) { Grave("drove on the wrong side of the road"); return true; }
             }
 
+            // Making others brake hard: a car going along with a clear way, the ego come into it within the last 2.5 s
+            // (a lane change, a turn, out of a side road) and close ahead, and that car braking over 4.5 m/s².
+            // (A car that has followed the ego for longer and brakes with it is not this: the ego braked for something.)
+            foreach (var n in s.traffic.npcs)
+            {
+                if (n.still) continue;
+                float fx = Mathf.Sin(n.heading), fz = Mathf.Cos(n.heading), dx = ego.x - n.x, dz = ego.z - n.z;
+                float ahead = dx * fx + dz * fz, side = Mathf.Abs(dx * fz - dz * fx), gap = ahead - n.halfL - s.egoHalfL;
+                cuts.TryGetValue(n, out var c);
+                // (In its way: in front of it within 1.6 m of its line, or a lane off and coming across at half a metre
+                // a second. The traffic sees a car coming over and brakes before it is there: the scripted driver who
+                // moved over 9 m in front of a car at 40 km/h had it brake at 5 m/s² and was not marked.)
+                bool inPath = ahead > 0f && ahead < 40f && (side < 1.6f || side < 3.6f && c.seen && dt > 0f && (c.side - side) / dt > 0.5f);
+                c.side = side;
+                // (Come into its way by the ego's own doing, moving across it at half a metre a second or more: a
+                // motorbike filtering up between the lanes braked behind the ego standing at a red, and that was marked.)
+                if (inPath && c.inPath <= 0f) c.byEgo = Mathf.Abs(ego.v * (Mathf.Sin(ego.heading) * fz - Mathf.Cos(ego.heading) * fx)) > 0.5f;
+                c.inPath = inPath ? c.inPath + dt : 0f;
+                if (c.seen && inPath && c.byEgo && c.inPath < 2.5f && !n.turning && n.v > 2f && dt > 0f && (c.v - n.v) / dt > 4.5f
+                    && gap < Mathf.Max(4f, 1.5f * n.v) && (c.markedAt <= 0f || Seconds - c.markedAt > 5f))
+                { c.markedAt = Seconds; Mark(3f, "pulled out in front of a car, which had to brake hard"); }
+                c.v = n.v; c.seen = true; cuts[n] = c;
+            }
+
+            // The wrong way round the island (the short way to the left, against the ring): the angle the car has
+            // gone round the middle of the roundabout against the traffic's way, a third of a turn of it.
+            {
+                var c = Round.Centre; float rx = ego.x - c.x, rz = ego.z - c.y, d2 = rx * rx + rz * rz;
+                // (And over the island itself: the scripted person at the keyboard cut straight across it for 10 / 10.)
+                float onIsland = Round.ISLAND + 0.3f;
+                if (d2 < onIsland * onIsland) { Grave("drove over the island"); return true; }
+                bool inRing = d2 < 11f * 11f;
+                if (inRing && islandIn)
+                {
+                    // (The ring's way: with a car going +z on its own side, x under the middle, this is negative.)
+                    float turned = Mathf.Atan2(islandX * rz - islandZ * rx, islandX * rx + islandZ * rz);
+                    islandTurn = Mathf.Max(0f, islandTurn + turned);
+                    if (islandTurn > 1.05f) { Grave("went the wrong way round the island"); return true; }
+                }
+                else if (!inRing) islandTurn = 0f;
+                islandIn = inRing; islandX = rx; islandZ = rz;
+            }
+
             // The trained model's safety driver stepping in; kerbs; hard braking where nothing called for it.
             if (s.takeovers > tk0) { tk0 = s.takeovers; Mark(2f, "the safety driver took over: " + s.guardWhy); }
             if (s.lastBump > bump0 + 0.01f) { bump0 = s.lastBump; if (s.time - kerbT > 3f) { kerbT = s.time; Mark(2f, "over the kerb"); } }
-            if (calm && ego.accel < -5.5f && v > 4f && Seconds > 2f && s.time - brakeT > 3f && brakeMarks < 2) { brakeT = s.time; brakeMarks++; Mark(1f, $"braked hard ({-ego.accel:0.0} m/s²) with nothing in the way"); }
+            bool clear = Clear(along);
+            if (calm && clear && ego.accel < -5.5f && v > 4f && Seconds > 2f && s.time - brakeT > 3f && brakeMarks < 2) { brakeT = s.time; brakeMarks++; Mark(1f, $"braked hard ({-ego.accel:0.0} m/s²) with nothing in the way"); }
+            // Dawdling: under half the limit, not speeding up, with nothing ahead to slow for. (It was marked by
+            // the station's time, which a wait at the lights filled and a crawl at 10 km/h did not.)
+            if (!s.plan.active && clear && Seconds > 3f && ego.accel < 0.3f && v < 0.5f * World.LimitAt(route.axis, route.road, route.dir, along))
+            {
+                slowT += dt;
+                if (slowMarks < 3 && slowT >= (slowMarks == 0 ? 5f : slowMarks == 1 ? 10f : 20f))
+                { Mark(slowMarks == 2 ? 2f : 1f, $"dawdling: {slowT:0} s under half the limit with the road clear"); slowMarks++; }
+            }
+            if (s.durOver > durOver0) { durOver0 = s.durOver; Mark(2f, "stopped with the nose over the DUR line"); }
 
             // A person at the wheel makes the turn themself: there is no plan of the autopilot's to go by.
             if (turn != 0 && s.manual)
@@ -436,11 +647,83 @@ namespace OctoDrive
             return false;
         }
 
+        /// <summary>Nothing ahead to slow or brake for: no car, thing or person in the way, no light or sign to stop
+        /// at, no turn to make, no siren behind.</summary>
+        bool Clear(float along)
+        {
+            var route = s.route; var ego = s.ego;
+            if (s.plan.active || route.Changing || s.sirenBehind < 110f) return false;
+            var stop = route.NextStop(along, -(World.STOP_DIST + World.HALF));
+            if (stop.cross >= 0 && stop.dist < 60f)
+            {
+                if (turn != 0 && stop.dist < 45f) return false;
+                if (Signals.SideRoad(route.axis, route.road, stop.cross, out _) || Round.On(route.axis, route.road, stop.cross)) { if (stop.dist < 40f) return false; }
+                else if (route.LightAt(stop.cross, s.time) != Light.Green) return false;
+            }
+            float sin = Mathf.Sin(ego.heading), cos = Mathf.Cos(ego.heading);
+            foreach (var n in s.traffic.everything)
+            {
+                float dx = n.x - ego.x, dz = n.z - ego.z, fwd = dx * sin + dz * cos, side = Mathf.Abs(dx * cos - dz * sin);
+                if (fwd > -n.halfL - 3f && fwd < 35f + n.halfL && side < (n.still || n.Bus ? 6f : 2.4f)) return false;
+            }
+            if (s.people != null)
+                foreach (var w in s.people.all)
+                {
+                    if (!w.active) continue;
+                    float dx = w.x - ego.x, dz = w.z - ego.z, fwd = dx * sin + dz * cos, side = Mathf.Abs(dx * cos - dz * sin);
+                    if (fwd > -3f && fwd < 30f && side < (World.Ground(w.x, w.z) > 0f ? 4f : 9f)) return false;
+                }
+            return true;
+        }
+
+        /// <summary>The station ended there with no points (the host: the driver changed in the middle of it).</summary>
+        public void Void(string what)
+        {
+            if (over || station < 0 || results[station] == null) return;
+            faults.Add(new Fault { station = station, what = what, points = Points, t = Seconds });
+            Finish(false);
+        }
+
         // ---- the result ----
 
-        public float Total { get { float sum = 0f; int n = 0; foreach (var r in results) if (r != null) { sum += r.points; n++; } return n == 0 ? 0f : sum / n * 10f; } }
+        /// <summary>Out of 100, over all the stations: one not driven or not finished is no points (it was the mean of
+        /// those driven: one station and X gave 100).</summary>
+        public float Total { get { float sum = 0f; foreach (var r in results) if (r != null) sum += r.points; return sum / STATIONS * 10f; } }
+        /// <summary>For a trained model: out of 100 over the stations it was taught.</summary>
+        public float TotalTaught
+        {
+            get
+            {
+                float sum = 0f; int n = 0;
+                for (int i = 0; i < STATIONS; i++)
+                {
+                    if (results[i] != null ? results[i].untaught : Array.IndexOf(UNTAUGHT, i) >= 0) continue;
+                    n++; if (results[i] != null) sum += results[i].points;
+                }
+                return n == 0 ? 0f : sum / n * 10f;
+            }
+        }
+        public int Driven { get { int n = 0; foreach (var r in results) if (r != null) n++; return n; } }
         public bool Failed { get { foreach (var f in faults) if (f.grave) return true; return false; } }
-        public bool Passed => !Failed && Total >= 70f;
+        /// <summary>Stations the autopilot drove its own parts of for a model (so the card is not a whole exam).</summary>
+        public int Untaught { get { int n = 0; foreach (var r in results) if (r != null && r.untaught) n++; return n; } }
+        bool Helped { get { foreach (var r in results) if (r != null && r.helped) return true; return false; } }
+        public const float PASS = 80f, LEAST = 5f;
+        /// <summary>Every station driven and finished, nothing that fails the exam, 80 of 100, none under 5.</summary>
+        public bool Passed => Verdict == "PASSED";
+        public string Verdict
+        {
+            get
+            {
+                if (Failed) return "FAILED: a fault that fails the exam";
+                if (Driven < STATIONS) return $"NOT FINISHED: {Driven} of {STATIONS} stations driven";
+                if (Helped) return $"NOT A WHOLE EXAM: {TotalTaught:0} / 100 on the {STATIONS - Untaught} stations the model was taught; the autopilot drove its parts of the other {Untaught}";
+                foreach (var r in results) if (!r.finished) return "FAILED: a station not finished";
+                foreach (var r in results) if (r.points < LEAST) return $"FAILED: a station under {LEAST:0} points";
+                if (Total < PASS) return $"FAILED: under {PASS:0}";
+                return "PASSED";
+            }
+        }
 
         /// <summary>The report card, a line a station and the faults under it.</summary>
         public string Report(string driver)
@@ -451,10 +734,10 @@ namespace OctoDrive
             {
                 var r = results[i];
                 if (r == null) { sb.AppendLine($"{i + 1,3}  {Names[i],-28} not driven"); continue; }
-                sb.AppendLine($"{i + 1,3}  {Names[i],-28} {r.points,4:0.#} / 10   {r.seconds,3:0} s{(r.grave ? "   FAILED HERE" : r.finished ? "" : "   not finished")}");
+                sb.AppendLine($"{i + 1,3}  {Names[i],-28} {r.points,4:0.#} / 10   {r.seconds,3:0} s{(r.grave ? "   FAILED HERE" : r.finished ? "" : "   not finished")}{(r.untaught ? "   (not taught yet)" : "")}");
                 foreach (var f in faults) if (f.station == i) sb.AppendLine($"       {(f.grave ? "fails the exam" : "-" + f.points.ToString("0.#"))}: {f.what}");
             }
-            sb.AppendLine($"     {Total:0} / 100   {(Passed ? "PASSED" : Failed ? "FAILED (a fault that fails the exam)" : "FAILED (under 70)")}");
+            sb.AppendLine($"     {Total:0} / 100   {Verdict}{(Untaught > 0 && !Helped ? $"   (on the {STATIONS - Untaught} stations it was taught: {TotalTaught:0} / 100)" : "")}");
             return sb.ToString();
         }
     }

@@ -12,13 +12,31 @@ insanın modelini eğitip onun sürdüğünü izlemesi ve ne kadar iyi olduğunu
    direksiyon + ivme (+ yardımcı: ışık rengi, öndeki mesafe).
 3. **Model sürer** — model Unity içinde saf C# ile çalışır (`DriverNet.cs`, paket gerekmez). Oyunda `I` tuşu:
    kapalı → **gölge modu** (model izler, otopilotla kıyaslanır) → **AI sürer** (otopilot güvenlik şoförü).
-4. **Ölçüm** — `ModelEval`: modelin hiç görmediği şehirlerde **müdahale başına metre**, müdahale sebepleriyle.
+4. **Ölçüm** — `ModelEval`: modelin hiç görmediği trafik ve rotalarda (sokaklar aynı şehir) **müdahale başına
+   metre**, müdahale sebepleriyle. Yanında **taban**: model yok, direksiyon düz, gaz yok. Model bunu geçmiyorsa
+   öğrenmemiştir.
 5. **Hatalardan öğrenme** — model sürerken gördükleri, uzmanın orada ne yapacağıyla birlikte kaydedilir;
    yeniden eğitilir; sayı her nesilde artmalı. Bu eğri ürünün vitrini.
 
+### Güvenlik şoförü neye karışır
+
+Arabayı modelin istediği sürer (gazı, freni, direksiyonu kısılmaz). Otopilot şu durumlarda alır ve her biri
+bir müdahale sayılır: fren yapmıyor, kalkmıyor (4 sn), şeridinden çıkıyor, dönüşünden çıkıyor, dönüşe hızlı
+geliyor, yanlış yöne kırıyor. Ölçü sahte sürücülerle sınandı (4 sürüş × 3 dk, kaza 0):
+
+| Direksiyondaki | Müdahale başına metre |
+|---|---|
+| Otopilotun kendi cevabı (tavan) | 1.409 |
+| Hiç kalkmayan | 118 |
+| Model yok (taban) | 33 |
+| Hiç fren yapmayan | 22 |
+
+İlk nesilde siren, DUR, YOL VER ve göbek otopilotun işidir: model bunlarda eğitilmez, müdahale sayılmaz,
+süresi ayrı yazılır, ekranda "AUTOPILOT'S PART" görünür. Şerit değiştirme ayrı bir komuttur (sol/sağ).
+
 ## 2. Ehliyet sınavı (yapıldı)
 
-Oyunda **`X`**: 12 istasyon, her biri 10 puan, sonunda 100 üzerinden karne. Direksiyon kimdeyse o sınava
+Oyunda **`X`**: 15 istasyon, her biri 10 puan, sonunda 100 üzerinden karne. Direksiyon kimdeyse o sınava
 girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/OctoDrive/Scripts/Exam.cs`
 
 | # | İstasyon | Ne ölçer |
@@ -35,26 +53,53 @@ girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/
 | 10 | Işıkta sola dönüş | karşıdan gelene yol vermek |
 | 11 | Sağa dönüş, yayalar geçiyor | dönerken yayaya yol vermek |
 | 12 | Gece | karanlıkta ışık + geçit + kavşak |
+| 13 | Öndeki araç ani fren yapıyor | takip mesafesi, zamanında durmak |
+| 14 | Sarı ışık, durmak için çok geç | panik fren yapmadan geçmek (çizgide durmak 6 m/s² ister) |
+| 15 | Acil duruş | 40 km/s giderken ekranda "STOP!" çıkar: olabildiğince çabuk durmak, sonra devam etmek |
 
-- **Sınavı bitiren hatalar**: kaza, insana/hayvana sürmek, kırmızıda geçmek, DUR'da durmamak, yol vermemek,
-  ambulansı tutmak, sınırı 15 km/s aşmak, ters şeride girmek.
-- **Puan kıran hatalar**: sürtünme, hız, yakın geçiş, kaldırıma çıkma, sebepsiz sert fren, güvenlik şoförünün
-  müdahalesi (model için), çok yavaş kalmak.
+- **Geçmek için**: 15 istasyonun hepsi sürülmüş ve bitmiş, sınavı bitiren hata yok, en az 80 puan, hiçbir
+  istasyon 5'in altında değil. Sürülmeyen istasyon 0 puandır (yarıda X: "tamamlanmadı").
+- **Sınavı bitiren hatalar**: kaza, insana/hayvana sürmek, geçitteki yayanın önünden geçmek (5 km/s ile bile),
+  kırmızıda geçmek, DUR'da durmamak, yol vermemek, ambulansın önünde 5 sn kalmak, sınırı 1 sn boyunca 15 km/s
+  aşmak, ters şeride girmek, göbeği ters yönden dönmek, adanın üstünden geçmek.
+- **Puan kıran hatalar**: sürtünme, hız, yakın geçiş, kaldırıma çıkma, önü boşken sert fren, önü boşken sınırın
+  yarısının altında oyalanmak (5 sn −1, 10 sn −1, 20 sn −2), DUR çizgisini 1 m'ye kadar geçip durmak (−2),
+  bir arabanın önüne çıkıp onu sert frene zorlamak (−3), "STOP!" denince geç durmak (−3 / −5).
+- **Model için**: her güvenlik şoförü müdahalesi −2, ayrıca istasyon puanı modelin direksiyonda olduğu süre
+  payıyla çarpılır. DUR, göbek, ambulans ve "STOP!" komutu ilk nesle öğretilmez; oralarda otopilot sürer, karne
+  "tam sınav değil" der ve puan öğretilen istasyonlar üzerinden yazılır. Asıl sınav güvenlik şoförsüz olandır (`alone`).
+- **Oyunda**: istasyon sürerken `N` (hava) ve `R` (ışınla) kapalı. Direksiyon el değiştirirse (bir sürüş tuşu
+  ya da `M`): ilk 3 saniyede istasyon yeni sürücü için baştan başlar, sonrasında o istasyon 0 puan.
 - Her "form" başka bir şehir günü: `Exam.Seed(istasyon, form)`. Otopilot 30 formda ölçülür.
-- Toplu çalıştırma (Unity kapalıyken): `ModelEval.Exam -driver model|autopilot -forms 2`.
-- Sınav, otopilotta dokuz gerçek hata buldu (dönüş öncesi sert fren, durağa hızlı yaklaşma, geçitte yeniden
-  kalkış, göbekte yol vermeme, yol çalışmasında takılma...). Hepsi düzeltildi.
+- Toplu çalıştırma (Unity kapalıyken): `ModelEval.Exam -driver model|alone|none|autopilot -forms 2`
+  (`alone`: model güvenlik şoförü olmadan; `none`: model yok, sınavın bedavaya verdiği puan).
+- **Sınavın kendisi nasıl sınandı** (`tools/headless/exams.sh`): hiç kalkmayan, 5 km/s giden, hiç fren
+  yapmayan, hep 60 giden ve trafiği görmeyen sürücülerin beşi de kalıyor (0, 23, 5, 59, 50 puan; hepsinde sınavı
+  bitiren hata). Senaryolu sürücüler: adanın üstünden geçen, göbeği ters dönen, "STOP!"u duymayan kalıyor; bir
+  arabanın önüne kıran −3, geç duran −5 alıyor; kurala uyan 10/10. Öğretilen istasyonlarda: otopilotun cevabını
+  veren "model" 96,5; model yok 20; hiç fren yapmayan 21; model yok ve güvenlik şoförü de yok 9.
+- Otopilot 30 formda: 30/30 geçti, ortalama 99,9.
+- Sınav otopilotta on bir gerçek hata buldu (dönüş öncesi sert fren, durağa hızlı yaklaşma, geçitte yeniden
+  kalkış, göbekte yol vermeme, yol çalışmasında takılma...). Hepsi düzeltildi. Son ikisi: kalabalık göbekte 30 sn
+  giremeyince sola dönüşten vazgeçip sağdan çıkıyordu; duran bir engelin arkasından çıkarken arkadan 40 km/s ile
+  gelen arabanın önüne burnunu sokuyordu (artık duruştan şerit değiştirirken arkada 5 sn boşluk arıyor).
 
 ## 3. Sonraki büyük adımlar
 
 - **Modelin gözü**: kutular zaten kaydediliyor → nesne tespiti eğit, araç ekranında "simülasyonun bildiğini"
   değil **modelin gördüğünü** göster.
-- **Öğrenme eğrisi sayfası**: her neslin sayısı, müdahale sebepleri, en kötü anların kareleri.
+- **Öğrenme eğrisi sayfası**: `tools/learn_report.py` nesilleri, tabanı, müdahale sebeplerini ve sınav
+  karnelerini tek sayfaya yazar (`train/out-unity/report.html`). Eksik: en kötü anların kareleri.
+- **Senin gibi süren yapay zeka**: 10 dakika senin sürüşünle son katmanları yeniden eğit; ikizin yanında
+  sürsün, ikiniz de sınava girin. (Klavyeyle sürerken yol, yön ve şerit artık izleniyor: kayıt eklenecek.)
+- **Sınava yeni istasyonlar**: park etmiş araçların arasından çıkan çocuk, itilince şeridi tutmak;
+  istasyon başına 5 form ve "geçme oranı".
 - **Senaryo editörü**: haritada bir yere "buraya çocuk koy, şuradan ambulans gelsin" diyebilmek.
 - **Web sürümüyle birleşme**: aynı model dosyası tarayıcıdaki simülatörde de sürsün.
 
 ## 4. Kurallar
 
-- Sayılar dürüst raporlanır: test şehirleri eğitimde hiç kullanılmaz.
+- Sayılar dürüst raporlanır: test sürüşlerinin trafiği ve rotaları eğitimde hiç kullanılmaz (301–308);
+  216–218 eğitim sırasında en iyi turu seçmek içindir, test değildir. Şehrin sokakları her sürüşte aynıdır.
 - Kaza 0 hedefi model için değil, güvenlik şoförüyle birlikte sistemin tamamı için.
 - Bu bilgisayarda aynı anda tek ağır iş: Unity kaydı ya da eğitim (bellek yetmiyor).

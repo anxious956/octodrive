@@ -5,8 +5,8 @@
 #      and the same drive with no model at all (wheel straight, no pedal): the number to beat -> baseline.txt
 #   4. record the model driving, with what the autopilot would have done there (its mistakes to learn from)
 #   5. train again on everything, and test again on the same cities     -> train\out-unity\gen2.txt
-#   6. the driving exam: the autopilot, the model with its safety driver, the model alone
-#                                                                       -> train\out-unity\exam-autopilot.txt, exam-model.txt, exam-alone.txt
+#   6. the driving exam: the autopilot, no model at all, the model with its safety driver, the model alone
+#                                         -> train\out-unity\exam-autopilot.txt, exam-none.txt, exam-model.txt, exam-alone.txt
 #   and all of it on one page                                           -> train\out-unity\report.html
 # Unity takes about 9 GB of memory here; each Unity step waits until that much is free (other work on the
 # machine comes first) and is stopped if memory runs low while it runs.
@@ -90,9 +90,10 @@ if ($From -le 3 -and $To -ge 3) { if (-not (Test "gen1")) { exit 3 }; if (-not (
 if ($From -le 4 -and $To -ge 4) { if (-not (UnityStep "learn" "OctoDrive.EditorTools.ModelEval.Run" @("-seeds", $LearnSeeds, "-minutes", "$TestMinutes", "-record", $data, "-report", (Join-Path $out "learn.txt")))) { exit 4 } }
 if ($From -le 5 -and $To -ge 5) { if (-not (Train "gen2")) { exit 5 }; if (-not (Test "gen2")) { exit 6 } }
 if ($From -le 6 -and $To -ge 6) {
-    foreach ($who in "autopilot", "model", "alone") {
+    # (none: no model at all with the safety driver, what the exam gives for nothing.)
+    foreach ($who in "autopilot", "none", "model", "alone") {
         $report = Join-Path $out "exam-$who.txt"
-        $forms = if ($who -eq "autopilot") { "1" } else { "2" }
+        $forms = if ($who -eq "model" -or $who -eq "alone") { "2" } else { "1" }
         $ok = UnityStep "exam-$who" "OctoDrive.EditorTools.ModelEval.Exam" @("-driver", $who, "-forms", $forms, "-report", $report)
         if ($ok -and (Test-Path $report)) { Get-Content $report | ForEach-Object { Say "  $_" } }
         if (-not $ok) { exit 7 }

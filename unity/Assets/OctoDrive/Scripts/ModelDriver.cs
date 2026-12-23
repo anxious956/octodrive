@@ -118,6 +118,9 @@ namespace OctoDrive
                 if (pending.Status == TaskStatus.RanToCompletion) Give(s, pending.Result.o, pending.Result.ms);
                 pending = null;
             }
+            // (Another simulation, its clock behind the last one's, as each exam station is: look at once. It
+            // waited for the old clock's time, minutes, and the safety driver drove the station.)
+            if (s.time < nextAt - 2f * EVERY) nextAt = -1f;
             if (pending != null || s.time < nextAt) return;
             nextAt = s.time + EVERY;
             var x = Planes(Look(s, cam));
