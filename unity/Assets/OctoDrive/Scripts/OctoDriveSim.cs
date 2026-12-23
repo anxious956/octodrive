@@ -160,13 +160,44 @@ namespace OctoDrive
             if (Input.GetKeyDown(KeyCode.R)) sim.Respawn();
             if (Input.GetKeyDown(KeyCode.M)) sim.manual = !sim.manual;
             if (Input.GetKeyDown(KeyCode.G)) mapOpen = !mapOpen;
+            if (Input.GetKeyDown(KeyCode.I)) NextAiMode();
             ReadDriver();
             accumulator += Time.deltaTime * timeScale;
             int steps = 0;
             while (accumulator >= DT && steps < 12) { sim.Step(DT); accumulator -= DT; steps++; }
             if (steps == 12) accumulator = 0f;
             Sync(false, Time.deltaTime);
+            if (aiMode != ModelDriver.Mode.Off && model != null && !sim.manual) model.Tick(sim, mainCamera);
             Sounds();
+        }
+
+        /// <summary>The trained model (Resources/driver_unity.bytes), if there is one, and what it is doing: nothing,
+        /// watching (its answers compared with the autopilot's), or driving with the autopilot as safety driver.</summary>
+        public ModelDriver model;
+        public ModelDriver.Mode aiMode;
+        bool modelLooked;
+
+        public void NextAiMode()
+        {
+            if (!modelLooked) { modelLooked = true; model = ModelDriver.Load(); }
+            if (model == null) { aiMode = ModelDriver.Mode.Off; aiNote = Time.time; return; }
+            aiMode = (ModelDriver.Mode)(((int)aiMode + 1) % 3);
+            sim.modelDrives = aiMode == ModelDriver.Mode.Drives;
+            if (sim.modelDrives) { sim.manual = false; sim.takeovers = 0; sim.modelKm = sim.modelTime = sim.guardTime = 0f; }
+        }
+        float aiNote = -99f;
+
+        string AiLine()
+        {
+            if (model == null) return Time.time - aiNote < 6f ? "  ·  no trained model yet (train/train_unity.py writes driver_unity.bytes)" : "";
+            if (aiMode == ModelDriver.Mode.Off) return "";
+            string light = DriverNet.Lights[model.last.light];
+            string sees = $"sees light {light}, {model.last.dist:0} m clear";
+            if (aiMode == ModelDriver.Mode.Shadow)
+                return $"  ·  AI WATCHING: steering {sim.steerApart * Mathf.Rad2Deg:0.0}° and {sim.accelApart:0.0} m/s² from the autopilot  ·  {sees}";
+            string perTake = sim.takeovers > 0 ? $"{sim.modelKm * 1000f / sim.takeovers:0} m a takeover" : "no takeover yet";
+            string now = sim.guardT > 0f ? $"SAFETY DRIVER HAS IT ({sim.guardWhy})" : "AI DRIVING";
+            return $"  ·  {now}: {sim.modelKm:0.00} km, {sim.takeovers} takeovers ({perTake})  ·  {sees}";
         }
 
         // Crash and kerb sounds, made in code: a low body thud with a metallic rattle, and a soft tyre knock. The
@@ -577,9 +608,15 @@ namespace OctoDrive
                 big.normal.textColor = new Color(1f, 0.25f, 0.2f, 1f - (sim.time - sim.lastCrash));
                 GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 60), $"CRASH! You hit {sim.lastCrashWhat}", big);
             }
+            if (aiMode == ModelDriver.Mode.Drives && sim.guardT > 1.6f)
+            {
+                var big = new GUIStyle(style) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                big.normal.textColor = new Color(1f, 0.75f, 0.2f);
+                GUI.Label(new Rect(0, Screen.height * 0.16f, Screen.width, 40), $"Safety driver took over: {sim.guardWhy}", big);
+            }
             string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, Q/E signal, H horn, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
             string sig = carAudio != null && carAudio.synth.IndicatorLit ? (carAudio.synth.indicator > 0 ? "<<  " : ">>  ") : "";
-            GUI.Label(new Rect(16, 12, 1400, 24), $"{sig}OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  {Nav()}  ·  G map  C camera  N weather  R new start  V sound{(muted ? " (off)" : "")}", style);
+            GUI.Label(new Rect(16, 12, 1400, 24), $"{sig}OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  {Nav()}  ·  G map  C camera  N weather  R new start  I AI  V sound{(muted ? " (off)" : "")}{AiLine()}", style);
         }
     }
 }
