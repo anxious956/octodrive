@@ -54,14 +54,15 @@ namespace OctoDrive
 
         /// <summary>Builds everything. Safe to call again; the editor tools use it outside play mode. Seed 0 is the
         /// usual city day the captures and tests know; Play passes a new seed each time.</summary>
-        public void Init(uint seed = 0)
+        public void Init(uint seed = 0, Simulation ready = null)
         {
             Clear();
             world = new GameObject("OctoDrive World") { hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave };
             world.transform.SetParent(transform, false);
             city = new CityBuilder { buildingPrefabs = buildingPrefabs, treePrefabs = treePrefabs, detailModel = egoModel, detailScale = egoModelScale };
             city.Build(world.transform);
-            sim = MakeSim(seed);
+            // (`ready`: a simulation already made on this city and set up, as the driving exam does for a station.)
+            sim = ready ?? MakeSim(seed);
             people = new Pedestrians(world.transform, sim.people);
             animals = new Animals(world.transform, sim.people);
 
@@ -137,6 +138,7 @@ namespace OctoDrive
             s.people = new Walkers(s.obstacles, city.keepOff, seed);
             s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops);
             s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+            if (egoModel != null) { s.egoHalfL = 2.47f; s.egoHalfW = 0.95f; }
             if (seed != 0) s.StartSomewhere();
             return s;
         }
@@ -161,6 +163,7 @@ namespace OctoDrive
             if (Input.GetKeyDown(KeyCode.M)) sim.manual = !sim.manual;
             if (Input.GetKeyDown(KeyCode.G)) mapOpen = !mapOpen;
             if (Input.GetKeyDown(KeyCode.I)) NextAiMode();
+            if (Input.GetKeyDown(KeyCode.X)) ToggleExam();
             ReadDriver();
             accumulator += Time.deltaTime * timeScale;
             int steps = 0;
@@ -169,6 +172,135 @@ namespace OctoDrive
             Sync(false, Time.deltaTime);
             if (aiMode != ModelDriver.Mode.Off && model != null && !sim.manual) model.Tick(sim, mainCamera);
             Sounds();
+            ExamTick();
+        }
+
+        // ---- The driving exam (X): twelve stations, whoever has the wheel marked as an examiner would. ----
+
+        /// <summary>The exam being taken, and the last one finished (its report card is on screen).</summary>
+        public Exam exam, examDone;
+        int examForm; float examOverAt = -1f; bool examByHand; Mood moodBefore; string examWho = "";
+
+        /// <summary>X: starts the exam; in one, ends it there; with a report card up, closes it.</summary>
+        public void ToggleExam()
+        {
+            if (examDone != null) { examDone = null; return; }
+            if (exam != null) { EndExam(); return; }
+            exam = new Exam(); examForm = (int)((uint)System.Environment.TickCount % 30u); examByHand = false; moodBefore = mood;
+            BeginStation(0);
+        }
+
+        /// <summary>A fresh city for the station, set up for it (the next seed up when one has not got what it
+        /// needs: a clear street, a bus stop), and everything on screen built anew on it.</summary>
+        void BeginStation(int st)
+        {
+            bool hand = sim.manual;
+            for (; st < Exam.STATIONS; st++)
+            {
+                uint seed = Exam.Seed(st, examForm);
+                for (uint tries = 0; tries < 40; tries++)
+                {
+                    var s = MakeSim(seed + tries);
+                    if (!exam.Begin(s, st)) continue;
+                    mood = exam.night ? Mood.Night : exam.rain ? Mood.Rain : Mood.Day;
+                    Init(seed + tries, s);
+                    sim.manual = hand; sim.manualCommand = default; steerInput = 0f;
+                    sim.modelDrives = aiMode == ModelDriver.Mode.Drives && model != null && !hand;
+                    examOverAt = -1f; accumulator = 0f;
+                    Resources.UnloadUnusedAssets(); // (the city before this one)
+                    return;
+                }
+            }
+            EndExam();
+        }
+
+        void ExamTick()
+        {
+            if (exam == null) return;
+            if (sim.manual) examByHand = true;
+            if (!exam.Over) return;
+            // The station's result stays up three seconds, then the next.
+            if (examOverAt < 0f) examOverAt = Time.unscaledTime;
+            if (Time.unscaledTime - examOverAt < 3f) return;
+            if (exam.station + 1 < Exam.STATIONS) BeginStation(exam.station + 1); else EndExam();
+        }
+
+        void EndExam()
+        {
+            if (exam == null) return;
+            exam.End();
+            examWho = examByHand ? "you" : aiMode == ModelDriver.Mode.Drives && model != null ? "the trained model" : "the autopilot";
+            Debug.Log("OctoDrive: " + exam.Report(examWho));
+            examDone = exam; exam = null; mood = moodBefore; examOverAt = -1f;
+        }
+
+        static void Shade(Rect r, float alpha)
+        {
+            var old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, alpha);
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = old;
+        }
+
+        void ExamGui(GUIStyle style)
+        {
+            if (exam == null && examDone == null) return;
+            var amber = new Color(1f, 0.75f, 0.2f); var red = new Color(1f, 0.35f, 0.3f); var green = new Color(0.45f, 0.95f, 0.5f);
+            var head = new GUIStyle(style) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            var mid = new GUIStyle(style) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+            float w = Mathf.Min(780f, Screen.width - 40f), x = (Screen.width - w) / 2f;
+            if (exam != null && exam.station >= 0)
+            {
+                int st = exam.station; var res = exam.results[st];
+                Exam.Fault last = null;
+                foreach (var f in exam.faults) if (f.station == st) last = f;
+                bool show = last != null && (exam.Over || exam.Seconds - last.t < 5f);
+                Shade(new Rect(x, 44f, w, show ? 112f : 86f), 0.55f);
+                GUI.Label(new Rect(x, 48f, w, 28f), $"DRIVING EXAM  ·  {st + 1} of {Exam.STATIONS}  ·  {Exam.Names[st]}", head);
+                GUI.Label(new Rect(x, 76f, w, 24f), Exam.Tasks[st], mid);
+                string line = exam.Over ? (res != null && res.grave ? "0 / 10: this fails the exam" : $"{(res != null ? res.points : 0f):0.#} / 10")
+                                        : $"{exam.Points:0.#} points  ·  {exam.Seconds:0} s  ·  X ends the exam";
+                mid.normal.textColor = exam.Over ? (res != null && res.grave ? red : green) : Color.white;
+                GUI.Label(new Rect(x, 100f, w, 24f), line, mid);
+                if (show)
+                {
+                    mid.normal.textColor = last.grave ? red : amber;
+                    GUI.Label(new Rect(x, 126f, w, 24f), (last.grave ? "FAILS THE EXAM: " : $"-{last.points:0.#}: ") + last.what, mid);
+                }
+                return;
+            }
+            if (examDone == null) return;
+            // The report card.
+            var d = examDone;
+            int lines = 0;
+            for (int i = 0; i < Exam.STATIONS; i++) { lines++; foreach (var f in d.faults) if (f.station == i) lines++; }
+            float h = 58f + lines * 21f + 64f, y = Mathf.Max(40f, (Screen.height - h) / 2f);
+            Shade(new Rect(x, y, w, h), 0.72f);
+            GUI.Label(new Rect(x, y + 8f, w, 30f), $"DRIVING EXAM  ·  {examWho}", head);
+            float row = y + 48f;
+            var small = new GUIStyle(style) { fontSize = 13 };
+            var right = new GUIStyle(style) { alignment = TextAnchor.MiddleRight };
+            for (int i = 0; i < Exam.STATIONS; i++)
+            {
+                var r = d.results[i];
+                style.normal.textColor = right.normal.textColor = r == null ? Color.gray : r.grave ? red : Color.white;
+                GUI.Label(new Rect(x + 24f, row, w - 200f, 21f), $"{i + 1}.  {Exam.Names[i]}", style);
+                GUI.Label(new Rect(x + w - 224f, row, 200f, 21f), r == null ? "not driven" : r.grave ? "FAILED HERE" : $"{r.points:0.#} / 10{(r.finished ? "" : "  (not finished)")}", right);
+                row += 21f;
+                foreach (var f in d.faults)
+                {
+                    if (f.station != i) continue;
+                    small.normal.textColor = f.grave ? red : amber;
+                    GUI.Label(new Rect(x + 52f, row, w - 76f, 21f), (f.grave ? "fails the exam: " : $"-{f.points:0.#}: ") + f.what, small);
+                    row += 21f;
+                }
+            }
+            style.normal.textColor = Color.white;
+            head.fontSize = 24;
+            head.normal.textColor = d.Passed ? green : red;
+            GUI.Label(new Rect(x, row + 8f, w, 32f), $"{d.Total:0} / 100  ·  {(d.Passed ? "PASSED" : d.Failed ? "FAILED: a fault that fails the exam" : "FAILED: under 70")}", head);
+            mid.normal.textColor = Color.gray;
+            GUI.Label(new Rect(x, row + 38f, w, 22f), "X closes this", mid);
         }
 
         /// <summary>The trained model (Resources/driver_unity.bytes), if there is one, and what it is doing: nothing,
@@ -196,7 +328,8 @@ namespace OctoDrive
             if (aiMode == ModelDriver.Mode.Shadow)
                 return $"  ·  AI WATCHING: steering {sim.steerApart * Mathf.Rad2Deg:0.0}° and {sim.accelApart:0.0} m/s² from the autopilot  ·  {sees}";
             string perTake = sim.takeovers > 0 ? $"{sim.modelKm * 1000f / sim.takeovers:0} m a takeover" : "no takeover yet";
-            string now = sim.guardT > 0f ? $"SAFETY DRIVER HAS IT ({sim.guardWhy})" : "AI DRIVING";
+            // (A siren behind, a DUR sign, the roundabout: the autopilot's own parts, which the model is not asked to do yet.)
+            string now = sim.guardT > 0f ? (Simulation.OwnPart(sim.guardWhy) ? $"AUTOPILOT'S PART ({sim.guardWhy})" : $"SAFETY DRIVER HAS IT ({sim.guardWhy})") : "AI DRIVING";
             return $"  ·  {now}: {sim.modelKm:0.00} km, {sim.takeovers} takeovers ({perTake})  ·  {sees}";
         }
 
@@ -608,15 +741,16 @@ namespace OctoDrive
                 big.normal.textColor = new Color(1f, 0.25f, 0.2f, 1f - (sim.time - sim.lastCrash));
                 GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 60), $"CRASH! You hit {sim.lastCrashWhat}", big);
             }
-            if (aiMode == ModelDriver.Mode.Drives && sim.guardT > 1.6f)
+            if (aiMode == ModelDriver.Mode.Drives && sim.guardT > 1.6f && !Simulation.OwnPart(sim.guardWhy))
             {
                 var big = new GUIStyle(style) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
                 big.normal.textColor = new Color(1f, 0.75f, 0.2f);
                 GUI.Label(new Rect(0, Screen.height * 0.16f, Screen.width, 40), $"Safety driver took over: {sim.guardWhy}", big);
             }
+            ExamGui(new GUIStyle(style));
             string who = sim.manual ? "YOU DRIVE: arrows / WASD (hold Down to reverse), Space brakes, Q/E signal, H horn, M autopilot" : "AUTOPILOT: press an arrow key or WASD to drive";
             string sig = carAudio != null && carAudio.synth.IndicatorLit ? (carAudio.synth.indicator > 0 ? "<<  " : ">>  ") : "";
-            GUI.Label(new Rect(16, 12, 1400, 24), $"{sig}OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  {Nav()}  ·  G map  C camera  N weather  R new start  I AI  V sound{(muted ? " (off)" : "")}{AiLine()}", style);
+            GUI.Label(new Rect(16, 12, 1400, 24), $"{sig}OctoDrive  ·  {e.v * 3.6f:0} km/h  ·  {who}  ·  crashes: {sim.crashes}  ·  {Nav()}  ·  G map  C camera  N weather  R new start  I AI  X exam  V sound{(muted ? " (off)" : "")}{AiLine()}", style);
         }
     }
 }

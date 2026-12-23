@@ -108,11 +108,16 @@ namespace OctoDrive
             return Dense(y, weight[6], bias[6], shape[6][0], false);
         }
 
-        /// <summary>`command`: -1 the route turns left at the junction coming up, 1 right, 0 straight on (or none near).</summary>
+        /// <summary>How many extra inputs the model takes after the picture: the speed, then one for each command it knows.</summary>
+        public int Extras => shape[4][1] - shape[3][0] * (H / 16) * (W / 16);
+
+        /// <summary>`command`: what the route asks for now, as ModelDriver.Command gives it (0 turn left at the
+        /// junction coming up, 1 straight on, 2 turn right, 3 move a lane to the left, 4 to the right). A model
+        /// trained with fewer commands takes the ones it does not know as "straight on".</summary>
         public Output Run(float[] image, float speed, int command)
         {
-            var extra = new float[4];
-            extra[0] = speed / speedScale; extra[1 + (command < 0 ? 0 : command > 0 ? 2 : 1)] = 1f;
+            var extra = new float[Extras];
+            extra[0] = speed / speedScale; extra[1 + (command < extra.Length - 1 ? command : 1)] = 1f;
             var o = Raw(image, extra);
             int best = 0; float max = float.NegativeInfinity, norm = 0f;
             for (int i = 0; i < 4; i++) if (o[2 + i] > max) { max = o[2 + i]; best = i; }
@@ -131,9 +136,10 @@ namespace OctoDrive
             for (int i = 0; i < n; i++)
             {
                 var image = new float[px]; Array.Copy(f, i * px, image, 0, px);
-                var extra = new float[4]; Array.Copy(f, n * px + i * 4, extra, 0, 4);
+                int ex = Extras;
+                var extra = new float[ex]; Array.Copy(f, n * px + i * ex, extra, 0, ex);
                 var o = Raw(image, extra);
-                for (int k = 0; k < 7; k++) worst = Math.Max(worst, Math.Abs(o[k] - f[n * px + n * 4 + i * 7 + k]));
+                for (int k = 0; k < 7; k++) worst = Math.Max(worst, Math.Abs(o[k] - f[n * px + n * ex + i * 7 + k]));
             }
             return worst;
         }

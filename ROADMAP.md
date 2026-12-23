@@ -16,17 +16,44 @@ insanın modelini eğitip onun sürdüğünü izlemesi ve ne kadar iyi olduğunu
 5. **Hatalardan öğrenme** — model sürerken gördükleri, uzmanın orada ne yapacağıyla birlikte kaydedilir;
    yeniden eğitilir; sayı her nesilde artmalı. Bu eğri ürünün vitrini.
 
-## 2. Sonraki büyük adımlar
+## 2. Ehliyet sınavı (yapıldı)
 
-- **Ehliyet sınavı**: sabit senaryolar (kırmızı ışık, yaya geçidi, ambulans, göbek, yol çalışması, gece
-  yağmur, yola fırlayan çocuk) ve 100 üzerinden karne. Otopilot, model ve insan aynı sınava girer.
+Oyunda **`X`**: 12 istasyon, her biri 10 puan, sonunda 100 üzerinden karne. Direksiyon kimdeyse o sınava
+girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/OctoDrive/Scripts/Exam.cs`
+
+| # | İstasyon | Ne ölçer |
+|---|----------|----------|
+| 1 | Kırmızı ışık | çizgide durmak |
+| 2 | Yaya geçidi | geçitteki insana yol vermek |
+| 3 | Okul bölgesi | 30 km/s sınırı |
+| 4 | DUR levhası | tam durmak, ana yola yol vermek |
+| 5 | Göbek | içeridekine yol vermek, 3. çıkış |
+| 6 | Yol çalışması | şerit değiştirip etrafından geçmek |
+| 7 | Arkadan ambulans | sağa çekilip yol açmak |
+| 8 | Durakta otobüs | yavaş geçmek, inen yolcuya dikkat |
+| 9 | Yola fırlayan köpek (yağmurda) | ıslak zeminde fren |
+| 10 | Işıkta sola dönüş | karşıdan gelene yol vermek |
+| 11 | Sağa dönüş, yayalar geçiyor | dönerken yayaya yol vermek |
+| 12 | Gece | karanlıkta ışık + geçit + kavşak |
+
+- **Sınavı bitiren hatalar**: kaza, insana/hayvana sürmek, kırmızıda geçmek, DUR'da durmamak, yol vermemek,
+  ambulansı tutmak, sınırı 15 km/s aşmak, ters şeride girmek.
+- **Puan kıran hatalar**: sürtünme, hız, yakın geçiş, kaldırıma çıkma, sebepsiz sert fren, güvenlik şoförünün
+  müdahalesi (model için), çok yavaş kalmak.
+- Her "form" başka bir şehir günü: `Exam.Seed(istasyon, form)`. Otopilot 30 formda ölçülür.
+- Toplu çalıştırma (Unity kapalıyken): `ModelEval.Exam -driver model|autopilot -forms 2`.
+- Sınav, otopilotta dokuz gerçek hata buldu (dönüş öncesi sert fren, durağa hızlı yaklaşma, geçitte yeniden
+  kalkış, göbekte yol vermeme, yol çalışmasında takılma...). Hepsi düzeltildi.
+
+## 3. Sonraki büyük adımlar
+
 - **Modelin gözü**: kutular zaten kaydediliyor → nesne tespiti eğit, araç ekranında "simülasyonun bildiğini"
   değil **modelin gördüğünü** göster.
 - **Öğrenme eğrisi sayfası**: her neslin sayısı, müdahale sebepleri, en kötü anların kareleri.
 - **Senaryo editörü**: haritada bir yere "buraya çocuk koy, şuradan ambulans gelsin" diyebilmek.
 - **Web sürümüyle birleşme**: aynı model dosyası tarayıcıdaki simülatörde de sürsün.
 
-## 3. Kurallar
+## 4. Kurallar
 
 - Sayılar dürüst raporlanır: test şehirleri eğitimde hiç kullanılmaz.
 - Kaza 0 hedefi model için değil, güvenlik şoförüyle birlikte sistemin tamamı için.

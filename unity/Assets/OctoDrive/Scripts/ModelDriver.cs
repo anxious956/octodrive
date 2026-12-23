@@ -40,12 +40,20 @@ namespace OctoDrive
             cam.transform.SetPositionAndRotation(World.ToUnity(e.x, 0f, e.z) + Vector3.up * 1.3f + yaw * Vector3.forward * 1.5f, yaw * Quaternion.Euler(2f, 0f, 0f));
         }
 
-        /// <summary>What the route asks for at the junction coming up: -1 left, 1 right, 0 straight on or none near.</summary>
+        public const int LEFT = 0, STRAIGHT = 1, RIGHT = 2, LANE_LEFT = 3, LANE_RIGHT = 4, COMMANDS = 5;
+        /// <summary>What the route asks of the driver now: turn left or right at the junction coming up (from 45 m
+        /// before it), move a lane to the left or right (while the route's lane change is under way: the same
+        /// picture with the wheel turned and no word why taught a model nothing), else straight on. The
+        /// recordings carry this number, so the model is asked in Play exactly as it was taught.</summary>
         public static int Command(Simulation s)
         {
-            if (s.plan.at < 0) return 0;
-            float toTurn = (World.RoadPos(s.plan.at) - s.route.Along(s.ego.x, s.ego.z)) * s.route.dir;
-            return s.plan.active || (toTurn > 0f && toTurn < 45f) ? s.plan.turn : 0;
+            if (s.plan.at >= 0 && s.plan.turn != 0)
+            {
+                float toTurn = (World.RoadPos(s.plan.at) - s.route.Along(s.ego.x, s.ego.z)) * s.route.dir;
+                if (s.plan.active || (toTurn > 0f && toTurn < 45f)) return s.plan.turn < 0 ? LEFT : RIGHT;
+            }
+            if (s.route.Changing) return s.route.lane == 0 ? LANE_LEFT : LANE_RIGHT;
+            return STRAIGHT;
         }
 
         /// <summary>The picture from the car's camera, W x H, rendered with the main camera (so with its colour

@@ -4,6 +4,7 @@
 //
 //   Unity.exe -batchmode -quit -projectPath D:\OctoCode\unity -executeMethod OctoDrive.EditorTools.ModelEval.Run
 //     [-seeds 301,302,303] [-minutes 3] [-check D:\OctoCode\train\out-unity\driver_unity_check.bin] [-report file.txt]
+//     [-baseline 1]   no model at all: the wheel straight and no pedal, the number any model has to beat
 //     [-record D:\OctoCode\data\unity]   also saves what the model saw with what the autopilot would have done
 //                                          there: the pictures a next round of training learns its mistakes from
 using System;
@@ -37,10 +38,12 @@ namespace OctoDrive.EditorTools
             var report = new StringBuilder();
             void Say(string line) { report.AppendLine(line); Debug.Log("OctoDrive model: " + line); }
 
-            var driver = ModelDriver.Load();
-            if (driver == null) { Say("no model: put driver_unity.bytes in Assets/OctoDrive/Resources"); Finish(report); return; }
+            bool baseline = Arg("-baseline", "0") == "1";
+            var driver = baseline ? null : ModelDriver.Load();
+            if (!baseline && driver == null) { Say("no model: put driver_unity.bytes in Assets/OctoDrive/Resources"); Finish(report); return; }
             string check = Arg("-check", Path.GetFullPath("../train/out-unity/driver_unity_check.bin"));
-            if (File.Exists(check)) Say($"reader check: largest difference from the trained model {driver.net.Check(File.ReadAllBytes(check)):0.000000}");
+            if (!baseline && File.Exists(check)) Say($"reader check: largest difference from the trained model {driver.net.Check(File.ReadAllBytes(check)):0.000000}");
+            if (baseline) Say("baseline: no model, the wheel straight and no pedal");
 
             EditorSceneManager.OpenScene(Setup.ScenePath);
             DynamicGI.UpdateEnvironment();
@@ -54,7 +57,7 @@ namespace OctoDrive.EditorTools
                 Directory.CreateDirectory(Path.Combine(record, "images"));
                 labels = new StreamWriter(Path.Combine(record, "labels.jsonl"), false, new UTF8Encoding(false));
             }
-            float km = 0f, time = 0f, guard = 0f; int takes = 0, crashes = 0;
+            float km = 0f, time = 0f, guard = 0f, own = 0f, expertKm = 0f; int takes = 0, crashes = 0;
             var whyAll = new Dictionary<string, int>();
             for (int e = 0; e < seeds.Length; e++)
             {
@@ -67,7 +70,7 @@ namespace OctoDrive.EditorTools
                 s.autoDest = true;
                 sim.Advance(5f);
                 s.modelDrives = true;
-                int crash0 = s.crashes, seen = 0; float msSum = 0f, steerSum = 0f, accelSum = 0f; int looks = 0;
+                int crash0 = s.crashes, seen = 0; float msSum = 0f, steerSum = 0f, accelSum = 0f, driven = 0f; int looks = 0;
                 var why = new Dictionary<string, int>();
                 for (float t = 0f; t < minutes * 60f; t += ModelDriver.EVERY)
                 {
@@ -75,8 +78,9 @@ namespace OctoDrive.EditorTools
                     ModelDriver.PlaceCamera(s, cam);
                     sim.NearDetail(cam.transform.position);
                     sim.weather.Follow(cam.transform.position, sim.egoCar.transform.position, 0f, true);
-                    driver.RunNow(s, cam);
-                    if (labels != null && t > 0f && !s.expertCommand.reverse)
+                    if (baseline) { s.modelCommand = default; s.modelStamp = s.time; }
+                    else driver.RunNow(s, cam);
+                    if (labels != null && !baseline && t > 0f && !s.expertCommand.reverse)
                     {
                         // (The labels are of the step just driven: the autopilot's command for the place this picture shows.)
                         frame++;
@@ -85,7 +89,7 @@ namespace OctoDrive.EditorTools
                         labels.WriteLine(DataRecorder.Label(sim, cam, frame, seeds[e], mood, false, s.guardT > 0f, true));
                         cam.ResetAspect();
                     }
-                    msSum += driver.lastMs; looks++;
+                    msSum += baseline ? 0f : driver.lastMs; looks++; driven += Mathf.Abs(s.ego.v) * ModelDriver.EVERY / 1000f;
                     steerSum += Mathf.Abs(s.modelCommand.steer - s.expertCommand.steer); accelSum += Mathf.Abs(s.modelCommand.accel - s.expertCommand.accel);
                     sim.Advance(ModelDriver.EVERY);
                     if (s.takeovers > seen)
@@ -96,6 +100,7 @@ namespace OctoDrive.EditorTools
                     }
                 }
                 string reasons = string.Join(", ", why.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"));
+                own += s.ownTime; expertKm += driven - s.modelKm;
                 Say(string.Format(inv, "seed {0} {1}: model drove {2:0.00} km ({3:0}% of the time), {4} takeovers ({5}), crashes {6}; apart from the autopilot: steering {7:0.000} rad, acceleration {8:0.00} m/s2; {9:0} ms a look",
                     seeds[e], mood, s.modelKm, 100f * s.modelTime / Mathf.Max(1f, s.modelTime + s.guardTime), s.takeovers, reasons, s.crashes - crash0, steerSum / looks, accelSum / looks, msSum / looks));
                 km += s.modelKm; time += s.modelTime; guard += s.guardTime; takes += s.takeovers; crashes += s.crashes - crash0;
@@ -104,7 +109,71 @@ namespace OctoDrive.EditorTools
             Say(string.Format(inv, "ALL: {0:0.00} km by the model, {1} takeovers = {2:0} m a takeover; the model had the wheel {3:0}% of the time; crashes {4}; reasons: {5}",
                 km, takes, takes > 0 ? km * 1000f / takes : km * 1000f, 100f * time / Mathf.Max(1f, time + guard), crashes,
                 string.Join(", ", whyAll.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"))));
+            // (Sirens, DUR and YOL VER signs and the roundabout are the autopilot's: not the model's time, not its faults.)
+            Say(string.Format(inv, "the autopilot's own parts (siren, DUR, YOL VER, roundabout): {0:0} s of {1:0} s; mean speed with the model at the wheel {2:0} km/h",
+                own, time + guard + own, time > 0f ? km / time * 3600f : 0f));
             if (labels != null) { labels.Dispose(); Say($"{frame} pictures with the autopilot's answers in {record}"); }
+            Finish(report);
+        }
+
+        /// <summary>The driving exam, taken by the trained model with the autopilot as safety driver (or, with
+        /// `-driver autopilot`, by the autopilot alone): the same twelve stations and the same marking as in Play.
+        ///   -executeMethod OctoDrive.EditorTools.ModelEval.Exam [-forms 2] [-first 0] [-driver model|alone|autopilot] [-report file.txt]
+        /// `alone`: the model with no safety driver at all, as the exam is meant to be taken.</summary>
+        public static void Exam()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            AssetDatabase.Refresh();
+            int forms = int.Parse(Arg("-forms", "1")), first = int.Parse(Arg("-first", "0"));
+            bool byModel = Arg("-driver", "model") != "autopilot", alone = Arg("-driver", "model") == "alone";
+            string who = !byModel ? "the autopilot" : alone ? "the trained model, alone" : "the trained model with its safety driver";
+            var report = new StringBuilder();
+            void Say(string line) { report.AppendLine(line); Debug.Log("OctoDrive exam: " + line); }
+
+            var driver = byModel ? ModelDriver.Load() : null;
+            if (byModel && driver == null) { Say("no model: put driver_unity.bytes in Assets/OctoDrive/Resources"); Finish(report); return; }
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            DynamicGI.UpdateEnvironment();
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(); // the city, for the stations' simulations to be made on
+            float sum = 0f; int passed = 0;
+            for (int form = first; form < first + forms; form++)
+            {
+                var exam = new OctoDrive.Exam();
+                for (int st = 0; st < OctoDrive.Exam.STATIONS; st++)
+                {
+                    Simulation s = null; uint seed = OctoDrive.Exam.Seed(st, form);
+                    for (uint tries = 0; tries < 40 && s == null; tries++)
+                    {
+                        var made = sim.MakeSim(seed + tries);
+                        if (exam.Begin(made, st)) { s = made; seed += tries; }
+                    }
+                    if (s == null) { Say($"station {st + 1}: no city for it"); continue; }
+                    sim.mood = exam.night ? Mood.Night : exam.rain ? Mood.Rain : Mood.Day;
+                    sim.Init(seed, s);
+                    UnityEditor.EditorUtility.UnloadUnusedAssetsImmediate(); GC.Collect();
+                    sim.Sync(true);
+                    s.modelDrives = byModel; s.modelAlone = alone;
+                    // (At most four minutes a station, whatever the exam's own clock says.)
+                    for (float t = 0f; t < 240f && !exam.Over; t += ModelDriver.EVERY)
+                    {
+                        if (byModel)
+                        {
+                            var cam = sim.mainCamera;
+                            ModelDriver.PlaceCamera(s, cam);
+                            sim.NearDetail(cam.transform.position);
+                            sim.weather.Follow(cam.transform.position, sim.egoCar.transform.position, 0f, true);
+                            driver.RunNow(s, cam);
+                        }
+                        sim.Advance(ModelDriver.EVERY);
+                    }
+                    s.modelDrives = false;
+                }
+                exam.End();
+                Say(exam.Report(who + ", form " + form).TrimEnd());
+                sum += exam.Total; if (exam.Passed) passed++;
+            }
+            Say(string.Format(inv, "EXAM, {0}: {1} forms, passed {2}, mean {3:0.0} / 100", who, forms, passed, sum / Mathf.Max(1, forms)));
             Finish(report);
         }
 

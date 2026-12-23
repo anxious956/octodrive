@@ -60,10 +60,8 @@ if not DATA:
         DATA = os.path.join(HERE, "..", "data", "unity")
 
 
-def command(d):
-    """What the route asks for at the next junction: 0 left, 1 straight on, 2 right (only when it is near)."""
-    near = d["in_turn"] or (0 < d["to_turn"] < 45)
-    return 1 if not near else (0 if d["turn"] < 0 else 2 if d["turn"] > 0 else 1)
+COMMANDS = ["turn left", "straight on", "turn right", "lane to the left", "lane to the right"]
+PACK_VERSION = 2
 
 
 def nearest_ahead(d):
@@ -92,13 +90,20 @@ def pack(folder):
                 continue
             if d["reverse"] or d["crash"] or not os.path.exists(os.path.join(base, d["image"])):
                 continue
+            # Recordings from before the route command was written with each picture are left out, and so are
+            # the stretches the autopilot keeps for itself (a siren behind, a DUR or YOL VER sign, the
+            # roundabout): one camera looking ahead cannot see what decides the driving there.
+            if "cmd" not in d or d.get("own"):
+                continue
             im = Image.open(os.path.join(base, d["image"])).convert("RGB").resize((W, H), Image.BOX)
             images.append(np.asarray(im, dtype=np.uint8))
-            rows.append([d["seed"], d["speed"], d["steer"], d["accel"], command(d), LIGHTS.index(d["light"]),
+            rows.append([d["seed"], d["speed"], d["steer"], d["accel"], d["cmd"], LIGHTS.index(d["light"]),
                          nearest_ahead(d), {"Day": 0, "Night": 1, "Rain": 2}[d["mood"]], 1 if d.get("recovering") else 0])
         print(f"  {base}: {len(rows)} pictures so far")
+    if not rows:
+        raise SystemExit(f"No pictures to train on under {folder} (recordings made before the route command was saved are left out: record again)")
     out = os.path.join(folder, "unity-data.npz")
-    np.savez_compressed(out, images=np.stack(images), rows=np.array(rows, dtype=np.float32))
+    np.savez_compressed(out, images=np.stack(images), rows=np.array(rows, dtype=np.float32), version=PACK_VERSION)
     print("Packed into", out)
     return out
 
@@ -106,22 +111,34 @@ def pack(folder):
 if os.path.isdir(DATA):
     packed = os.path.join(DATA, "unity-data.npz")
     newest = max((os.path.getmtime(p) for p in glob.glob(os.path.join(DATA, "*", "labels.jsonl"))), default=0)
-    DATA = packed if os.path.exists(packed) and os.path.getmtime(packed) > newest else pack(DATA)
+    fresh = os.path.exists(packed) and os.path.getmtime(packed) > newest
+    if fresh:
+        with np.load(packed) as old:
+            fresh = "version" in old.files and int(old["version"]) == PACK_VERSION
+    DATA = packed if fresh else pack(DATA)
 
 z = np.load(DATA)
 images, rows = z["images"], z["rows"]
 seed_of, speed, steer, accel = rows[:, 0], rows[:, 1], rows[:, 2], rows[:, 3]
 cmd, light, dist, mood = rows[:, 4].astype(np.int64), rows[:, 5].astype(np.int64), rows[:, 6], rows[:, 7].astype(np.int64)
 print(f"{len(images)} pictures, {len(np.unique(seed_of))} drives; steering std {steer.std():.3f}, mean speed {speed.mean() * 3.6:.0f} km/h")
-print("commands (left, straight, right):", np.bincount(cmd, minlength=3), " lights:", dict(zip(LIGHTS, np.bincount(light, minlength=4))))
+print("pictures by command:", dict(zip(COMMANDS, np.bincount(cmd, minlength=len(COMMANDS)).tolist())), " lights:", dict(zip(LIGHTS, np.bincount(light, minlength=4))))
+# How many separate turns and lane changes that is (a run of pictures with the same command, in one drive): a
+# model that has seen two left turns has learnt those two streets, not turning.
+starts = np.r_[True, (cmd[1:] != cmd[:-1]) | (seed_of[1:] != seed_of[:-1])]
+print("separate events:", {COMMANDS[c]: int((starts & (cmd == c)).sum()) for c in (0, 2, 3, 4)},
+      f" standing still: {(speed < 0.1).mean() * 100:.0f}% of the pictures, braking hard: {(accel < -2.5).mean() * 100:.1f}%")
 
 # Three drives (one of each weather) are kept back to test on: cities the model never saw.
 held = np.array([float(x) for x in os.environ.get("OCTODRIVE_TEST_SEEDS", "216,217,218").split(",")])
 test = np.isin(seed_of, held)
 if not test.any():
-    held = np.unique(seed_of)[-3:]; test = np.isin(seed_of, held)
+    drives = np.unique(seed_of)  # those drives are not here: the last fifth of what is, never all of it
+    held = drives[-max(1, min(3, len(drives) // 5)):] if len(drives) > 1 else drives[:0]; test = np.isin(seed_of, held)
+    if not test.any():
+        test = np.arange(len(seed_of)) % 5 == 4
 train = ~test
-print(f"train {train.sum()}, test {test.sum()} (drives {held.astype(int).tolist()})")
+print(f"train {train.sum()}, validation {test.sum()} (drives {held.astype(int).tolist()}: the best epoch is picked on these; the test is the model driving, ModelEval)")
 
 # %% [markdown]
 # ## 2. The model
@@ -135,7 +152,7 @@ class Driver(nn.Module):
         self.c2 = nn.Conv2d(16, 32, 3, 2, 1)
         self.c3 = nn.Conv2d(32, 48, 3, 2, 1)
         self.c4 = nn.Conv2d(48, 64, 3, 2, 1)
-        self.f1 = nn.Linear(64 * 5 * 10 + 4, 128)
+        self.f1 = nn.Linear(64 * 5 * 10 + 1 + len(COMMANDS), 128)
         self.f2 = nn.Linear(128, 64)
         self.out = nn.Linear(64, 2 + 4 + 1)  # steer, accel | light (4) | distance ahead
 
@@ -151,8 +168,10 @@ def batch(idx, augment):
         b = x.shape[0]
         x = (x - 0.5) * (0.8 + 0.4 * torch.rand(b, 1, 1, 1, device=device)) + 0.5 + 0.16 * (torch.rand(b, 1, 1, 1, device=device) - 0.5)
         x = x.clamp(0, 1)
-    extra = torch.zeros(len(idx), 4, device=device)
+    extra = torch.zeros(len(idx), 1 + len(COMMANDS), device=device)
     extra[:, 0] = torch.from_numpy(speed[idx]).to(device) / SPEED_SCALE
+    if augment:  # the speed hidden in three pictures of ten: "standing, so stand" is what a model learns from it otherwise
+        extra[:, 0] *= (torch.rand(len(idx), device=device) > 0.3).float()
     extra[torch.arange(len(idx)), 1 + torch.from_numpy(cmd[idx]).to(device)] = 1.0
     y = torch.stack([torch.from_numpy(steer[idx]) / STEER_SCALE, torch.from_numpy(accel[idx]) / ACCEL_SCALE,
                      torch.from_numpy(dist[idx]) / DIST_SCALE], 1).to(device)
@@ -209,7 +228,7 @@ for epoch in range(EPOCHS):
     score = s_err / 0.02 + a_err / 0.5
     if score < best:
         best, best_state = score, {k: v.detach().clone() for k, v in model.state_dict().items()}
-    print(f"epoch {epoch + 1:2d}  loss {total / max(1, len(tr_idx) // BATCH):.3f}  test: steering off by {s_err:.4f} rad, "
+    print(f"epoch {epoch + 1:2d}  loss {total / max(1, len(tr_idx) // BATCH):.3f}  validation: steering off by {s_err:.4f} rad, "
           f"acceleration by {a_err:.2f} m/s2, light right {l_acc * 100:.0f}%  ({time.time() - t0:.0f} s)")
 model.load_state_dict(best_state)
 s_err, a_err, l_acc = evaluate()
@@ -234,14 +253,15 @@ with open(path, "wb") as f:
         f.write(w.tobytes()); f.write(b.tobytes())
 print("Wrote", path, os.path.getsize(path) // 1024, "KB")
 try:
-    torch.onnx.export(model, (torch.zeros(1, 3, H, W), torch.zeros(1, 4)), os.path.join(OUT_DIR, "driver_unity.onnx"),
+    torch.onnx.export(model, (torch.zeros(1, 3, H, W), torch.zeros(1, 1 + len(COMMANDS))), os.path.join(OUT_DIR, "driver_unity.onnx"),
                       input_names=["image", "extra"], output_names=["out"], opset_version=17)
     print("Wrote driver_unity.onnx")
 except Exception as e:  # the .bytes file is what Unity reads; the ONNX copy is a convenience
     print("ONNX export skipped:", e)
 # A few known answers, so the Unity reader can be checked against this model exactly.
 torch.manual_seed(1)
-xs, es = torch.rand(2, 3, H, W), torch.tensor([[0.4, 0, 1, 0], [0.7, 1, 0, 0]])
+xs, es = torch.rand(2, 3, H, W), torch.zeros(2, 1 + len(COMMANDS))
+es[0, 0], es[0, 2], es[1, 0], es[1, 4] = 0.4, 1.0, 0.7, 1.0
 with torch.no_grad():
     ys = model(xs, es)
 with open(os.path.join(OUT_DIR, "driver_unity_check.bin"), "wb") as f:

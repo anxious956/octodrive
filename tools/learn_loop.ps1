@@ -1,9 +1,13 @@
 # The whole learning loop, unattended, with Unity closed:
 #   1. record the autopilot driving (pictures + what it did)            -> data\unity\<time>\
 #   2. train the model on them                                          -> train\out-unity\driver_unity.bytes
-#   3. let the model drive cities it never saw, count the takeovers     -> train\out-unity\gen1.txt
+#   3. let the model drive traffic and routes it never saw, count the takeovers -> train\out-unity\gen1.txt
+#      and the same drive with no model at all (wheel straight, no pedal): the number to beat -> baseline.txt
 #   4. record the model driving, with what the autopilot would have done there (its mistakes to learn from)
 #   5. train again on everything, and test again on the same cities     -> train\out-unity\gen2.txt
+#   6. the driving exam: the autopilot, the model with its safety driver, the model alone
+#                                                                       -> train\out-unity\exam-autopilot.txt, exam-model.txt, exam-alone.txt
+#   and all of it on one page                                           -> train\out-unity\report.html
 # Unity takes about 9 GB of memory here; each Unity step waits until that much is free (other work on the
 # machine comes first) and is stopped if memory runs low while it runs.
 #
@@ -11,12 +15,12 @@
 #   tools\learn_loop.ps1 -From 2         from the training on (the recording is already there)
 param(
     [int]$From = 1,
-    [int]$To = 5,
+    [int]$To = 6,
     [string]$RecordSeeds = ((203..218) -join ","),
-    [string]$TestSeeds = "301,302,303,304,305,306",
+    [string]$TestSeeds = "301,302,303,304,305,306,307,308",
     [string]$LearnSeeds = "401,402,403,404,405,406,407,408,409",
     [double]$Minutes = 3,
-    [double]$TestMinutes = 2,
+    [double]$TestMinutes = 3,
     [double]$NeedGB = 10.5,
     [double]$WaitHours = 6
 )
@@ -72,9 +76,9 @@ function Train($name) {
     return $true
 }
 
-function Test($name) {
+function Test($name, $more = @()) {
     $report = Join-Path $out "$name.txt"
-    $ok = UnityStep "test-$name" "OctoDrive.EditorTools.ModelEval.Run" @("-seeds", $TestSeeds, "-minutes", "$TestMinutes", "-report", $report)
+    $ok = UnityStep "test-$name" "OctoDrive.EditorTools.ModelEval.Run" (@("-seeds", $TestSeeds, "-minutes", "$TestMinutes", "-report", $report) + $more)
     if ($ok -and (Test-Path $report)) { Get-Content $report | ForEach-Object { Say "  $_" } }
     return $ok
 }
@@ -82,7 +86,18 @@ function Test($name) {
 Say "learning loop, steps $From to $To"
 if ($From -le 1 -and $To -ge 1) { if (-not (UnityStep "record" "OctoDrive.EditorTools.DataRecorder.Record" @("-seeds", $RecordSeeds, "-minutes", "$Minutes", "-out", $data))) { exit 1 } }
 if ($From -le 2 -and $To -ge 2) { if (-not (Train "gen1")) { exit 2 } }
-if ($From -le 3 -and $To -ge 3) { if (-not (Test "gen1")) { exit 3 } }
+if ($From -le 3 -and $To -ge 3) { if (-not (Test "gen1")) { exit 3 }; if (-not (Test "baseline" @("-baseline", "1"))) { exit 3 } }
 if ($From -le 4 -and $To -ge 4) { if (-not (UnityStep "learn" "OctoDrive.EditorTools.ModelEval.Run" @("-seeds", $LearnSeeds, "-minutes", "$TestMinutes", "-record", $data, "-report", (Join-Path $out "learn.txt")))) { exit 4 } }
 if ($From -le 5 -and $To -ge 5) { if (-not (Train "gen2")) { exit 5 }; if (-not (Test "gen2")) { exit 6 } }
+if ($From -le 6 -and $To -ge 6) {
+    foreach ($who in "autopilot", "model", "alone") {
+        $report = Join-Path $out "exam-$who.txt"
+        $forms = if ($who -eq "autopilot") { "1" } else { "2" }
+        $ok = UnityStep "exam-$who" "OctoDrive.EditorTools.ModelEval.Exam" @("-driver", $who, "-forms", $forms, "-report", $report)
+        if ($ok -and (Test-Path $report)) { Get-Content $report | ForEach-Object { Say "  $_" } }
+        if (-not $ok) { exit 7 }
+    }
+}
+# The results on one page (train\out-unity\report.html).
+& python (Join-Path $PSScriptRoot "learn_report.py") $out | ForEach-Object { Say "  $_" }
 Say "done"

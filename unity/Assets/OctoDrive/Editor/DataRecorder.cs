@@ -57,8 +57,13 @@ namespace OctoDrive.EditorTools
                     UnityEditor.EditorUtility.UnloadUnusedAssetsImmediate(); GC.Collect();
                     sim.mood = mood; sim.Sync(true);
                     var s = sim.sim;
-                    s.autoDest = true;
+                    // Two drives in three turn at six junctions in ten (left and right alike) rather than make
+                    // for a destination: going somewhere, the car turned once in three minutes, and 1,600
+                    // pictures held two turns, both to the left (the critic, round 18).
+                    s.autoDest = e % 3 == 2;
+                    if (!s.autoDest) s.ClearDestination();
                     sim.Advance(5f); // traffic under way
+                    float stood = 0f; int standing = 0;
                     int crashes0 = s.crashes;
                     var shake = new System.Random(seeds[e] * 7919);
                     float nextShake = 6f; int shaken = 0;
@@ -84,6 +89,10 @@ namespace OctoDrive.EditorTools
                         }
                         if (shaken > 0) shaken--;
                         sim.Advance(EVERY);
+                        // Standing (at a red light, in a queue): after the first two seconds one picture in five.
+                        // Half of all the pictures were of a red light, the car not moving.
+                        stood = Mathf.Abs(s.ego.v) < 0.1f ? stood + EVERY : 0f;
+                        if (stood > 2f && ++standing % 5 != 0) continue;
                         var cam = sim.mainCamera;
                         float fov0 = cam.fieldOfView;
                         ModelDriver.PlaceCamera(s, cam);
@@ -138,6 +147,8 @@ namespace OctoDrive.EditorTools
             sb.AppendFormat(inv, "\"frame\":{0},\"image\":\"images/{0:000000}.jpg\",\"seed\":{1},\"mood\":\"{2}\",\"t\":{3:0.00},", frame, seed, mood, s.time);
             sb.AppendFormat(inv, "\"speed\":{0:0.000},\"steer\":{1:0.0000},\"accel\":{2:0.000},\"reverse\":{3},", s.ego.v, drove.steer, drove.accel, drove.reverse ? "true" : "false");
             sb.AppendFormat(inv, "\"lane\":{0},\"changing\":{1},\"turn\":{2},\"to_turn\":{3:0.0},\"in_turn\":{4},", s.route.lane, s.route.Changing ? "true" : "false", turn, toTurn, s.plan.active ? "true" : "false");
+            // What the model is told there (ModelDriver.Command), and whether the stretch is one the autopilot keeps for itself.
+            sb.AppendFormat(inv, "\"cmd\":{0},\"own\":\"{1}\",", ModelDriver.Command(s), s.ExpertOnly() ?? "");
             sb.AppendFormat(inv, "\"light\":\"{0}\",\"to_stop\":{1:0.0},\"crash\":{2},\"recovering\":{3},\"objects\":[", light, stop.cross >= 0 ? stop.dist : -1f, crashed ? "true" : "false", recovering ? "true" : "false");
             bool first = true;
             foreach (var tr in s.perception.tracks)
