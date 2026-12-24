@@ -1,0 +1,10 @@
+{
+ "rows": 239862,
+ "files": 40,
+ "model_rows": 191873,
+ "steer_miss": 0.0050085680559277534,
+ "accel_miss": 0.1752609759569168,
+ "brakes": 5546,
+ "brakes_caught": 0.9825099170573386,
+ "seconds": 246.2
+}

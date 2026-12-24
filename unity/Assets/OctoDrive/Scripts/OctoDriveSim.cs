@@ -172,7 +172,15 @@ namespace OctoDrive
             while (accumulator >= DT && steps < 12) { sim.Step(DT); accumulator -= DT; steps++; }
             if (steps == 12) accumulator = 0f;
             Sync(false, Time.deltaTime);
-            if (aiMode != ModelDriver.Mode.Off && model != null && !sim.manual) model.Tick(sim, mainCamera);
+            if (aiMode != ModelDriver.Mode.Off && !sim.manual)
+            {
+                if (model != null) model.Tick(sim, mainCamera);
+                else if (planner != null)
+                {
+                    // (Five answers a second, as it was taught, and at once when its turn begins or in a new simulation.)
+                    if (planner.Due(sim)) { sim.modelCommand = planner.Drive(sim); sim.modelStamp = sim.time; }
+                }
+            }
             Sounds();
             ExamTick();
         }
@@ -183,7 +191,7 @@ namespace OctoDrive
         public Exam exam, examDone;
         int examForm; float examOverAt = -1f; bool stationHand; Mood moodBefore; string examWho = "";
 
-        string DriverNow => sim.manual ? "you" : aiMode == ModelDriver.Mode.Drives && model != null ? "the trained model" : "the autopilot";
+        string DriverNow => sim.manual ? "you" : aiMode == ModelDriver.Mode.Drives && HasModel ? "the trained model" : "the autopilot";
 
         /// <summary>X: starts the exam; in one, ends it there; with a report card up, closes it.</summary>
         public void ToggleExam()
@@ -209,7 +217,7 @@ namespace OctoDrive
                     mood = exam.night ? Mood.Night : exam.rain ? Mood.Rain : Mood.Day;
                     Init(seed + tries, s);
                     sim.manual = hand; sim.manualCommand = default; steerInput = 0f;
-                    sim.modelDrives = aiMode == ModelDriver.Mode.Drives && model != null && !hand;
+                    sim.modelDrives = aiMode == ModelDriver.Mode.Drives && HasModel && !hand;
                     examOverAt = -1f; accumulator = 0f; stationHand = hand;
                     exam.results[st].driver = DriverNow;
                     heardCrashes = sim.crashes; heardBump = sim.lastBump; // (not the new city's first step as a kerb struck)
@@ -335,12 +343,20 @@ namespace OctoDrive
         /// watching (its answers compared with the autopilot's), or driving with the autopilot as safety driver.</summary>
         public ModelDriver model;
         public ModelDriver.Mode aiMode;
+        /// <summary>With no camera model: the model that drives from what the car perceives as numbers
+        /// (Resources/planner.bytes, taught without Unity by tools/headless/plan_loop.sh), if there is one.</summary>
+        public PlannerNet planner;
+        bool HasModel => model != null || planner != null;
         bool modelLooked;
 
         public void NextAiMode()
         {
-            if (!modelLooked) { modelLooked = true; model = ModelDriver.Load(); }
-            if (model == null) { aiMode = ModelDriver.Mode.Off; aiNote = Time.time; return; }
+            if (!modelLooked)
+            {
+                modelLooked = true; model = ModelDriver.Load();
+                if (model == null) { var asset = Resources.Load<TextAsset>("planner"); if (asset != null) planner = PlannerNet.Load(asset.bytes); }
+            }
+            if (!HasModel) { aiMode = ModelDriver.Mode.Off; aiNote = Time.time; return; }
             aiMode = (ModelDriver.Mode)(((int)aiMode + 1) % 3);
             sim.modelDrives = aiMode == ModelDriver.Mode.Drives;
             if (sim.modelDrives) { sim.manual = false; sim.takeovers = 0; sim.modelKm = sim.modelTime = sim.guardTime = 0f; }
@@ -349,10 +365,9 @@ namespace OctoDrive
 
         string AiLine()
         {
-            if (model == null) return Time.time - aiNote < 6f ? "  ·  no trained model yet (train/train_unity.py writes driver_unity.bytes)" : "";
+            if (!HasModel) return Time.time - aiNote < 6f ? "  ·  no trained model yet (tools/headless/plan_loop.sh or train/train_unity.py makes one)" : "";
             if (aiMode == ModelDriver.Mode.Off) return "";
-            string light = DriverNet.Lights[model.last.light];
-            string sees = $"sees light {light}, {model.last.dist:0} m clear";
+            string sees = model != null ? $"sees light {DriverNet.Lights[model.last.light]}, {model.last.dist:0} m clear" : "drives from what the car perceives (no camera)";
             if (aiMode == ModelDriver.Mode.Shadow)
                 return $"  ·  AI WATCHING: steering {sim.steerApart * Mathf.Rad2Deg:0.0}° and {sim.accelApart:0.0} m/s² from the autopilot  ·  {sees}";
             string perTake = sim.takeovers > 0 ? $"{sim.modelKm * 1000f / sim.takeovers:0} m a takeover" : "no takeover yet";

@@ -45,16 +45,7 @@ namespace OctoDrive
         /// before it), move a lane to the left or right (while the route's lane change is under way: the same
         /// picture with the wheel turned and no word why taught a model nothing), else straight on. The
         /// recordings carry this number, so the model is asked in Play exactly as it was taught.</summary>
-        public static int Command(Simulation s)
-        {
-            if (s.plan.at >= 0 && s.plan.turn != 0)
-            {
-                float toTurn = (World.RoadPos(s.plan.at) - s.route.Along(s.ego.x, s.ego.z)) * s.route.dir;
-                if (s.plan.active || (toTurn > 0f && toTurn < 45f)) return s.plan.turn < 0 ? LEFT : RIGHT;
-            }
-            if (s.route.Changing) return s.route.lane == 0 ? LANE_LEFT : LANE_RIGHT;
-            return STRAIGHT;
-        }
+        public static int Command(Simulation s) => Scene.Told(s);
 
         /// <summary>The picture from the car's camera, W x H, rendered with the main camera (so with its colour
         /// grading, as the training pictures were) and put back as it was.</summary>

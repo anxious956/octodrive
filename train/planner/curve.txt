@@ -1,0 +1,26 @@
+round 0
+on the rows held back: wheel off by 0.0071 rad, pedal by 0.25 m/s2; of 1221 brakings 94% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_0.bytes (93.2 s)
+  test drives: 21.77 km, 66 takeovers, 330 m a takeover, at the wheel 96%, crashes 0
+  while learning: 40.95 km, 141 takeovers, 290 m a takeover, at the wheel 95%, crashes 0
+round 1
+on the rows held back: wheel off by 0.0073 rad, pedal by 0.26 m/s2; of 2374 brakings 97% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_1.bytes (78.5 s)
+  test drives: 21.63 km, 40 takeovers, 541 m a takeover, at the wheel 98%, crashes 0
+  while learning: 42.61 km, 79 takeovers, 539 m a takeover, at the wheel 97%, crashes 0
+round 2
+on the rows held back: wheel off by 0.0063 rad, pedal by 0.23 m/s2; of 3566 brakings 98% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_2.bytes (120.5 s)
+  test drives: 20.82 km, 29 takeovers, 718 m a takeover, at the wheel 98%, crashes 0
+  while learning: 44.66 km, 60 takeovers, 744 m a takeover, at the wheel 98%, crashes 0
+round 3
+on the rows held back: wheel off by 0.0056 rad, pedal by 0.19 m/s2; of 4437 brakings 98% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_3.bytes (162.4 s)
+  test drives: 21.51 km, 19 takeovers, 1132 m a takeover, at the wheel 98%, crashes 0
+  while learning: 42.85 km, 51 takeovers, 840 m a takeover, at the wheel 98%, crashes 0
+round 4
+on the rows held back: wheel off by 0.0050 rad, pedal by 0.18 m/s2; of 5546 brakings 98% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_4.bytes (246.2 s)
+  test drives: 21.06 km, 25 takeovers, 842 m a takeover, at the wheel 98%, crashes 0
+exam, with the safety driver: EXAM, stand-in model planner, with the safety driver: on the stations a model is taught 85.1 / 100 EXAM forms 3: passed 0, mean 90.2 (pass: all 15 stations finished, nothing that fails the exam, 80 of 100, none under 5) 
+exam, alone: EXAM, stand-in model planner, alone: on the stations a model is taught 87.6 / 100 EXAM forms 3: passed 0, mean 80.7 (pass: all 15 stations finished, nothing that fails the exam, 80 of 100, none under 5) 

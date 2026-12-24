@@ -1591,7 +1591,7 @@ namespace OctoDrive
                 IPose c = o;
                 if (forEgo && Autopilot.View != null) { c = Autopilot.View(o); if (c == null) continue; }
                 if (Blocks(c, o.halfL, o.axis, o.road, o.dir, o.turning, o.arriveT, o.goAt, o.turn < 0 && o.plannedFor == cross))
-                { if (forEgo) WhyHeld = $"{o.axis} r{o.road} d{o.dir} kind {o.kind} at ({c.X - X:0.0},{c.Z - Z:0.0}) v {c.V:0.0} turning {o.turning} goAt {o.goAt} arrive {o.arriveT:0.0}"; return false; }
+                { if (forEgo || self == explainFor) WhyHeld = $"{o.axis} r{o.road} d{o.dir} kind {o.kind} at ({c.X - X:0.0},{c.Z - Z:0.0}) v {c.V:0.0} turning {o.turning} goAt {o.goAt} arrive {o.arriveT:0.0}"; return false; }
             }
             // Where the ego car cannot see along the main road, a car could be coming at the limit, unseen.
             if (forEgo && Autopilot.View != null)
@@ -1611,6 +1611,8 @@ namespace OctoDrive
         public float egoArriveT = -1f; public bool egoTurning;
         /// <summary>What last held the ego car at a side road's line (for tests).</summary>
         public string WhyHeld = "";
+        /// <summary>A traffic car whose reason for waiting at a side road's line goes to WhyHeld too (for tests).</summary>
+        public object explainFor;
 
         bool JunctionBusy(Npc n, int k)
         {

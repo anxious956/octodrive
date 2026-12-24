@@ -26,13 +26,56 @@ geliyor, yanlış yöne kırıyor. Ölçü sahte sürücülerle sınandı (4 sü
 
 | Direksiyondaki | Müdahale başına metre |
 |---|---|
-| Otopilotun kendi cevabı (tavan) | 1.409 |
-| Hiç kalkmayan | 118 |
-| Model yok (taban) | 33 |
-| Hiç fren yapmayan | 22 |
+| Otopilotun kendi cevabı (tavan) | 947 |
+| Hiç kalkmayan | 131 |
+| Model yok (taban) | 37 |
+| Hiç fren yapmayan | 21 |
 
 İlk nesilde siren, DUR, YOL VER ve göbek otopilotun işidir: model bunlarda eğitilmez, müdahale sayılmaz,
 süresi ayrı yazılır, ekranda "AUTOPILOT'S PART" görünür. Şerit değiştirme ayrı bir komuttur (sol/sağ).
+
+### İkinci öğrenci: sayılardan süren model (Unity'siz)
+
+Kamera modeli kayıt ve test için Unity ister (9 GB bellek); bu bilgisayarda o çoğu zaman yok. O yüzden ikinci bir
+öğrenci var: resme değil arabanın **algıladığı 62 sayıya** bakar (yolun 5–16 m ilerideki kıvrımı, hız ve izin
+verilen hız, öndeki araç, yolundaki ve yoluna yaklaşan yaya, ışık, çizgi, geçit, karşıdan gelen aracın kaç saniye
+uzakta olduğu, her biri için "durmak için ne kadar sert fren gerekir"). Kararı (ne kadar gaz, ne kadar fren, ne
+kadar direksiyon) kendi verir; girdilerin hiçbiri otopilotun cevabı değildir.
+
+- `unity/Assets/OctoDrive/Scripts/Planner.cs` — girdiler (`Scene.Features`) ve ağ (`PlannerNet`, saf C#).
+- `train/train_planner.py` — yalnızca numpy; 2×128 nöron, pedal için 8 "neden" çıkışının en küçüğü.
+- `tools/headless/plan_loop.sh` — kayıt → eğitim → 16 test sürüşü → kendi sürerken kayıt (DAgger) → ... → sınav.
+  5 tur yaklaşık bir saat, Unity kapalı.
+- `tools/plan_report.py` → `train/planner/report.html`.
+- Oyunda: kamera modeli yoksa `I` tuşu bu modeli kullanır (`Resources/planner.bytes`).
+
+Ölçüm (24 Aralık 2026, `plan_loop.sh` 5 tur; 16 test sürüşü × 5 dk, trafiği ve rotaları eğitimde yok):
+
+| Direksiyondaki | Müdahale başına metre | Müdahale (yaklaşık 21 km'de) |
+|---|---|---|
+| Model yok | 22 | 408 (9 km'de) |
+| Tur 0 (yalnızca otopilotu izledi, 160 dk) | 330 | 66 |
+| Tur 1 (+ kendi sürdüğü 160 dk) | 541 | 40 |
+| Tur 2 | 718 | 29 |
+| Tur 3 | 1.132 | 19 |
+| Tur 4 | 842 | 25 |
+| Otopilotun kendi cevabı (bu ölçünün tavanı) | 1.429 | 15 |
+
+- Tur 3 ile 4 arasındaki fark şans payında: hiç kullanılmamış 32 sürüşte tur 3 887 m, tur 4 850 m. Dürüst sayı
+  **yaklaşık 850–890 m**; eğri tur 3'te düzleşiyor.
+- Güvenlik şoförüyle 21 km'lik her ölçümde kaza 0. **Tek başına** (kimse direksiyonu almıyor, öğretilmediği
+  yerlerde de kendi sürüyor) 16 test sürüşünde 18,8 km, kaza 0.
+- Sınav (3 form): güvenlik şoförüyle ortalama 90,2 (öğretilen istasyonlarda 85,1); tek başına 80,7 ve **kaldı**:
+  dur komutunu ve DUR levhasını tanımıyor (ikisi de henüz girdilerinde yok). Zayıf istasyonları: durakta otobüs
+  (kalkmıyor), öndeki araç sert fren yapınca (geç fren).
+- Kalan müdahalelerin çoğu: sola dönüşte karşıdan gelen araç, dönen aracın arkasında bekleme, şeritte 0,8 m kayma
+  (otopilotun kendi cevabında da 8 kez oluyor).
+
+Modelin kaçırdığı frenleri bulmanın yolu: `plan_try.sh` her "fren yapmadı" müdahalesinde otopilotun **neye**
+fren yaptığını yazar (o araç olmasa fren yapmayacağı araç). Böyle bulunanlar: şerit çizgisinde giden motosiklet,
+arkası dolu geçidi boş bırakmak, duran aracın çevresinden kısa şerit değiştirme, sola dönerken karşıdan gelenin
+kalkışta hızlanacağı. Bir de ölçüm kusuru: model saniyede 5 cevap verir; dönüş iki cevabın arasında başlayınca
+tam kırık direksiyonla bile 1,5 m açılıyordu. Artık dönüş başladığı anda da cevap verir.
 
 ## 2. Ehliyet sınavı (yapıldı)
 
@@ -86,6 +129,11 @@ girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/
 
 ## 3. Sonraki büyük adımlar
 
+- **Bilinen trafik kusuru**: ana yoldaki araçlar, kavşağın öbür yanındaki geçitte yaya varken kavşağın içinde
+  duruyor ve DUR'lu yan yolu kapatıyor (bir sürüşte 103 sn). "Kendi çizgisinde beklesin" kuralı denendi: o sürüşü
+  46 sn'ye indirdi ama başka kavşakları kötüleştirdi (en uzun duruş gündüz 67 → 81 sn, gece 45 → 122 sn), geri
+  alındı. Kuyruğu görmek için: `QROAD` (tools/headless/README.md).
+
 - **Modelin gözü**: kutular zaten kaydediliyor → nesne tespiti eğit, araç ekranında "simülasyonun bildiğini"
   değil **modelin gördüğünü** göster.
 - **Öğrenme eğrisi sayfası**: `tools/learn_report.py` nesilleri, tabanı, müdahale sebeplerini ve sınav
@@ -99,7 +147,8 @@ girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/
 
 ## 4. Kurallar
 
-- Sayılar dürüst raporlanır: test sürüşlerinin trafiği ve rotaları eğitimde hiç kullanılmaz (301–308);
+- Sayılar dürüst raporlanır: test sürüşlerinin trafiği ve rotaları eğitimde hiç kullanılmaz (301–308; sayılardan
+  süren modelde eğitim 1001–1040 ve 2001–2340, test 9001–9016, sağlama 9101–9132);
   216–218 eğitim sırasında en iyi turu seçmek içindir, test değildir. Şehrin sokakları her sürüşte aynıdır.
 - Kaza 0 hedefi model için değil, güvenlik şoförüyle birlikte sistemin tamamı için.
 - Bu bilgisayarda aynı anda tek ağır iş: Unity kaydı ya da eğitim (bellek yetmiyor).
