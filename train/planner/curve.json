@@ -279,5 +279,30 @@
   "share": 100,
   "crashes": 0,
   "reasons": {}
+ },
+ "untouched": {
+  "km": 39.34,
+  "takes": 57,
+  "metres": 690,
+  "share": 98,
+  "crashes": 0,
+  "reasons": {
+   "leaving its lane": 21,
+   "not braking": 25,
+   "not moving": 5,
+   "too fast for the turn": 1,
+   "leaving its turn": 5
+  }
+ },
+ "untouched_echo": {
+  "km": 38.87,
+  "takes": 32,
+  "metres": 1215,
+  "share": 99,
+  "crashes": 0,
+  "reasons": {
+   "leaving its lane": 16,
+   "leaving its turn": 16
+  }
  }
 }

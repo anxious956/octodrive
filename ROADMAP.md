@@ -61,8 +61,11 @@ kadar direksiyon) kendi verir; girdilerin hiçbiri otopilotun cevabı değildir.
 | Tur 4 | 842 | 25 |
 | Otopilotun kendi cevabı (bu ölçünün tavanı) | 1.429 | 15 |
 
-- Tur 3 ile 4 arasındaki fark şans payında: hiç kullanılmamış 32 sürüşte tur 3 887 m, tur 4 850 m. Dürüst sayı
-  **yaklaşık 850–890 m**; eğri tur 3'te düzleşiyor.
+- Tur 3 ile 4 arasındaki fark şans payında: eğitimde kullanılmamış başka 32 sürüşte tur 3 887 m, tur 4 850 m;
+  eğri tur 3'te düzleşiyor.
+- Girdiler test sürüşlerindeki hatalara bakılarak seçildi, o yüzden son model o ana dek hiç bakılmamış üçüncü
+  bir kümede de ölçüldü (9201–9232, 39 km): **690 m**; aynı sürüşlerde otopilotun kendi cevabı 1.215 m. En dürüst
+  sayı bu: model, bu ölçünün tavanının yaklaşık **%57**'sinde.
 - Güvenlik şoförüyle 21 km'lik her ölçümde kaza 0. **Tek başına** (kimse direksiyonu almıyor, öğretilmediği
   yerlerde de kendi sürüyor) 16 test sürüşünde 18,8 km, kaza 0.
 - Sınav (3 form): güvenlik şoförüyle ortalama 90,2 (öğretilen istasyonlarda 85,1); tek başına 80,7 ve **kaldı**:
@@ -148,7 +151,7 @@ girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/
 ## 4. Kurallar
 
 - Sayılar dürüst raporlanır: test sürüşlerinin trafiği ve rotaları eğitimde hiç kullanılmaz (301–308; sayılardan
-  süren modelde eğitim 1001–1040 ve 2001–2340, test 9001–9016, sağlama 9101–9132);
+  süren modelde eğitim 1001–1040 ve 2001–2340, test 9001–9016, sağlama 9101–9132 ve 9201–9232);
   216–218 eğitim sırasında en iyi turu seçmek içindir, test değildir. Şehrin sokakları her sürüşte aynıdır.
 - Kaza 0 hedefi model için değil, güvenlik şoförüyle birlikte sistemin tamamı için.
 - Bu bilgisayarda aynı anda tek ağır iş: Unity kaydı ya da eğitim (bellek yetmiyor).

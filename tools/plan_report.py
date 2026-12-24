@@ -68,7 +68,9 @@ def gather():
     # Fresh drives (32, never used for anything) for the last rounds, and the last model with no safety driver.
     fresh = {str(r["round"]): drives(f"v{r['round']}") for r in rounds if drives(f"v{r['round']}")}
     return {"rounds": rounds, "exam": exam, "none": drives("refnone"), "echo": drives("refecho"), "fresh": fresh,
-            "alone": drives(f"alone{len(rounds) - 1}") if rounds else None}
+            "alone": drives(f"alone{len(rounds) - 1}") if rounds else None,
+            # A third set, not looked at until the inputs were settled: the last model, and the autopilot's own answers.
+            "untouched": drives(f"w{len(rounds) - 1}") if rounds else None, "untouched_echo": drives("wecho")}
 
 
 def esc(x):
@@ -125,11 +127,15 @@ def page(c):
         parts.append("<h2>Her tur neyle öğretildi</h2><p class='note'>Tur 0 yalnızca otopilotun sürüşünü izledi. Sonraki her tur, bir önceki modelin kendi sürdüğü 160 dakikayı da gördü: model nereye gittiyse, otopilot orada ne yapardı (DAgger). Hatalar, eğitime hiç girmeyen satırlarda ölçüldü.</p>"
                      "<table><tr><th>Tur</th><th class='n'>Toplam an</th><th class='n'>Modelin sürdüğü</th><th class='n'>Direksiyon hatası</th><th class='n'>Pedal hatası (m/s²)</th><th class='n'>Yakalanan fren</th><th class='n'>Öğrenirken sürdüğü</th></tr>" + rows + "</table>")
     fresh, alone = c.get("fresh") or {}, c.get("alone")
-    if fresh or alone:
+    if fresh or alone or c.get('untouched'):
         rows = "".join(f"<tr><td>tur {k}, güvenlik şoförüyle, 32 yeni sürüş</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>" for k, v in sorted(fresh.items()))
+        for key, label in (("untouched", f"tur {rounds[-1]['round']}, güvenlik şoförüyle, hiç bakılmamış 32 sürüş"), ("untouched_echo", "otopilotun kendi cevabı, aynı 32 sürüş")):
+            v = c.get(key)
+            if v:
+                rows += f"<tr><td>{label}</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>"
         if alone:
             rows += f"<tr><td>tur {rounds[-1]['round']}, tek başına (güvenlik şoförü yok), 16 test sürüşü</td><td class='n'>{num(alone['km'], 1)} km</td><td class='n'>–</td><td class='n'>–</td><td class='n'>{alone['crashes']}</td></tr>"
-        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 19 müdahale ile 25 müdahale arasındaki fark şans payının içinde. O yüzden son turlar, hiçbir şey için kullanılmamış 32 sürüşte bir daha ölçüldü. Son satır modelin tek başına sürüşü: kimse direksiyonu almaz, öğretilmediği yerlerde de (siren, DUR, göbek) kendi sürer.</p>"
+        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 19 müdahale ile 25 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü. Girdiler test sürüşlerindeki hatalara bakılarak seçildiği için son model, o ana dek hiç bakılmamış üçüncü bir kümede de ölçüldü: en dürüst sayı odur. Son satır modelin tek başına sürüşü: kimse direksiyonu almaz, öğretilmediği yerlerde de (siren, DUR, göbek) kendi sürer.</p>"
                      f"<table class='wrap'><tr><th>Ölçüm</th><th class='n'>Yol</th><th class='n'>Müdahale</th><th class='n'>Müdahale başına</th><th class='n'>Kaza</th></tr>{rows}</table>")
     ex = c.get("exam", {})
     if ex:
