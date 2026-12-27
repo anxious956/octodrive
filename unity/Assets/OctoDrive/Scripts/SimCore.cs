@@ -2722,7 +2722,7 @@ namespace OctoDrive
         /// a model to guess (the critic, round 18). Not counted as takeovers, not trained on, and said on screen.</summary>
         public string ExpertOnly()
         {
-            if (stopNow) return "stop command";
+            if (stopNow && !modelStops) return "stop command";
             if (sirenBehind < 110f) return "siren behind";
             float s = route.Along(ego.x, ego.z);
             int k = plan.active ? plan.at : -1;
@@ -2733,13 +2733,18 @@ namespace OctoDrive
             }
             if (k < 0) return null;
             if (Round.On(route.axis, route.road, k)) return "roundabout";
-            return Signals.SideRoad(route.axis, route.road, k, out bool dur) ? (dur ? "DUR sign" : "YOL VER sign") : null;
+            return !modelSigns && Signals.SideRoad(route.axis, route.road, k, out bool dur) ? (dur ? "DUR sign" : "YOL VER sign") : null;
         }
         /// <summary>Is this reason for the autopilot having the car one of its own parts (ExpertOnly), not a fault of the model's?</summary>
         public static bool OwnPart(string why) => why == "siren behind" || why == "roundabout" || why == "stop command" || why != null && why.EndsWith(" sign");
         /// <summary>Told to stop there and then (the exam's emergency stop): the autopilot brakes as hard as is safe
         /// with a dry or wet road, and stands until this is taken back.</summary>
         public bool stopNow;
+        /// <summary>The model is given the word to stop (the planner model is), so stopping on it is the model's to do.</summary>
+        public bool modelStops;
+        /// <summary>The model is shown a side road's line as the autopilot takes it (where to stop, when it has stood
+        /// its second, how far to roll up and look), so DUR and YOL VER are the model's to drive.</summary>
+        public bool modelSigns;
         /// <summary>Seconds the autopilot drove its own parts (ExpertOnly) while the model had the car.</summary>
         public float ownTime;
         public bool ModelHasIt => modelDrives && !manual && guardT <= 0f && time - modelStamp < 0.6f;

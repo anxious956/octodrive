@@ -26,6 +26,9 @@ namespace OctoDrive
         /// <summary>The stations a model of the first generation is not taught: DUR sign, roundabout, ambulance, and
         /// stopping when told to (it is not given the word).</summary>
         static readonly int[] UNTAUGHT = { 3, 4, 6, 14 };
+        /// <summary>The driver at the wheel is a model that is given the word to stop: that station is its own.</summary>
+        bool stopTaught, signsTaught;
+        bool NotTaught(int station) => Array.IndexOf(UNTAUGHT, station) >= 0 && !(station == 14 && stopTaught) && !(station == 3 && signsTaught);
 
         public const int STATIONS = 15;
         public static readonly string[] Names =
@@ -97,7 +100,7 @@ namespace OctoDrive
             if (turn != 0) { turnAt = s.plan.at; nextRoad = s.plan.next.road; nextDir = s.plan.next.dir; }
             c0 = s.crashes; tch0 = s.touches; red0 = s.redRuns; dur0 = s.durRuns; pri0 = s.priorityRuns; rr0 = s.roundRuns; ev0 = s.evNoYield; tk0 = s.takeovers;
             bump0 = s.lastBump; t0 = s.time; brakeT = kerbT = -9f;
-            durOver0 = s.durOver; mt0 = s.modelTime; gt0 = s.guardTime; own0 = s.ownTime;
+            stopTaught = s.modelStops; signsTaught = s.modelSigns; durOver0 = s.durOver; mt0 = s.modelTime; gt0 = s.guardTime; own0 = s.ownTime;
             results[st] = new Result { name = Names[st] };
             s.afterStep = dt => After(dt);
             return true;
@@ -451,7 +454,7 @@ namespace OctoDrive
             if (s.modelDrives)
             {
                 float mt = s.modelTime - mt0, gt = s.guardTime - gt0, own = s.ownTime - own0;
-                r.untaught = Array.IndexOf(UNTAUGHT, station) >= 0 || !s.modelAlone && own > 0.2f * Mathf.Max(1f, r.seconds);
+                r.untaught = NotTaught(station) || !s.modelAlone && own > 0.2f * Mathf.Max(1f, r.seconds);
                 r.helped = r.untaught && !s.modelAlone;
                 if (!s.modelAlone && finished && !grave && mt + gt > 1f && gt > 0.5f)
                 {
@@ -697,7 +700,7 @@ namespace OctoDrive
                 float sum = 0f; int n = 0;
                 for (int i = 0; i < STATIONS; i++)
                 {
-                    if (results[i] != null ? results[i].untaught : Array.IndexOf(UNTAUGHT, i) >= 0) continue;
+                    if (results[i] != null ? results[i].untaught : NotTaught(i)) continue;
                     n++; if (results[i] != null) sum += results[i].points;
                 }
                 return n == 0 ? 0f : sum / n * 10f;

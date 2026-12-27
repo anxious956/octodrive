@@ -19,6 +19,13 @@ DRIVE = re.compile(r"PLAN drive: ([\d.]+) km by it, (\d+) takeovers = \d+ m a ta
 SUM = re.compile(r"PLANSUM ([\d.]+) (\d+) ([\d.]+) ([\d.]+) ([\d.]+) (\d+) (\d+)")
 TAUGHT = re.compile(r"on the stations a model is taught ([\d.]+) / 100")
 TOTAL = re.compile(r"^\s+([\d.]+) / 100\s+(\S.*)$", re.M)
+FIRST = re.compile(r"^FIRST (\d+) (\d+) (\d+) (\S+) (.+)$", re.M)
+STATION = re.compile(r"^\s+(\d+)\s+(\S.*?)\s+([\d.]+) / 10\b(.*)$", re.M)
+FAULT = {"went through a red light": "kırmızıda geçti", "did not stop at a DUR sign": "DUR'da durmadı", "pulled out in front of a car": "bir arabanın önüne çıktı",
+         "stood 20 s with the way clear": "önü boşken 20 sn durdu", "drove into a person": "insana çarptı", "drove into a dog": "köpeğe çarptı",
+         "drove into a cat": "kediye çarptı", "drove into a cyclist": "bisikletliye çarptı", "drove into a motorbike": "motosiklete çarptı"}
+NAMES = {1: "Kırmızı ışık", 2: "Yaya geçidi", 3: "Okul bölgesi", 4: "DUR levhası", 5: "Göbek", 6: "Yol çalışması", 7: "Arkadan ambulans", 8: "Durakta otobüs",
+         9: "Yola fırlayan köpek", 10: "Işıkta sola dönüş", 11: "Sağa dönüş, yayalar", 12: "Gece", 13: "Öndeki araç ani fren", 14: "Sarı ışık", 15: "Acil duruş"}
 TR = {"not braking": "fren yapmadı", "not moving": "kalkmadı", "leaving its lane": "şeridinden çıktı", "leaving its turn": "dönüşten çıktı",
       "too fast for the turn": "dönüşe hızlı girdi", "steering away": "direksiyonu kırdı", "no answer from the model": "model cevap vermedi",
       "backing up": "geri manevra (otopilotun işi)", "too close": "çok yaklaştı"}
@@ -44,6 +51,57 @@ def drives(tag):
             "share": round(100 * wheel / (wheel + guard + 1e-3)), "crashes": crashes, "reasons": reasons}
 
 
+# The 69 inputs by what they are: the critic's point is that a model fed the autopilot's own judgements is partly a
+# copy of it, so the page says which inputs are which.
+KINDS = [
+    ("Gözlem", "sensörün verebileceği ham bilgi", "0-6, 10-20, 23, 27, 34, 62, 67",
+     "yolun 5–16 m ilerideki kıvrımı, hız ve izin verilen hız, öndeki aracın uzaklığı ve hızı, yoldaki ve yola yakın yaya, çizgiye uzaklık, ışığın rengi, levha, geçide uzaklık, görüş, dur komutu"),
+    ("Rota ve manevra", "simülasyonun kararı: nereye gidileceği, hangi dönüş, hangi şerit", "7-9, 28-33, 60",
+     "dönüşte mi, hangi yana, dönüşe uzaklık, komut (sol / düz / sağ / şerit değiştir), hedefe uzaklık, dönmek için kaç saniyedir bekliyor"),
+    ("Gözlemden hesap", "ham bilgiden sabit bir formülle", "35-54, 58, 59",
+     "her engel için «durmak ne kadar sert fren ister» (v² / 2·mesafe) ve «tam önünde mi» (3 m içinde); dönüş ve göbek için hız fazlası"),
+    ("Otopilotun yargısı", "otopilotun kendi kuralının sonucu, hazır verilir", "21, 22, 24-26, 55-57, 61, 63-66, 68",
+     "kavşak dolu, kavşağın ötesinde yer yok, karşıdan gelen kaç saniye uzakta (otopilotun saydığı araçlar), dönüşten sonra yer yok, dönüşün geçidinde biri var, boş bırakılacak geçit, karşıdaki sola dönen önce geçer, çizgiyi geçmiş bekliyor, levhada bakmak için ilerleme, saniyesini durdu"),
+]
+
+
+def span(text):
+    n = 0
+    for part in text.split(","):
+        a, _, b = part.strip().partition("-")
+        n += int(b or a) - int(a) + 1
+    return n
+
+
+def firsts(tag):
+    """Drives alone, each ended at its first serious fault: how far each got and what the fault was."""
+    rows = []
+    for f in sorted(data.glob(f"{tag}_*.log")):
+        for seed, m, sec, part, what in FIRST.findall(f.read_text(encoding="utf-8", errors="replace")):
+            rows.append({"seed": int(seed), "m": int(m), "s": int(sec), "part": part, "fault": None if what.strip() == "none" else what.strip()})
+    if not rows:
+        return None
+    faults = {}
+    for r in rows:
+        if r["fault"]:
+            key = ("crashed" if r["fault"].startswith("crashed") else r["fault"]) + ("|untaught" if r["part"] == "untaught" else "")
+            faults[key] = faults.get(key, 0) + 1
+    km = sum(r["m"] for r in rows) / 1000
+    n = sum(1 for r in rows if r["fault"])
+    clean = sorted(r["m"] for r in rows)
+    return {"drives": len(rows), "km": round(km, 1), "hours": round(sum(r["s"] for r in rows) / 3600, 1), "faulted": n,
+            "km_per_fault": round(km / n, 1) if n else None, "median_m": clean[len(clean) // 2], "faults": faults}
+
+
+def stations(text):
+    """Per station over the forms of one exam file: the marks, and how often it was not finished or failed outright."""
+    got = {}
+    for k, _, marks, rest in STATION.findall(text):
+        g = got.setdefault(int(k), {"marks": [], "unfinished": 0})
+        g["marks"].append(float(marks)); g["unfinished"] += "not finished" in rest
+    return {k: v for k, v in sorted(got.items())}
+
+
 def gather():
     rounds = []
     k = 0
@@ -63,11 +121,12 @@ def gather():
         if f.exists():
             text = f.read_text(encoding="utf-8", errors="replace")
             t = TAUGHT.search(text)
-            exam[key] = {"taught": float(t.group(1)) if t else None, "forms": [[float(a), b.strip()] for a, b in TOTAL.findall(text)]}
+            exam[key] = {"taught": float(t.group(1)) if t else None, "forms": [[float(a), b.strip()] for a, b in TOTAL.findall(text)], "stations": stations(text)}
     # The same 16 drives with no model at all, and with the autopilot's own answers standing in for one.
     # Fresh drives (32, never used for anything) for the last rounds, and the last model with no safety driver.
     fresh = {str(r["round"]): drives(f"v{r['round']}") for r in rounds if drives(f"v{r['round']}")}
-    return {"rounds": rounds, "exam": exam, "none": drives("refnone"), "echo": drives("refecho"), "fresh": fresh,
+    return {"rounds": rounds, "exam": exam, "none": drives("refnone"), "echo": drives("refecho"), "formula": drives("refformula"), "fresh": fresh,
+            "first": firsts("first"), "first_echo": firsts("firstecho"),
             "alone": drives(f"alone{len(rounds) - 1}") if rounds else None,
             # A third set, not looked at until the inputs were settled: the last model, and the autopilot's own answers.
             "untouched": drives(f"w{len(rounds) - 1}") if rounds else None, "untouched_echo": drives("wecho")}
@@ -110,9 +169,12 @@ def page(c):
         none, echo = c.get("none"), c.get("echo")
         chart = [("model yok (düz, gazsız)", none["metres"], f" ({none['km']:.2f} km, {none['takes']} müdahale)", True)] if none else []
         chart += [(f"tur {r['round']}", r["test"]["metres"], f" ({num(r['test']['km'], 1)} km, {r['test']['takes']} müdahale)", False) for r in rounds]
+        if c.get("formula"):
+            fo = c["formula"]
+            chart.append(("elle kural (ağ yok)", fo["metres"], f" ({fo['km']:.2f} km, {fo['takes']} müdahale; aynı girdilerle, öğrenme olmadan)", True))
         if echo:
             chart.append(("otopilotun kendi cevabı", echo["metres"], f" ({echo['km']:.2f} km, {echo['takes']} müdahale; bu ölçümün tavanı: güvenlik şoförü kendi cevabını da ara sıra geri alır)", True))
-        parts.append("<h2>Turlar: müdahale başına metre</h2><p class='note'>Her tur aynı 16 test sürüşünde ölçüldü (5'er dakika; trafiği ve yayaları eğitimde hiç kullanılmadı, sokaklar aynı şehir). Büyük olan iyi. Gri çubuklar karşılaştırma içindir.</p>" + bars(chart))
+        parts.append("<h2>Turlar: müdahale başına metre</h2><p class='note'>Her tur aynı 16 test sürüşünde ölçüldü (5'er dakika; trafiği ve yayaları eğitimde hiç kullanılmadı, sokaklar aynı şehir; dakikada yaklaşık bir kez dur komutu verilir). Büyük olan iyi. Gri çubuklar karşılaştırma içindir.</p>" + bars(chart))
         names = sorted({n for r in rounds for n in r["test"]["reasons"]}, key=lambda n: -max(r["test"]["reasons"].get(n, 0) for r in rounds))
         head = "".join(f"<th class='n'>tur {r['round']}</th>" for r in rounds)
         body = "".join(f"<tr><td>{esc(TR.get(n, n))}</td>" + "".join(f"<td class='n'>{r['test']['reasons'].get(n, 0)}</td>" for r in rounds) + "</tr>" for n in names)
@@ -135,18 +197,47 @@ def page(c):
                 rows += f"<tr><td>{label}</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>"
         if alone:
             rows += f"<tr><td>tur {rounds[-1]['round']}, tek başına (güvenlik şoförü yok), 16 test sürüşü</td><td class='n'>{num(alone['km'], 1)} km</td><td class='n'>–</td><td class='n'>–</td><td class='n'>{alone['crashes']}</td></tr>"
-        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 19 müdahale ile 25 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü. Girdiler test sürüşlerindeki hatalara bakılarak seçildiği için son model, o ana dek hiç bakılmamış üçüncü bir kümede de ölçüldü: en dürüst sayı odur. Son satır modelin tek başına sürüşü: kimse direksiyonu almaz, öğretilmediği yerlerde de (siren, DUR, göbek) kendi sürer.</p>"
+        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 19 müdahale ile 25 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü. Girdiler test sürüşlerindeki hatalara bakılarak seçildiği için son model, o ana dek hiç bakılmamış üçüncü bir kümede de ölçüldü: en dürüst sayı odur. Son satır modelin tek başına sürüşü: kimse direksiyonu almaz, öğretilmediği yerlerde de (siren, göbek) kendi sürer.</p>"
                      f"<table class='wrap'><tr><th>Ölçüm</th><th class='n'>Yol</th><th class='n'>Müdahale</th><th class='n'>Müdahale başına</th><th class='n'>Kaza</th></tr>{rows}</table>")
+    fi = c.get("first")
+    if fi:
+        def line(label, v):
+            per = f"{num(v['km_per_fault'], 1)} km" if v["km_per_fault"] else "hata yok"
+            return (f"<tr><td>{label}</td><td class='n'>{v['drives']}</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['faulted']}</td>"
+                    f"<td class='n'>{per}</td><td class='n'>{num(v['median_m'] / 1000, 1)} km</td></tr>")
+        rows = line(f"tur {rounds[-1]['round']} modeli, tek başına", fi)
+        if c.get("first_echo"):
+            rows += line("otopilotun kendisi, aynı sürüşler", c["first_echo"])
+        kinds = ""
+        for key, n in sorted(fi["faults"].items(), key=lambda kv: -kv[1]):
+            what, _, part = key.partition("|")
+            kinds += f"<tr><td>{esc('kaza' if what == 'crashed' else FAULT.get(what, what))}</td><td>{'öğretilmediği bölümde (göbek, siren)' if part else 'kendi bölümünde'}</td><td class='n'>{n}</td></tr>"
+        parts.append("<h2>Tek başına: ilk ciddi hataya kadar</h2><p class='note'>Güvenlik şoförü yok; her sürüş ilk ciddi hatada biter (kaza, kırmızıda geçmek, insana ya da hayvana değmek, "
+                     "bir arabanın önüne çıkmak, DUR'da durmamak, önü boşken 20 sn kalkmamak) ya da 30 dakikada. Bu sürüşlerin trafiği başka hiçbir yerde kullanılmadı.</p>"
+                     f"<table class='wrap'><tr><th>Sürücü</th><th class='n'>Sürüş</th><th class='n'>Toplam yol</th><th class='n'>Hatayla biten</th><th class='n'>Ciddi hata başına</th><th class='n'>Ortanca sürüş</th></tr>{rows}</table>"
+                     + (f"<table style='margin-top:14px'><tr><th>İlk ciddi hata</th><th>Nerede</th><th class='n'>Kaç sürüşte</th></tr>{kinds}</table>" if kinds else ""))
+    rows = "".join(f"<tr><td>{esc(k)}</td><td class='n'>{span(idx)}</td><td>{esc(what)}: {esc(ex_)}</td></tr>" for k, what, idx, ex_ in KINDS)
+    total = sum(span(idx) for _, _, idx, _ in KINDS)
+    parts.append("<h2>Model neyi görüyor</h2><p class='note'>Girdilerin hepsi aynı türden değil. Son gruptakiler otopilotun kendi kurallarının sonucu: model oralarda kararı öğrenmez, verilen kararı uygulamayı öğrenir. "
+                 "Karşılaştırma için: aynı girdilerle bir saatte elle yazılmış kural (ağ yok) yukarıdaki grafikte gri çubuk olarak duruyor.</p>"
+                 f"<table class='wrap'><tr><th>Tür</th><th class='n'>Sayı</th><th>Ne</th></tr>{rows}<tr><td>Toplam</td><td class='n'>{total}</td><td></td></tr></table>")
     ex = c.get("exam", {})
     if ex:
         rows = ""
         for key, label in (("guarded", "Güvenlik şoförüyle"), ("alone", "Tek başına")):
             if key in ex:
-                forms = ", ".join(f"{a:g} ({'geçti' if b.startswith('PASSED') else 'tam sınav değil' if b.startswith('NOT A WHOLE') else 'tamamlanmadı' if b.startswith('NOT FINISHED') else 'kaldı'})" for a, b in ex[key]["forms"])
+                forms = ", ".join(f"{a:g} ({'geçti' if b.startswith('PASSED') else 'bazı istasyonları otopilot sürdü' if b.startswith('NOT A WHOLE') else 'tamamlanmadı' if b.startswith('NOT FINISHED') else 'kaldı'})" for a, b in ex[key]["forms"])
                 taught = ex[key]["taught"]
                 rows += f"<tr><td>{label}</td><td class='n'>{num(taught, 1) if taught is not None else '–'} / 100</td><td>{esc(forms)}</td></tr>"
-        parts.append("<h2>Ehliyet sınavı (son tur)</h2><p class='note'>15 istasyonluk sınavın 3 formu. DUR, göbek, ambulans ve dur komutu modele öğretilmiyor (oralarda otopilot sürer), o yüzden puan öğretilen istasyonlar üzerinden. Tek başına girdiğinde o istasyonlar da ona kalır ve dur komutunda ya da DUR levhasında durmadığı için sınavdan kalır; karşılaştırma: model yok 20, otopilotun kendi cevabı 96,5.</p>"
-                     f"<table><tr><th>Sürücü</th><th class='n'>Öğretilen istasyonlarda</th><th>Formlar (15 istasyonun tamamı, / 100)</th></tr>{rows}</table>")
+        weak = ""
+        st = ex.get("alone", {}).get("stations") or {}
+        for k, v in st.items():
+            if min(v["marks"]) < 10:
+                marks = ", ".join(f"{m:g}" for m in v["marks"])
+                weak += f"<tr><td>{k}. {esc(NAMES.get(k, ''))}{' (öğretilmedi)' if k in (5, 7) else ''}</td><td>{marks}</td><td class='n'>{v['unfinished'] or '–'}</td></tr>"
+        parts.append(f"<h2>Ehliyet sınavı (son tur)</h2><p class='note'>15 istasyonluk sınav: tek başına {len(ex.get('alone', {}).get('forms', []))} form, güvenlik şoförüyle {len(ex.get('guarded', {}).get('forms', []))} form. Göbek ve ambulans modele öğretilmiyor (güvenlik şoförüyle girdiğinde oralarda otopilot sürer; puan o yüzden öğretilen 13 istasyon üzerinden de yazılır). Tek başına girdiğinde hepsi ona kalır: asıl sınav odur.</p>"
+                     f"<table><tr><th>Sürücü</th><th class='n'>Öğretilen istasyonlarda</th><th>Formlar (15 istasyonun tamamı, / 100)</th></tr>{rows}</table>"
+                     + (f"<p class='note' style='margin-top:14px'>Tek başına tam puan alamadığı istasyonlar (her formdaki puanı, / 10):</p><table><tr><th>İstasyon</th><th>Puanlar</th><th class='n'>Bitiremediği form</th></tr>{weak}</table>" if weak else ""))
     return """<!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OctoDrive: sayılardan süren model</title>
@@ -168,7 +259,7 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
 code { background: var(--panel); padding: 1px 5px; border-radius: 4px; }
 </style></head><body><main>
 <h1>OctoDrive: sayılardan süren model</h1>
-<p class="note">Bu model kamera resmine bakmaz; arabanın algıladığını 62 sayı olarak alır (yolun kıvrımı, öndeki araç, ışık, yayalar, ne kadar sert fren gerektiği) ve direksiyonla pedalı verir. Unity gerekmeden öğrenir ve denenir. Otopilot güvenlik şoförüdür: model yanlış yapınca direksiyonu alır, bu bir müdahale sayılır. Siren, DUR, YOL VER ve göbek şimdilik otopilotun işi.</p>
+<p class="note">Bu model kamera resmine bakmaz; arabanın algıladığını 69 sayı olarak alır (yolun kıvrımı, öndeki araç, ışık, levha, yayalar, dur komutu; her biri için ne kadar sert fren gerektiği) ve direksiyonla pedalı verir. Unity gerekmeden öğrenir ve denenir. Otopilot güvenlik şoförüdür: model yanlış yapınca direksiyonu alır, bu bir müdahale sayılır. Sayılar otopilotun kendi kurallarıyla hazırlanır; rota, şerit değiştirme kararı ve dönüşe ya da ana yola ne zaman çıkılacağı da simülasyonundur. Model bunları uygulamayı öğrenir: ne kadar gaz, ne kadar fren, ne kadar direksiyon. Siren ve göbek şimdilik otopilotun işi.</p>
 """ + "\n".join(parts) + "\n</main></body></html>\n"
 
 

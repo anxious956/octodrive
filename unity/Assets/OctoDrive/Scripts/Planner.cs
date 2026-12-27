@@ -3,7 +3,11 @@
 // It is the "planner" half of a self-driving stack; the camera model is the end-to-end one. It needs no
 // rendering, so it can be taught and tested without Unity (tools/headless), and it runs in Play as well.
 //
-// What it is given is what the car observes, never what the autopilot decided: no feature is an answer.
+// What it is given is prepared with the autopilot's own rules of thumb: not only what a sensor would report
+// (a car 20 m ahead closing at 3 m/s) but also what the autopilot makes of it (how hard a stop there would be,
+// whether there is room past the junction, who of two left turners goes first). The route, the lane changes
+// and the moment a turn may begin are the autopilot's too; the model carries them out. What it learns is how
+// much wheel and pedal the whole of it calls for.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -13,7 +17,7 @@ namespace OctoDrive
     {
         /// <summary>How far ahead along its way the car looks for the bend of the road (metres).</summary>
         static readonly float[] LOOK = { 5f, 7f, 10f, 13f, 16f };
-        public const int N = 62;
+        public const int N = 69;
         /// <summary>Seconds between the model's answers.</summary>
         public const float EVERY = 0.2f;
         public static readonly string[] NAMES =
@@ -29,7 +33,12 @@ namespace OctoDrive
             "at the car ahead", "at the person", "at the line, not green", "at the crossing", "at where it is going", "brake for the turn's crossing",
             "brake for the turn's start", "at the turn's start", "at the turn's crossing",
             "brake to keep a crossing clear", "at a crossing to keep clear", "a short swing: its pace", "brake for what is dead ahead", "close dead ahead", "seconds waited to turn", "a left turner opposite goes first",
+            "told to stop", "over the line, light not green",
+            "sign: rolling up to look", "sign: pace to roll at", "sign: at its mark", "DUR sign", "stood its second at the sign",
         };
+
+        /// <summary>Rolling up to a mark at a walk: the pace wanted there against its own, and whether it is at the mark.</summary>
+        static void Roll(float[] f, float v, float want) { f[64] = 1f; f[65] = Mathf.Clamp(want - v, -1f, 1f); f[66] = want <= 0f ? 1f : 0f; }
 
         /// <summary>Where the car's way is `d` metres on from the point of it nearest the car, and which way it heads
         /// there: the lane (or the S of a lane change) on a straight road, the curve and then the new road in a turn.</summary>
@@ -139,12 +148,27 @@ namespace OctoDrive
 
             var stop = r.NextStop(along);
             bool line = stop.cross >= 0 && stop.dist < 90f;
+            float lineDist = stop.dist;
             f[15] = line ? Mathf.Clamp(stop.dist / 45f, 0f, 2f) : 2f;
             if (line)
             {
                 var light = r.LightAt(stop.cross, s.time);
                 f[16] = light == Light.Red ? 1f : 0f; f[17] = light == Light.Yellow ? 1f : 0f; f[18] = light == Light.Green ? 1f : 0f;
-                f[19] = Signals.SideRoad(r.axis, r.road, stop.cross, out _) || Round.On(r.axis, r.road, stop.cross) ? 1f : 0f;
+                bool side = Signals.SideRoad(r.axis, r.road, stop.cross, out bool dur);
+                f[19] = side || Round.On(r.axis, r.road, stop.cross) ? 1f : 0f;
+                // A side road's line (DUR, YOL VER) while it has not been let go: the car stops with its nose 0.8 m
+                // from the line, and once it has stood there (a full second at DUR) rolls up at a walk to 0.3 m, or
+                // past the line when something hides the main road, to look along it.
+                if (side)
+                {
+                    f[67] = dur ? 1f : 0f; f[68] = Autopilot.SideLineReady ? 1f : 0f;
+                    if (light == Light.Red)
+                    {
+                        float mark = Autopilot.SideLineReady ? (Autopilot.SideCreep > 0f ? -Autopilot.SideCreep : 0.3f) : 0.8f;
+                        lineDist = stop.dist + 1.5f - mark;
+                        if (stop.dist < 3f && v < 1f) Roll(f, v, stop.dist > mark + 0.05f ? Mathf.Min(0.8f, 0.9f * Mathf.Sqrt(stop.dist - mark)) : 0f);
+                    }
+                }
                 if (stop.dist < 15f)
                 {
                     float cx = r.axis == Axis.NS ? World.RoadPos(r.road) : World.RoadPos(stop.cross), cz = r.axis == Axis.NS ? World.RoadPos(stop.cross) : World.RoadPos(r.road);
@@ -207,6 +231,22 @@ namespace OctoDrive
             // (v²/2d, in sixths of a g and a bit), and how much over a speed it is. Still what is observed, not
             // what the autopilot answered: whether to brake for any of them is the model's to learn.
             f[34] = v < 0.3f ? 1f : 0f;
+            // Told to stop there and then (the exam's "STOP!").
+            f[62] = s.stopNow ? 1f : 0f;
+            // Its nose over a stop line but not yet in the junction, slow, and the light there not green (it crept
+            // over behind a car, or stopped late): the line is behind it and no longer its next stop, but it is not
+            // through.
+            if (v <= 2f)
+                for (int k = 0; k < World.N_ROADS; k++)
+                {
+                    float d = (World.RoadPos(k) - r.dir * World.STOP_DIST - along) * r.dir - World.CAR_HALF_L;
+                    if (d > -0.3f || d < -(World.STOP_DIST - World.HALF) || r.LightAt(k, s.time) == Light.Green) continue;
+                    // (Rolling on past a side road's line to see round what hides the main road: to its mark, at a walk.)
+                    if (Autopilot.SideLineReady && Autopilot.SideCreep > 0f && d > -Autopilot.SideCreep - 0.3f && Signals.SideRoad(r.axis, r.road, k, out _))
+                    { Roll(f, v, d > -Autopilot.SideCreep + 0.05f ? Mathf.Min(0.8f, 0.9f * Mathf.Sqrt(d + Autopilot.SideCreep)) : 0f); continue; }
+                    if (plan != null && plan.turn != 0 && plan.at == k) continue; // turning there: the turn's own inputs
+                    f[63] = 1f;
+                }
             f[35] = Mathf.Clamp((v - allowed) / 5f, -2f, 2f);
             if (!float.IsInfinity(carGap))
             {
@@ -216,7 +256,7 @@ namespace OctoDrive
                 f[37] = Mathf.Min(wanted * wanted / (gap * gap), 4f) / 2f;
             }
             if (!float.IsInfinity(manGap)) f[38] = Need(v, manGap - World.CAR_HALF_L);
-            if (line) { float need = Need(v, stop.dist); f[39] = need * f[16]; f[40] = need * f[17]; f[45] = need; }
+            if (line && f[64] == 0f) { float need = Need(v, lineDist); f[39] = need * f[16]; f[40] = need * f[17]; f[45] = need; }
             if (zebra < 60f) f[41] = Need(v, Mathf.Max(0f, zebra));
             if (toTurn && !turning && entry < 70f) { float turnV = plan.turn > 0 ? 4f : 6f; f[43] = Mathf.Clamp((v - Mathf.Sqrt(turnV * turnV + 3f * Mathf.Max(0f, entry - 6f))) / 5f, -2f, 2f); }
             if (!float.IsNaN(toRound) && !turning && toRound > -World.HALF - World.CAR_HALF_L && toRound < 60f)
@@ -224,7 +264,7 @@ namespace OctoDrive
             // Right at something (within 3 m of it, 1 when the bumper is 1.5 m off): what a standing car is held by.
             if (!float.IsInfinity(carGap)) f[46] = At(carGap + 1f - World.CAR_HALF_L);
             if (!float.IsInfinity(manGap)) f[47] = At(manGap - World.CAR_HALF_L);
-            if (line) f[48] = At(stop.dist) * (1f - f[18]);
+            if (line && f[64] == 0f) f[48] = At(lineDist) * (1f - f[18]);
             if (zebra < 60f) f[49] = At(zebra);
             if (f[33] < 2f) f[50] = At(f[33] * 35f + 1.5f);
             if (f[26] > 0f)
@@ -347,15 +387,16 @@ namespace OctoDrive
         /// <summary>The model's answer for the car as it is now.</summary>
         public Command Drive(Simulation s) { Scene.Features(s, feat); return Run(feat); }
 
-        float nextAt = -1f; bool wasTurning;
+        float nextAt = -1f; bool wasTurning, wasTold;
         /// <summary>Is it time for another answer? Five a second, as it was taught, and at once when its turn
         /// begins: a right turn is driven at full lock, and a fifth of a second late into one is a metre and a half
-        /// wide of it by its end, with the model steering exactly as the autopilot would.</summary>
-        public bool Due(Simulation s) => Due(s.time, s.plan != null && s.plan.active);
-        public bool Due(float time, bool turning)
+        /// wide of it by its end, with the model steering exactly as the autopilot would. And at once when it is
+        /// told to stop.</summary>
+        public bool Due(Simulation s) => Due(s.time, s.plan != null && s.plan.active, s.stopNow);
+        public bool Due(float time, bool turning, bool told = false)
         {
-            bool due = time >= nextAt - 1e-4f || time < nextAt - 1f || (turning && !wasTurning);
-            wasTurning = turning;
+            bool due = time >= nextAt - 1e-4f || time < nextAt - 1f || (turning && !wasTurning) || (told && !wasTold);
+            wasTurning = turning; wasTold = told;
             if (due) nextAt = time + Scene.EVERY;
             return due;
         }

@@ -213,11 +213,13 @@ namespace OctoDrive
                 for (uint tries = 0; tries < 40; tries++)
                 {
                     var s = MakeSim(seed + tries);
+                    s.modelStops = s.modelSigns = model == null && planner != null; // (before the station begins: it asks who is given the word)
                     if (!exam.Begin(s, st)) continue;
                     mood = exam.night ? Mood.Night : exam.rain ? Mood.Rain : Mood.Day;
                     Init(seed + tries, s);
                     sim.manual = hand; sim.manualCommand = default; steerInput = 0f;
                     sim.modelDrives = aiMode == ModelDriver.Mode.Drives && HasModel && !hand;
+                    sim.modelStops = sim.modelSigns = model == null && planner != null; // the planner model is given the word to stop and shown the sign lines; the camera model is not
                     examOverAt = -1f; accumulator = 0f; stationHand = hand;
                     exam.results[st].driver = DriverNow;
                     heardCrashes = sim.crashes; heardBump = sim.lastBump; // (not the new city's first step as a kerb struck)
@@ -359,6 +361,7 @@ namespace OctoDrive
             if (!HasModel) { aiMode = ModelDriver.Mode.Off; aiNote = Time.time; return; }
             aiMode = (ModelDriver.Mode)(((int)aiMode + 1) % 3);
             sim.modelDrives = aiMode == ModelDriver.Mode.Drives;
+            sim.modelStops = sim.modelSigns = model == null && planner != null;
             if (sim.modelDrives) { sim.manual = false; sim.takeovers = 0; sim.modelKm = sim.modelTime = sim.guardTime = 0f; }
         }
         float aiNote = -99f;
