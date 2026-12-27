@@ -1,26 +1,37 @@
 round 0
-on the rows held back: wheel off by 0.0079 rad, pedal by 0.28 m/s2; of 1289 brakings 95% braked within 1.5 m/s2 of the autopilot
-wrote ../../train/planner/planner_0.bytes (226.6 s)
-  test drives: 20.83 km, 80 takeovers, 260 m a takeover, at the wheel 95%, crashes 0
-  while learning: 38.65 km, 161 takeovers, 240 m a takeover, at the wheel 95%, crashes 0
+on the rows held back: wheel off by 0.0079 rad, pedal by 0.26 m/s2; of 1328 brakings 96% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_0.bytes (89.1 s)
+  test drives: 20.84 km, 63 takeovers, 331 m a takeover, at the wheel 96%, crashes 1
+  while learning: 40.45 km, 148 takeovers, 273 m a takeover, at the wheel 92%, crashes 2
 round 1
-on the rows held back: wheel off by 0.0066 rad, pedal by 0.24 m/s2; of 2722 brakings 99% braked within 1.5 m/s2 of the autopilot
-wrote ../../train/planner/planner_1.bytes (202.0 s)
-  test drives: 21.05 km, 47 takeovers, 448 m a takeover, at the wheel 97%, crashes 0
-  while learning: 43.46 km, 95 takeovers, 457 m a takeover, at the wheel 97%, crashes 1
+on the rows held back: wheel off by 0.0064 rad, pedal by 0.28 m/s2; of 2703 brakings 96% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_1.bytes (184.9 s)
+  test drives: 21.74 km, 52 takeovers, 418 m a takeover, at the wheel 96%, crashes 0
+  while learning: 42.93 km, 120 takeovers, 358 m a takeover, at the wheel 96%, crashes 3
 round 2
-on the rows held back: wheel off by 0.0064 rad, pedal by 0.21 m/s2; of 4104 brakings 98% braked within 1.5 m/s2 of the autopilot
-wrote ../../train/planner/planner_2.bytes (294.5 s)
-  test drives: 21.33 km, 35 takeovers, 609 m a takeover, at the wheel 97%, crashes 0
-  while learning: 41.38 km, 79 takeovers, 524 m a takeover, at the wheel 95%, crashes 1
+on the rows held back: wheel off by 0.0067 rad, pedal by 0.22 m/s2; of 3983 brakings 98% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_2.bytes (316.0 s)
+  test drives: 20.39 km, 39 takeovers, 523 m a takeover, at the wheel 97%, crashes 0
+  while learning: 44.46 km, 102 takeovers, 436 m a takeover, at the wheel 96%, crashes 1
 round 3
-on the rows held back: wheel off by 0.0060 rad, pedal by 0.20 m/s2; of 5335 brakings 99% braked within 1.5 m/s2 of the autopilot
-wrote ../../train/planner/planner_3.bytes (345.6 s)
-  test drives: 20.50 km, 30 takeovers, 683 m a takeover, at the wheel 98%, crashes 0
-  while learning: 43.65 km, 54 takeovers, 808 m a takeover, at the wheel 98%, crashes 0
+on the rows held back: wheel off by 0.0063 rad, pedal by 0.19 m/s2; of 5123 brakings 99% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_3.bytes (506.0 s)
+  test drives: 20.55 km, 38 takeovers, 541 m a takeover, at the wheel 98%, crashes 1
+  while learning: 42.51 km, 99 takeovers, 429 m a takeover, at the wheel 97%, crashes 0
 round 4
-on the rows held back: wheel off by 0.0059 rad, pedal by 0.17 m/s2; of 6937 brakings 99% braked within 1.5 m/s2 of the autopilot
-wrote ../../train/planner/planner_4.bytes (556.2 s)
-  test drives: 21.14 km, 28 takeovers, 755 m a takeover, at the wheel 98%, crashes 0
-exam, with the safety driver: EXAM, stand-in model planner, with the safety driver: on the stations a model is taught 92.4 / 100 EXAM forms 3: passed 0, mean 94.0 (pass: all 15 stations finished, nothing that fails the exam, 80 of 100, none under 5) 
-exam, alone: EXAM, stand-in model planner, alone: on the stations a model is taught 99.2 / 100 EXAM forms 3: passed 3, mean 98.4 (pass: all 15 stations finished, nothing that fails the exam, 80 of 100, none under 5) 
+on the rows held back: wheel off by 0.0055 rad, pedal by 0.17 m/s2; of 6279 brakings 99% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_4.bytes (733.1 s)
+  test drives: 22.00 km, 26 takeovers, 846 m a takeover, at the wheel 98%, crashes 0
+  while learning: 36.43 km, 113 takeovers, 322 m a takeover, at the wheel 96%, crashes 0
+round 5
+on the rows held back: wheel off by 0.0050 rad, pedal by 0.15 m/s2; of 8931 brakings 99% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_5.bytes (1133.5 s)
+  test drives: 21.64 km, 18 takeovers, 1202 m a takeover, at the wheel 99%, crashes 0
+  while learning: 40.35 km, 109 takeovers, 370 m a takeover, at the wheel 97%, crashes 0
+round 6
+on the rows held back: wheel off by 0.0050 rad, pedal by 0.15 m/s2; of 10255 brakings 99% braked within 1.5 m/s2 of the autopilot
+wrote ../../train/planner/planner_6.bytes (2336.5 s)
+  test drives: 21.21 km, 22 takeovers, 964 m a takeover, at the wheel 98%, crashes 1
+exam, with the safety driver: EXAM, stand-in model planner, with the safety driver: on the stations a model is taught 94.8 / 100 EXAM forms 3: passed 0, mean 95.2 (pass: all 15 stations finished, nothing that fails the exam, 80 of 100, none under 5) 
+exam, alone: EXAM, stand-in model planner, alone: on the stations a model is taught 99.3 / 100 EXAM forms 3: passed 3, mean 99.3 (pass: all 15 stations finished, nothing that fails the exam, 80 of 100, none under 5) 
+kept: round 5, chosen on 32 fresh drives (1154 m a takeover against 941 m for round 6); the exam lines above are round 6's. Round 5 alone: 10 of 10 exam forms, mean 99.8; 56.4 km a serious fault over 338 km; 950 m a takeover on the 32 drives not looked at before.

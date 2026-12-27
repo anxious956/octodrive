@@ -3,209 +3,282 @@
   {
    "round": 0,
    "test": {
-    "km": 20.83,
-    "takes": 80,
-    "metres": 260,
-    "share": 95,
-    "crashes": 0,
+    "km": 20.84,
+    "takes": 63,
+    "metres": 331,
+    "share": 96,
+    "crashes": 1,
     "reasons": {
-     "leaving its lane": 24,
-     "not braking": 45,
-     "not moving": 9,
-     "leaving its turn": 1,
-     "steering away": 1
+     "leaving its lane": 8,
+     "not braking": 51,
+     "too fast for the turn": 2,
+     "not moving": 2
     }
    },
    "learn": {
-    "km": 38.65,
-    "takes": 161,
-    "metres": 240,
-    "share": 95,
-    "crashes": 0,
+    "km": 40.45,
+    "takes": 148,
+    "metres": 273,
+    "share": 92,
+    "crashes": 2,
     "reasons": {
-     "leaving its lane": 44,
-     "not braking": 97,
-     "not moving": 15,
-     "leaving its turn": 3,
-     "too fast for the turn": 2
+     "leaving its lane": 62,
+     "not braking": 70,
+     "not moving": 12,
+     "leaving its turn": 1,
+     "too fast for the turn": 3
     }
    },
    "taught": {
-    "rows": 46048,
+    "rows": 45896,
     "files": 8,
     "model_rows": 0,
-    "steer_miss": 0.007892884314060211,
-    "accel_miss": 0.27620208263397217,
-    "brakes": 1289,
-    "brakes_caught": 0.9542280837858805,
-    "seconds": 226.6
+    "steer_miss": 0.007912037894129753,
+    "accel_miss": 0.2564278244972229,
+    "brakes": 1328,
+    "brakes_caught": 0.9570783132530121,
+    "seconds": 89.1
    }
   },
   {
    "round": 1,
    "test": {
-    "km": 21.05,
-    "takes": 47,
-    "metres": 448,
-    "share": 97,
+    "km": 21.74,
+    "takes": 52,
+    "metres": 418,
+    "share": 96,
     "crashes": 0,
     "reasons": {
-     "leaving its lane": 13,
-     "not braking": 30,
-     "leaving its turn": 1,
-     "not moving": 3
+     "leaving its lane": 5,
+     "not braking": 43,
+     "not moving": 4
     }
    },
    "learn": {
-    "km": 43.46,
-    "takes": 95,
-    "metres": 457,
-    "share": 97,
-    "crashes": 1,
+    "km": 42.93,
+    "takes": 120,
+    "metres": 358,
+    "share": 96,
+    "crashes": 3,
     "reasons": {
-     "leaving its lane": 21,
-     "not braking": 61,
-     "not moving": 10,
-     "leaving its turn": 3
+     "leaving its lane": 48,
+     "leaving its turn": 2,
+     "not braking": 69,
+     "too fast for the turn": 1
     }
    },
    "taught": {
-    "rows": 92603,
+    "rows": 92432,
     "files": 16,
-    "model_rows": 46555,
-    "steer_miss": 0.006607988383620977,
-    "accel_miss": 0.23908670246601105,
-    "brakes": 2722,
-    "brakes_caught": 0.9875091844232182,
-    "seconds": 202.0
+    "model_rows": 46536,
+    "steer_miss": 0.0064268591813743114,
+    "accel_miss": 0.2750723361968994,
+    "brakes": 2703,
+    "brakes_caught": 0.9641139474657787,
+    "seconds": 184.9
    }
   },
   {
    "round": 2,
    "test": {
-    "km": 21.33,
-    "takes": 35,
-    "metres": 609,
+    "km": 20.39,
+    "takes": 39,
+    "metres": 523,
     "share": 97,
     "crashes": 0,
     "reasons": {
-     "leaving its lane": 15,
-     "not braking": 15,
-     "not moving": 5
+     "leaving its lane": 3,
+     "not braking": 30,
+     "not moving": 4,
+     "leaving its turn": 2
     }
    },
    "learn": {
-    "km": 41.38,
-    "takes": 79,
-    "metres": 524,
-    "share": 95,
+    "km": 44.46,
+    "takes": 102,
+    "metres": 436,
+    "share": 96,
     "crashes": 1,
     "reasons": {
-     "leaving its lane": 28,
-     "not braking": 35,
-     "leaving its turn": 7,
-     "not moving": 9
+     "leaving its lane": 49,
+     "not braking": 39,
+     "not moving": 5,
+     "leaving its turn": 9
     }
    },
    "taught": {
-    "rows": 139905,
+    "rows": 139474,
     "files": 24,
-    "model_rows": 93857,
-    "steer_miss": 0.006363665219396353,
-    "accel_miss": 0.21277613937854767,
-    "brakes": 4104,
-    "brakes_caught": 0.979775828460039,
-    "seconds": 294.5
+    "model_rows": 93578,
+    "steer_miss": 0.006689843256026506,
+    "accel_miss": 0.22274217009544373,
+    "brakes": 3983,
+    "brakes_caught": 0.9786593020336429,
+    "seconds": 316.0
    }
   },
   {
    "round": 3,
    "test": {
-    "km": 20.5,
-    "takes": 30,
-    "metres": 683,
+    "km": 20.55,
+    "takes": 38,
+    "metres": 541,
     "share": 98,
-    "crashes": 0,
+    "crashes": 1,
     "reasons": {
-     "leaving its lane": 14,
-     "not braking": 13,
-     "leaving its turn": 1,
+     "leaving its lane": 6,
+     "not braking": 30,
      "not moving": 2
     }
    },
    "learn": {
-    "km": 43.65,
-    "takes": 54,
-    "metres": 808,
-    "share": 98,
+    "km": 42.51,
+    "takes": 99,
+    "metres": 429,
+    "share": 97,
     "crashes": 0,
     "reasons": {
-     "leaving its lane": 18,
-     "not braking": 30,
+     "leaving its lane": 40,
+     "not braking": 50,
+     "not moving": 5,
      "leaving its turn": 3,
-     "not moving": 3
+     "too fast for the turn": 1
     }
    },
    "taught": {
-    "rows": 186265,
+    "rows": 186194,
     "files": 32,
-    "model_rows": 140217,
-    "steer_miss": 0.005961163435131311,
-    "accel_miss": 0.19520100951194763,
-    "brakes": 5335,
-    "brakes_caught": 0.9885660731021556,
-    "seconds": 345.6
+    "model_rows": 140298,
+    "steer_miss": 0.00626599695533514,
+    "accel_miss": 0.18582023680210114,
+    "brakes": 5123,
+    "brakes_caught": 0.9898496974429045,
+    "seconds": 506.0
    }
   },
   {
    "round": 4,
    "test": {
-    "km": 21.14,
-    "takes": 28,
-    "metres": 755,
+    "km": 22.0,
+    "takes": 26,
+    "metres": 846,
     "share": 98,
     "crashes": 0,
     "reasons": {
-     "leaving its lane": 13,
-     "not braking": 13,
-     "not moving": 1,
-     "leaving its turn": 1
+     "leaving its lane": 6,
+     "not braking": 18,
+     "not moving": 2
+    }
+   },
+   "learn": {
+    "km": 36.43,
+    "takes": 113,
+    "metres": 322,
+    "share": 96,
+    "crashes": 0,
+    "reasons": {
+     "leaving its lane": 55,
+     "not braking": 35,
+     "leaving its turn": 5,
+     "not moving": 18
+    }
+   },
+   "taught": {
+    "rows": 233134,
+    "files": 40,
+    "model_rows": 187238,
+    "steer_miss": 0.005466359201818705,
+    "accel_miss": 0.1671929508447647,
+    "brakes": 6279,
+    "brakes_caught": 0.9907628603280777,
+    "seconds": 733.1
+   }
+  },
+  {
+   "round": 5,
+   "test": {
+    "km": 21.64,
+    "takes": 18,
+    "metres": 1202,
+    "share": 99,
+    "crashes": 0,
+    "reasons": {
+     "not braking": 15,
+     "leaving its lane": 3
+    }
+   },
+   "learn": {
+    "km": 40.35,
+    "takes": 109,
+    "metres": 370,
+    "share": 97,
+    "crashes": 0,
+    "reasons": {
+     "leaving its lane": 71,
+     "leaving its turn": 6,
+     "not braking": 32
+    }
+   },
+   "taught": {
+    "rows": 328451,
+    "files": 56,
+    "model_rows": 234700,
+    "steer_miss": 0.005042921286076307,
+    "accel_miss": 0.14912579953670502,
+    "brakes": 8931,
+    "brakes_caught": 0.9895868323815922,
+    "seconds": 1133.5
+   }
+  },
+  {
+   "round": 6,
+   "test": {
+    "km": 21.21,
+    "takes": 22,
+    "metres": 964,
+    "share": 98,
+    "crashes": 1,
+    "reasons": {
+     "leaving its lane": 4,
+     "leaving its turn": 2,
+     "not braking": 14,
+     "not moving": 2
     }
    },
    "learn": null,
    "taught": {
-    "rows": 233181,
-    "files": 40,
-    "model_rows": 187133,
-    "steer_miss": 0.005878538824617863,
-    "accel_miss": 0.1729869246482849,
-    "brakes": 6937,
-    "brakes_caught": 0.986161164768632,
-    "seconds": 556.2
+    "rows": 375587,
+    "files": 64,
+    "model_rows": 281836,
+    "steer_miss": 0.004971078597009182,
+    "accel_miss": 0.14712275564670563,
+    "brakes": 10255,
+    "brakes_caught": 0.9921014139444173,
+    "seconds": 2336.5
    }
   }
  ],
  "exam": {
   "guarded": {
-   "taught": 92.4,
+   "taught": 91.7,
    "forms": [
     [
-     94.0,
-     "NOT A WHOLE EXAM: 92 / 100 on the 12 stations the model was taught; the autopilot drove its parts of the other 3"
+     90.0,
+     "NOT A WHOLE EXAM: 90 / 100 on the 14 stations the model was taught; the autopilot drove its parts of the other 1"
     ],
     [
      93.0,
-     "NOT A WHOLE EXAM: 91 / 100 on the 12 stations the model was taught; the autopilot drove its parts of the other 3"
+     "NOT A WHOLE EXAM: 93 / 100 on the 14 stations the model was taught; the autopilot drove its parts of the other 1"
     ],
     [
-     95.0,
-     "NOT A WHOLE EXAM: 94 / 100 on the 12 stations the model was taught; the autopilot drove its parts of the other 3"
+     93.0,
+     "NOT A WHOLE EXAM: 93 / 100 on the 14 stations the model was taught; the autopilot drove its parts of the other 1"
     ]
    ],
    "stations": {
     "1": {
      "marks": [
-      10.0,
+      7.4,
       10.0,
       10.0
      ],
@@ -261,9 +334,9 @@
     },
     "8": {
      "marks": [
-      7.7,
-      10.0,
-      10.0
+      5.6,
+      7.4,
+      7.6
      ],
      "unfinished": 0
     },
@@ -278,7 +351,7 @@
     "10": {
      "marks": [
       10.0,
-      7.4,
+      10.0,
       10.0
      ],
      "unfinished": 0
@@ -286,7 +359,7 @@
     "11": {
      "marks": [
       6.8,
-      5.5,
+      6.8,
       10.0
      ],
      "unfinished": 0
@@ -301,9 +374,9 @@
     },
     "13": {
      "marks": [
-      6.2,
-      6.1,
-      6.1
+      10.0,
+      10.0,
+      10.0
      ],
      "unfinished": 0
     },
@@ -317,56 +390,56 @@
     },
     "15": {
      "marks": [
-      10.0,
-      10.0,
-      10.0
+      5.6,
+      5.6,
+      5.2
      ],
      "unfinished": 0
     }
    }
   },
   "alone": {
-   "taught": 99.0,
+   "taught": 99.8,
    "forms": [
     [
      100.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
-    ],
-    [
-     99.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
-    ],
-    [
-     97.0,
-     "PASSED   (on the 13 stations it was taught: 98 / 100)"
-    ],
-    [
-     93.0,
-     "FAILED: a fault that fails the exam   (on the 13 stations it was taught: 92 / 100)"
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
     ],
     [
      100.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
     ],
     [
-     99.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
-    ],
-    [
-     99.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
+     98.0,
+     "PASSED   (on the 14 stations it was taught: 98 / 100)"
     ],
     [
      100.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
     ],
     [
-     99.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
+     100.0,
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
     ],
     [
-     99.0,
-     "PASSED   (on the 13 stations it was taught: 100 / 100)"
+     100.0,
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
+    ],
+    [
+     100.0,
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
+    ],
+    [
+     100.0,
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
+    ],
+    [
+     100.0,
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
+    ],
+    [
+     100.0,
+     "PASSED   (on the 14 stations it was taught: 100 / 100)"
     ]
    ],
    "stations": {
@@ -433,15 +506,15 @@
     "5": {
      "marks": [
       10.0,
-      8.0,
-      8.0,
       10.0,
       10.0,
-      8.0,
-      8.0,
       10.0,
-      8.0,
-      8.0
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0,
+      10.0
      ],
      "unfinished": 0
     },
@@ -480,7 +553,7 @@
       10.0,
       10.0,
       10.0,
-      0.0,
+      10.0,
       10.0,
       10.0,
       10.0,
@@ -599,43 +672,97 @@
   }
  },
  "none": {
-  "km": 8.59,
-  "takes": 405,
-  "metres": 21,
-  "share": 36,
+  "km": 9.14,
+  "takes": 423,
+  "metres": 22,
+  "share": 39,
   "crashes": 1,
   "reasons": {
-   "leaving its lane": 160,
-   "not braking": 186,
-   "steering away": 53,
-   "not moving": 6
+   "leaving its lane": 167,
+   "not braking": 191,
+   "steering away": 58,
+   "not moving": 7
   }
  },
  "echo": {
-  "km": 20.09,
-  "takes": 17,
-  "metres": 1182,
-  "share": 98,
+  "km": 21.61,
+  "takes": 10,
+  "metres": 2161,
+  "share": 99,
   "crashes": 0,
   "reasons": {
-   "leaving its lane": 11,
-   "leaving its turn": 6
+   "leaving its turn": 6,
+   "leaving its lane": 4
   }
  },
  "formula": {
-  "km": 20.63,
-  "takes": 42,
-  "metres": 491,
+  "km": 21.46,
+  "takes": 44,
+  "metres": 488,
   "share": 96,
   "crashes": 0,
   "reasons": {
-   "leaving its lane": 8,
-   "not braking": 33,
-   "not moving": 1
+   "leaving its turn": 2,
+   "not braking": 29,
+   "not moving": 12,
+   "leaving its lane": 1
   }
  },
- "fresh": {},
+ "fresh": {
+  "5": {
+   "km": 42.71,
+   "takes": 37,
+   "metres": 1154,
+   "share": 97,
+   "crashes": 0,
+   "reasons": {
+    "not braking": 26,
+    "leaving its lane": 9,
+    "not moving": 1,
+    "leaving its turn": 1
+   }
+  },
+  "6": {
+   "km": 42.34,
+   "takes": 45,
+   "metres": 941,
+   "share": 98,
+   "crashes": 0,
+   "reasons": {
+    "not braking": 33,
+    "not moving": 2,
+    "leaving its lane": 6,
+    "leaving its turn": 4
+   }
+  }
+ },
  "first": {
+  "drives": 48,
+  "km": 338.3,
+  "hours": 22.4,
+  "faulted": 6,
+  "km_per_fault": 56.4,
+  "median_m": 7820,
+  "faults": {
+   "went through a red light": 2,
+   "stood 20 s with the way clear": 3,
+   "pulled out in front of a car": 1
+  }
+ },
+ "first_echo": {
+  "drives": 48,
+  "km": 351.9,
+  "hours": 23.0,
+  "faulted": 3,
+  "km_per_fault": 117.3,
+  "median_m": 8295,
+  "faults": {
+   "pulled out in front of a car": 1,
+   "crashed": 1,
+   "went through a red light": 1
+  }
+ },
+ "first_old": {
   "drives": 48,
   "km": 313.9,
   "hours": 19.4,
@@ -649,8 +776,30 @@
    "pulled out in front of a car": 1
   }
  },
- "first_echo": null,
+ "chosen": 5,
  "alone": null,
- "untouched": null,
- "untouched_echo": null
+ "untouched": {
+  "km": 38.97,
+  "takes": 41,
+  "metres": 950,
+  "share": 99,
+  "crashes": 0,
+  "reasons": {
+   "leaving its turn": 4,
+   "not braking": 29,
+   "leaving its lane": 6,
+   "not moving": 2
+  }
+ },
+ "untouched_echo": {
+  "km": 40.3,
+  "takes": 31,
+  "metres": 1300,
+  "share": 99,
+  "crashes": 0,
+  "reasons": {
+   "leaving its lane": 8,
+   "leaving its turn": 23
+  }
+ }
 }

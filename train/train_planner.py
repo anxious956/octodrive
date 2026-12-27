@@ -1,5 +1,5 @@
 """Teaches the planner model (unity/Assets/OctoDrive/Scripts/Planner.cs): a small network that is given what the
-car observes as 69 numbers and answers with the wheel and the pedal, as the autopilot did in the recordings.
+car observes as 74 numbers and answers with the wheel and the pedal, as the autopilot did in the recordings.
 
     python train/train_planner.py --data "data/planner/r0_*.bin" --out train/planner/planner.bytes
 
@@ -8,7 +8,7 @@ The recordings come from tools/headless (PLAN=record, PLAN=drive); numpy is all 
 import argparse, glob, json, struct, sys, time
 import numpy as np
 
-N = 69            # numbers in (Scene.N)
+N = 74            # numbers in (Scene.N)
 ROW = N + 3       # then the autopilot's wheel and pedal, and who drove (0 autopilot, 1 model, 2 during a takeover)
 STEER_K, ACCEL_K = 4.0, 0.25   # both answers brought to about the size of one
 
@@ -17,7 +17,8 @@ def load(patterns):
     files = sorted(f for p in patterns for f in glob.glob(p))
     if not files:
         sys.exit(f"no recordings match {patterns}")
-    rows = [np.fromfile(f, dtype="<f4").reshape(-1, ROW) for f in files]
+    # (Whole rows only: a recording still being written ends in part of one.)
+    rows = [(lambda a: a[: len(a) // ROW * ROW].reshape(-1, ROW))(np.fromfile(f, dtype="<f4")) for f in files]
     return np.concatenate(rows), files
 
 
@@ -86,6 +87,7 @@ def main():
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--heads", type=int, default=8, help="pedal answers; the least of them is the pedal")
     ap.add_argument("--careful", type=float, default=3.0, help="how many times a missed braking counts for one braked too much")
+    ap.add_argument("--rare", type=float, default=6.0, help="extra weight of the rows of rare, safety-critical inputs")
     ap.add_argument("--starts", type=float, default=6.0, help="extra weight of the rows where the car stands and the autopilot sets off")
     a = ap.parse_args()
     t0 = time.time()
@@ -98,7 +100,10 @@ def main():
     # Braking and turning are a small share of the rows and most of what matters
     # (And moving off: one row in 35 of those where the car stands is the autopilot setting off, and a model that
     # stays put there stands for good: `--starts` times the weight.)
-    weight = (1 + 2 * (accel < -1) + 1 * (np.abs(steer) > 0.05) + a.starts * ((x[:, 5] < 0.05) & (accel > 0.5))).astype(np.float32)
+    # (And the rows of what seldom happens and must not be got wrong: its nose over a red light's line, its own
+    # sweep about to meet something, a yellow too late to stop for: `--rare` times the weight.)
+    rare = (x[:, 63] > 0.5) | (x[:, 69:73].max(1) > 0.01) | (x[:, 73] > 0.5)
+    weight = (1 + 2 * (accel < -1) + 1 * (np.abs(steer) > 0.05) + a.starts * ((x[:, 5] < 0.05) & (accel > 0.5)) + a.rare * rare).astype(np.float32)
     # Held back to measure on: every tenth block of 50 rows (10 s of driving), so not neighbours of taught rows
     held = (np.arange(len(x)) // 50) % 10 == 9
     mean, std = x[~held].mean(0), x[~held].std(0) + 1e-3

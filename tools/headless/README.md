@@ -23,20 +23,31 @@ QROAD="EW 4 -1 215 262" QT=296 ./out1/h.exe 7 122   # bir yolun kuyruğu, 60 sn 
 
 ## Sayılardan süren model (planner)
 
-`Planner.cs`'teki model kamera resmi yerine arabanın algıladığı 69 sayıyı alır; bu yüzden öğrenme döngüsünün
+`Planner.cs`'teki model kamera resmi yerine arabanın algıladığı 74 sayıyı alır; bu yüzden öğrenme döngüsünün
 tamamı burada, Unity'siz çalışır (5 tur yaklaşık bir saat, numpy yeter):
 
 ```bash
 ./plan_loop.sh out1 5               # kayıt -> eğitim -> 16 test sürüşü -> kendi sürerken kayıt (DAgger) -> ... -> sınav
                                     # sonuç: train/planner/curve.txt, planner.bytes (Play'de I tuşu için Resources'a da kopyalanır)
 python ../plan_report.py            # train/planner/report.html
+./plan_loop.sh out1 7 5             # 5. turdan devam: elde olan satırlar ve eğrinin üstüne iki tur daha (araya
+                                    # ./plan_record.sh out1 r1 1041 8 5 4 ile otopilotun yeni bir kaydı da konabilir)
 ./plan_try.sh out1 ../../train/planner/planner.bytes    # tek modeli 16 test sürüşünde dene: müdahale başına metre,
                                     # sebepler, ve model fren yapmadığında otopilot NEYE fren yapıyordu
-PLAN=record POUT=x.bin ./out1/h.exe 4 1001,1002     # otopilot sürer, saniyede 5 satır (69 girdi + direksiyon, pedal, kim sürdü:
-                                    # 0 otopilot, 1 model, 2 müdahale sırasında, 3 otopilotun kendi bölümü: eğitime girmez)
+./plan_try.sh out1 w.bytes v5 9101 4    # aynısı, modeller arasında seçim için ayrılmış 32 sürüşte (9201 4: en sonda
+                                    # bir kez bakılan 32 sürüş). Hangi turun modeli kalacaksa train/planner/chosen.txt'e yazılır.
+./plan_retest.sh out1 5             # 0-4. turların test sürüşlerini bu derlemeyle yeniden sür (simülasyon ya da modele
+                                    # bırakılan bölümler değiştiyse eğri tek ölçüyle kalsın)
+./plan_refs.sh out1                 # karşılaştırma satırları: otopilotun kendi cevabı, elle kural, model yok
+./plan_first.sh out1 w.bytes        # 48 sürüş, güvenlik şoförü yok, her biri ilk ciddi hataya kadar (echo: otopilotun cevabı)
+PLAN=record POUT=x.bin ./out1/h.exe 4 1001,1002     # otopilot sürer, saniyede 5 satır (74 girdi + direksiyon, pedal, kim sürdü:
+                                    # 0 otopilot, 1 model, 2 müdahale sırasında, 3 otopilotun kendi bölümü (siren): eğitime girmez)
 PLAN=drive PNET=w.bytes PDBG=1 ./out1/h.exe 5 9001  # model sürer; her müdahalede gördükleri ve sebebi
-PLAN=drive PNET=w.bytes PTRACE=25.7 ./out1/h.exe 1 9003   # o saniyeden önceki 5 sn: model, otopilot, ve otopilotun
-                                    # hangi araca fren yaptığı (o araç olmasa yapmayacağı)
+PLAN=drive PNET=w.bytes PTRACE=25.7 ./out1/h.exe 1 9003   # o saniyeden önceki 5 sn: model, otopilot, dinlenme
+                                    # değerinde olmayan bütün girdiler, ve otopilotun hangi araca fren yaptığı (o araç
+                                    # olmasa yapmayacağı). Saat simülasyonun saatidir: FIRST'ün saniyesinden 5 sn ileride.
+PLAN=drive PALONE=1 PFIRST=1 PNET=w.bytes PWHERE=607 ./out1/h.exe 11 9325   # o saniyeden 1,2 sn öncesinden başlayarak her
+                                    # adımda araba nerede, sıradaki çizgi kaç metre ileride ve ışığı ne (kırmızı ışık hatasının izi)
 PLAN=drive PALONE=1 PNET=w.bytes ./out1/h.exe 5 9001    # güvenlik şoförü hiç yok: kaza sayısına bakılır
 PLAN=drive PALONE=1 PFIRST=1 PNET=w.bytes ./out1/h.exe 30 9001   # her sürüş ilk ciddi hatada biter (kaza, kırmızı, insana
                                     # değme, öne çıkma, DUR'u geçme, önü boşken 20 sn durma): "FIRST tohum metre saniye bölüm hata"
@@ -47,8 +58,17 @@ EDBG=1 EMODEL=planner EALONE=1 PNET=w.bytes EXAM=3 EFORM=2 ESTATION=8 ./out1/h.e
 EMODEL=planner PNET=w.bytes EXAM=3 ./out1/h.exe     # model ehliyet sınavında (EALONE=1: güvenlik şoförsüz)
 ```
 
-Kayıtta ve test sürüşlerinde dakikada yaklaşık bir kez "dur" komutu verilir (hız 18 km/s üstündeyken; durduktan
-2 sn sonra bırakılır): model dur komutunu böyle öğrenir ve böyle sınanır.
+Kayıtta ve test sürüşlerinde dakikada yaklaşık bir kez "dur" komutu verilir (hız 18 km/s üstündeyken, yalnızca açık
+yolda; durduktan 2 sn sonra bırakılır): model dur komutunu böyle öğrenir ve böyle sınanır.
+
+Öğretim kayıtlarına (test sürüşlerine değil) seyrek olan durumlar bilerek eklenir, yoksa model onları hiç görmez:
+öndeki aracın 7 m/s² ile durması, arabanın kırmızıda çizgiyi 0,4–1,1 m geçmiş durması, yönünün 3–6° itilmesi
+(12–25 sn'de bir), ileride yanında duran bir araca doğru 7–10° itilmesi, ve hızının sıfırlanması (16–28 sn'de bir,
+yakında yaya varsa daha sık: kalkışı her türlü yerde görsün diye). Her kaydın sonunda `EVENTS` satırı kaçar kez
+olduğunu yazar. Öğrenme sürüşlerindeki kazaların çoğu bu itmelerdendir; modelin ölçüsü test sürüşleridir.
+
+Dizüstünde: ağır yükte şarj yetişmiyorsa `echo 4 > .pjobs` aynı anda koşan sürüş sayısını düşürür (koşarken de
+değiştirilebilir; dosya yoksa 8). `JBUSY=1`: trafiğin boşalmamış kavşağa kaç kez girdiğini yazar.
 
 `compile/c2.csproj`: Unity tarafındaki **bütün** kodun (Scripts + Editor) derlenip derlenmediğini Unity'yi
 açmadan sınar: `cd compile && dotnet build -c Release`. (Unity'nin `Library/ScriptAssemblies` klasörü dolu olmalı:

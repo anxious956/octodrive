@@ -993,6 +993,8 @@ namespace OctoDrive
         public bool mergeWait;
         /// <summary>How long it has stood (v under 0.3 m/s).</summary>
         public float standT;
+        /// <summary>The junction it last drove into with something across its way in it (counted once; tests).</summary>
+        public int busySeen = -1;
         /// <summary>On the main road, stopped at junction `courtesyAt` (its cross road) to let a car out of the side
         /// road that has waited long (since `courtesyT`); `courtesySeen` the last junction it thought about it at.</summary>
         public int courtesyAt = -1, courtesySeen = -1; public float courtesyT;
@@ -1303,6 +1305,9 @@ namespace OctoDrive
         readonly Rng courtesyRng = new Rng(9001);
         /// <summary>Times a car stopped to let one out (tests).</summary>
         public int courtesies;
+        /// <summary>Times a car drove over its line at more than 2 m/s with something across its way in the junction,
+        /// and of those the times it did so at more than 6 m/s with traffic of the cross road in it (tests).</summary>
+        public int busyRuns, busyFast;
         /// <summary>The ego car at a side road's line (set by the simulation): its junction and how long it has waited there.</summary>
         public int egoSideI = -1, egoSideJ = -1; public float egoSideWait;
 
@@ -1614,13 +1619,13 @@ namespace OctoDrive
         /// <summary>A traffic car whose reason for waiting at a side road's line goes to WhyHeld too (for tests).</summary>
         public object explainFor;
 
-        bool JunctionBusy(Npc n, int k)
+        bool JunctionBusy(Npc n, int k, bool straightOnly = false)
         {
             float cx = n.axis == Axis.NS ? World.RoadPos(n.road) : World.RoadPos(k), cz = n.axis == Axis.NS ? World.RoadPos(k) : World.RoadPos(n.road);
             bool Inside(float x, float z) => Mathf.Abs(x - cx) < World.HALF + 1f && Mathf.Abs(z - cz) < World.HALF + 1f;
             bool Across(float h) => Mathf.Abs(Mathf.Sin(h - n.heading)) > 0.35f;
             foreach (var o in npcs)
-                if (o != n && Inside(o.x, o.z) && (o.turning || o.axis != n.axis) && Across(o.heading) && o.v > 0.2f) return true;
+                if (o != n && Inside(o.x, o.z) && (o.turning && !straightOnly || o.axis != n.axis) && Across(o.heading) && o.v > 0.2f) return true;
             return egoPose != null && Inside(egoPose.X, egoPose.Z) && Across(egoPose.Heading);
         }
 
@@ -2096,8 +2101,13 @@ namespace OctoDrive
                 Courtesy(n, cross, dist, t);
                 // Something still in the junction across this car's way (one finishing a turn as the lights change,
                 // the ego car among them): wait at the line until it has cleared.
-                if (cross >= 0 && dist < 15f && dist > 0.3f && dist > n.v * n.v / 9f && JunctionBusy(n, cross))
+                // (Looked for from as far out as it takes to stop, braking hard if it must. Before, only within 15 m of
+                // the line and only if 4.5 m/s² would do: a motorbike coming up to a fresh green at 13 m/s never
+                // looked, and hit the ego car, which had slowed in the junction for someone on the crossing beyond it.)
+                if (cross >= 0 && dist < Mathf.Max(15f, n.v * n.v / 9f + 12f) && dist > 0.3f && dist > n.v * n.v / 14f && JunctionBusy(n, cross))
                     acc = Mathf.Min(acc, Idm.Follow(n.v, n.Vcap, dist + 1.5f, n.v));
+                if (dist > 5f) n.busySeen = -1;
+                else if (cross >= 0 && dist <= 0.3f && n.v > 2f && n.busySeen != cross && JunctionBusy(n, cross)) { busyRuns++; if (n.v > 6f && JunctionBusy(n, cross, true)) busyFast++; n.busySeen = cross; }
                 if (cross >= 0 && dist < 25f && dist > 0.5f && (n.turn == 0 || n.plannedFor != cross) && !BoxFreeFor(n, cross))
                     acc = Mathf.Min(acc, Idm.Follow(n.v, n.Vcap, dist + 1.5f, n.v)); // no room past it: wait outside
                 if (cross >= 0 && dist < 70f)
@@ -2732,7 +2742,7 @@ namespace OctoDrive
                 if (stop.cross >= 0 && stop.dist < 35f) k = stop.cross;
             }
             if (k < 0) return null;
-            if (Round.On(route.axis, route.road, k)) return "roundabout";
+            if (Round.On(route.axis, route.road, k) && !modelRound) return "roundabout";
             return !modelSigns && Signals.SideRoad(route.axis, route.road, k, out bool dur) ? (dur ? "DUR sign" : "YOL VER sign") : null;
         }
         /// <summary>Is this reason for the autopilot having the car one of its own parts (ExpertOnly), not a fault of the model's?</summary>
@@ -2745,6 +2755,8 @@ namespace OctoDrive
         /// <summary>The model is shown a side road's line as the autopilot takes it (where to stop, when it has stood
         /// its second, how far to roll up and look), so DUR and YOL VER are the model's to drive.</summary>
         public bool modelSigns;
+        /// <summary>The roundabout is the model's to drive too (its ways in are YOL VER lines, its pace an input).</summary>
+        public bool modelRound;
         /// <summary>Seconds the autopilot drove its own parts (ExpertOnly) while the model had the car.</summary>
         public float ownTime;
         public bool ModelHasIt => modelDrives && !manual && guardT <= 0f && time - modelStamp < 0.6f;

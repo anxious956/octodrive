@@ -37,7 +37,7 @@ süresi ayrı yazılır, ekranda "AUTOPILOT'S PART" görünür. Şerit değişti
 ### İkinci öğrenci: sayılardan süren model (Unity'siz)
 
 Kamera modeli kayıt ve test için Unity ister (9 GB bellek); bu bilgisayarda o çoğu zaman yok, **kamera döngüsü bu
-yüzden henüz hiç koşmadı**. O yüzden ikinci bir öğrenci var: resme değil arabanın **algıladığı 69 sayıya** bakar
+yüzden henüz hiç koşmadı**. O yüzden ikinci bir öğrenci var: resme değil arabanın **algıladığı 74 sayıya** bakar
 ve direksiyonla pedalı verir.
 
 **Model neyi kendi yapıyor, neyi hazır alıyor.** Sayılar otopilotun kendi kurallarıyla hazırlanır; hepsi aynı türden
@@ -51,34 +51,65 @@ olur; ölçüsü aşağıdaki "ağ yok" satırı: aynı girdilerle bir saatte el
 - `unity/Assets/OctoDrive/Scripts/Planner.cs` — girdiler (`Scene.Features`) ve ağ (`PlannerNet`, saf C#).
 - `train/train_planner.py` — yalnızca numpy; 2×128 nöron, pedal için 8 "neden" çıkışının en küçüğü.
 - `tools/headless/plan_loop.sh` — kayıt → eğitim → 16 test sürüşü → kendi sürerken kayıt (DAgger) → ... → sınav.
-  5 tur yaklaşık bir saat, Unity kapalı. `plan_refs.sh`: karşılaştırma satırları. `plan_first.sh`: tek başına ölçü.
+  5 tur yaklaşık bir saat, Unity kapalı (`./plan_loop.sh out 7 5`: 5. turdan devam). `plan_refs.sh`: karşılaştırma satırları. `plan_first.sh`: tek başına ölçü.
 - `tools/plan_report.py` → `train/planner/report.html`.
 - Oyunda: kamera modeli yoksa `I` tuşu bu modeli kullanır (`Resources/planner.bytes`).
 
-Ölçüm (24 Aralık 2026, `plan_loop.sh` 5 tur; 16 test sürüşü × 5 dk, trafiği ve rotaları eğitimde yok; sürüşlerde
-dakikada yaklaşık bir kez "dur" komutu verilir, o yüzden sayılar önceki ölçümlerle karşılaştırılamaz):
+Ölçüm (27 Aralık 2026, `plan_loop.sh` 7 tur; 16 test sürüşü × 5 dk, trafiği ve rotaları eğitimde yok; sürüşlerde
+dakikada yaklaşık bir kez "dur" komutu verilir; göbek de modele bırakılır, ilk beş tur onu hiç görmemişken bile;
+hepsi aynı son derlemeyle ölçüldü):
 
 | Direksiyondaki | Müdahale başına metre | Müdahale |
 |---|---|---|
-| Model yok | 21 | 405 (8,6 km'de) |
-| Tur 0 (yalnızca otopilotu izledi, 160 dk) | 260 | 80 (20,8 km'de) |
-| Tur 1 (+ kendi sürdüğü 160 dk) | 448 | 47 (21,1 km'de) |
-| Tur 2 | 609 | 35 (21,3 km'de) |
-| Tur 3 | 683 | 30 (20,5 km'de) |
-| Tur 4 | 755 | 28 (21,1 km'de) |
-| Ağ yok: aynı girdilerle bir saatte elle yazılmış kural | 491 | 42 (20,6 km'de) |
-| Otopilotun kendi cevabı (bu ölçünün tavanı) | 1.182 | 17 (20,1 km'de) |
+| Model yok | 22 | 423 (9,1 km'de) |
+| Tur 0 (yalnızca otopilotu izledi, 160 dk) | 331 | 63 (20,8 km'de) |
+| Tur 1 (+ kendi sürdüğü 160 dk) | 418 | 52 (21,7 km'de) |
+| Tur 2 | 523 | 39 (20,4 km'de) |
+| Tur 3 | 541 | 38 (20,6 km'de) |
+| Tur 4 | 846 | 26 (22,0 km'de) |
+| **Tur 5** (+ göbek, + dururken bulduğu anlar; seçilen model) | 1.202 | 18 (21,6 km'de) |
+| Tur 6 | 964 | 22 (21,2 km'de) |
+| Ağ yok: aynı girdilerle bir saatte elle yazılmış kural | 488 | 44 (21,5 km'de) |
+| Otopilotun kendi cevabı (bu ölçünün tavanı) | 2.161 | 10 (21,6 km'de) |
 
-- **Sınav, tek başına** (güvenlik şoförü yok, 15 istasyonun hepsi modelde): 10 formun **9 tanesini geçti**,
-  ortalama 98,3. Önceki sürüm 80,7 ile her formdan kalıyordu (dur komutunu tanımıyor, kırmızıda geçiyor,
-  kalkmıyordu). Güvenlik şoförüyle ortalama 94,0: orada her müdahale −2 puandır ve "öndeki araç ani fren"
-  istasyonunda her formda bir müdahale alıyor (fren yapıyor ama otopilottan çeyrek saniye geç).
-- **Tek başına, ilk ciddi hataya kadar** (`plan_first.sh`; güvenlik şoförü yok, başka hiçbir yerde kullanılmamış 48 sürüş, her biri ilk ciddi hatada ya da 30 dakikada biter): 313,9 km'de 17 sürüş hatayla bitti, yani **ciddi hata başına 18,5 km**; 31 sürüş 30 dakikayı hatasız bitirdi. Hatalar: kaza 10, önü boşken 20 sn kalkmama 3, kırmızıda geçme 3, bir arabanın önüne çıkma 1. Sınavı geçen model açık trafikte hâlâ güvenli değil: sınav 15 kısa sahne, bu ölçü saatlerce trafik.
-- Güvenlik şoförüyle test sürüşlerinde kaza 0. Öğrenme sürüşlerinde 167 km'de 2 kaza: ikisi de ışık
-  değişirken kavşağın içinde, ve ikisinde de otopilotun komutu modelinkiyle aynıydı (aşağıda "bilinen trafik kusuru").
-- Kalan müdahalelerin yarısı şeritte 0,8 m kayma (otopilotun kendi cevabında da 11 kez oluyor), yarısı geç fren.
+- **Sınav, tek başına** (güvenlik şoförü yok, 15 istasyonun hepsi modelde): 10 formun **10 tanesini geçti**,
+  ortalama 99,8 (önceki model: 10 formun 9'u, 98,3). Güvenlik şoförüyle ortalama 92,0: orada her
+  müdahale −2 puandır.
+- **Tek başına, ilk ciddi hataya kadar** (`plan_first.sh`; güvenlik şoförü yok, başka hiçbir yerde kullanılmamış 48 sürüş,
+  her biri ilk ciddi hatada ya da 30 dakikada biter): 338,3 km'de 6 sürüş hatayla bitti, yani **ciddi hata başına
+  56,4 km** (önceki model: 18,5 km); 42 sürüş 30 dakikayı hatasız bitirdi. Hatalar: önü boşken 20 sn kalkmama 3, kırmızıda geçme 2, bir arabanın önüne çıkma 1.
+  Aynı sürüşlerde otopilotun kendi cevabı (saniyede 5 kez, modelin yerine): 351,9 km'de 3 hata, ciddi hata başına
+  117,3 km (bir arabanın önüne çıkma 1, kaza 1, kırmızıda geçme 1). Bu ölçünün tavanı o; model tavanın yarısında, açık trafikte hâlâ güvenli değil.
+  Her türden birinin izi sürüldü. "Kalkmama": sola dönüşün başından 1,4 m geride durmuş, yol açılınca orada kalmış
+  (otopilot hep 0,3 m'de durur; model o yeri hiç görmedi). "Kırmızıda geçme": modelin değil otopilotun kuralının
+  kusuru; sarıda tam 3 m/s² eşiğinde fren yaparken karar yarım saniye sonra "geç"e dönüyor, model de otopilotu
+  harfiyen izliyor (otopilotun kendi cevabı da aynı hatayı yaptı). İkisi sıradaki iş.
+- **Hangi tur kalacak**: test sürüşlerine bakarak değil, ayrı tutulan 32 sürüşte seçildi: tur 5 1.154 m, tur 6 941 m (iki ek turun ikincisi daha iyi çıkmadı). `train/planner/chosen.txt` seçileni söyler.
+- **En dürüst sayı** (girdiler seçilirken hiç bakılmamış 32 sürüş, güvenlik şoförüyle): müdahale başına **950 m** (41 müdahale, kaza 0); aynı sürüşlerde otopilotun kendi cevabı 1.300 m. Önceki model aynı kümede 690 m idi (o günkü derlemeyle; göbek otopilottaydı).
+- Güvenlik şoförüyle test sürüşlerinde kaza 0 (seçilen modelde). Öğrenme sürüşlerinde 247 km'de 6 kaza; o sürüşlerde
+  araba bilerek itiliyor (aşağıda); kazaların hepsi ilk üç turda, itme yumuşatıldıktan sonra yok.
+- Kalan müdahalelerin çoğu geç fren (hareket eden öndeki araca çeyrek saniye geç), birkaçı şeritte 0,8 m kayma.
 
-Bu sürümde düzeltilenler (hepsi sınavdaki ya da tek başına sürüşteki hatadan geriye gidilerek bulundu):
+27 Aralık turunda eklenenler (hepsi tek başına sürüşteki ya da sınavdaki hatadan geriye gidilerek bulundu):
+
+- **Kendi süpürdüğü yol**: tek başına sürüşte kazaların sebebi, araba yolundan yana kaymışken (geniş biten dönüş,
+  duran minibüsün çevresinden dolanma) önündeki duran aracın girdilerde olmamasıydı. Otopilot orada "gövdeni
+  direksiyonun gösterdiği yay boyunca süpür, bir şeye değecekse dur" kuralıyla fren yapıyor; o kural artık dört girdi.
+- **Sarı ışık**: otopilot sarıda ancak 3 m/s² ile durabiliyorsa durur. Model eşiğin kıyısında önce fren yapıp sonra
+  gaza basıyor, çizgiye kırmızıda varıyordu. Yeni girdi: "sarı: durmak için çok geç".
+- **Seyrek durumlar öğretim kayıtlarına bilerek ekleniyor** (test sürüşlerine değil): öndeki aracın 7 m/s² ile
+  durması, kırmızıda çizgiyi geçmiş durma (144 bin satırda 3 kez oluyordu), yönün 3–6° itilmesi, yanında duran bir
+  araca doğru 7–10° itilmesi, ve arabanın hızının sıfırlanması. İtmeler "şeritten çıktı" müdahalesini 13'ten 3'e
+  indirdi: model şeridin ortasından başka yer görmemişti, geri dönmeyi bilmiyordu.
+- **Kalkmama**: model "duruyorum ve yakında yaya var" durumunu durmak için sebep sanıyordu (yaya geçtikten sonra
+  20 saniyeden uzun duruyor, okul bölgesi istasyonunu bitiremiyordu). Hızın sıfırlandığı anlar kalkışı her türlü
+  yerde gösteriyor; 5. turun test sürüşlerinde "kalkmadı" müdahalesi yok, okul bölgesi 10 formda da tam puan.
+- **Göbek** artık modelin işi: girdileri yetiyordu (PWHY: açıklanmayan duruş 74'te 1), yalnızca o satırlar eğitime
+  alınmıyordu. Öğretilmemişken tek başına sınavda göbekte duruyordu. Siren hâlâ otopilotun (girdisi yok).
+- Öğrenme sürüşlerinde görülen iki "ışık değişirken kaza"dan biri trafiğin kusuruydu (aşağıda, düzeltildi), biri
+  test düzeneğinin: "dur" komutu arabayı kavşağın içinde tutmuştu.
+
+24 Aralık turunda düzeltilenler:
 
 - **Kırmızıda geçme**: araba çizgiyi biraz geçmiş dururken model arkasında kalan ışığı görmüyordu; öndeki araç
   kalkınca o da kalkıyordu. Yeni girdi: "çizgiyi geçti, ışık yeşil değil".
@@ -130,8 +161,8 @@ girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/
   bir arabanın önüne çıkıp onu sert frene zorlamak (−3), "STOP!" denince geç durmak (−3 / −5).
 - **Model için**: her güvenlik şoförü müdahalesi −2, ayrıca istasyon puanı modelin direksiyonda olduğu süre
   payıyla çarpılır. DUR, göbek, ambulans ve "STOP!" komutu kamera modeline öğretilmez; oralarda otopilot sürer, karne
-  "tam sınav değil" der ve puan öğretilen istasyonlar üzerinden yazılır. Sayılardan süren modele dur komutu ve DUR
-  öğretilir (göbek ve ambulans öğretilmez). Asıl sınav güvenlik şoförsüz olandır (`alone`).
+  "tam sınav değil" der ve puan öğretilen istasyonlar üzerinden yazılır. Sayılardan süren modele dur komutu, DUR
+  ve göbek öğretilir (ambulans öğretilmez). Asıl sınav güvenlik şoförsüz olandır (`alone`).
 - **Oyunda**: istasyon sürerken `N` (hava) ve `R` (ışınla) kapalı. Direksiyon el değiştirirse (bir sürüş tuşu
   ya da `M`): ilk 3 saniyede istasyon yeni sürücü için baştan başlar, sonrasında o istasyon 0 puan.
 - Her "form" başka bir şehir günü: `Exam.Seed(istasyon, form)`. Otopilot 30 formda ölçülür.
@@ -154,11 +185,20 @@ girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/
   duruyor ve DUR'lu yan yolu kapatıyor (bir sürüşte 103 sn). "Kendi çizgisinde beklesin" kuralı denendi: o sürüşü
   46 sn'ye indirdi ama başka kavşakları kötüleştirdi (en uzun duruş gündüz 67 → 81 sn, gece 45 → 122 sn), geri
   alındı. Kuyruğu görmek için: `QROAD` (tools/headless/README.md).
-- **Işık değişirken kavşak** (24 Aralık, modelin öğrenme sürüşlerinde iki kaza; ikisinde de otopilotun komutu
-  modelinkiyle aynıydı): (1) sola dönüşünü kırmızıya kalmış bitiren arabaya, yeni yeşil yanan yoldan kalkan araç
-  çarpıyor; (2) öndeki yavaş kuyruk yüzünden kavşağın içinde 2–3 m/s'ye düşmüş arabaya, yeşili yeni yanan yoldan
-  13 m/s ile gelen motosiklet çarpıyor. Yeşil yanınca kavşağın boşalmasını beklemek trafiğin de otopilotun da
-  kuralı olmalı; henüz değil.
+- **Bilinen otopilot kusuru: sarı ışıkta karar değiştirme** (27 Aralık, modelin tek başına sürüşünde bulundu):
+  otopilot sarıda "3 m/s² ile durabiliyorsam dururum" der ve bunu her adımda yeniden sorar. Tam eşikte fren
+  yaparken gereken fren 3'ün bir tık üstüne çıkınca "geç"e döner; yarım saniye fren yapmış araba çizgiye
+  kırmızıda varır (48 sürüşte model 2, otopilotun kendi cevabı 1 kez). Çare: karar sarı yandığı anda verilsin ve
+  tutulsun (eşik, sarının her saniyesi için 0,8 m/s² yükselsin); denendi, o sürüşte araba çizgide duruyor.
+  Regresyonu ve yeniden ölçümü sıradaki iş.
+- **Dolu kavşağa hızla giren trafik** (27 Aralık, düzeltildi): araba karşı yakadaki geçitte biri var diye kavşağın
+  içinde yavaşlamıştı; yeşili yeni yanan yoldan 13 m/s ile gelen motosiklet kavşağın boşalmasını beklemeden girdi ve
+  çarptı. Trafiğin "kavşakta yolumu kesen biri varsa çizgide bekle" kuralı yalnızca çizgiye 15 m kala ve 4,5 m/s² ile
+  durabiliyorsa bakıyordu; hızlı gelen hiç bakmıyordu. Artık durabileceği kadar uzaktan bakıyor ve gerekirse sert
+  fren yapıyor. 40 otopilot sürüşünde (gündüz ve gece yağmur) karşıdan geçen trafiğin içine hızlı giriş 94'ten 50'ye
+  indi; ortalama hız aynı (20 km/h), kaza ikisinde de 0. (Sayaç: `JBUSY=1`.) Aynı gün görülen ikinci kaza test
+  düzeneğinindi: "dur" komutu arabayı sola dönmek için kavşakta beklerken tutmuş, ışık değişmişti; komut artık
+  yalnızca açık yolda veriliyor.
 
 - **Modelin gözü**: kutular zaten kaydediliyor → nesne tespiti eğit, araç ekranında "simülasyonun bildiğini"
   değil **modelin gördüğünü** göster.

@@ -8,6 +8,8 @@
 // whether there is room past the junction, who of two left turners goes first). The route, the lane changes
 // and the moment a turn may begin are the autopilot's too; the model carries them out. What it learns is how
 // much wheel and pedal the whole of it calls for.
+// It drives everything but making way for a siren behind (it has no input for that): lights, signs, the
+// roundabout, crossings, turns, stopping when told to.
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -17,7 +19,7 @@ namespace OctoDrive
     {
         /// <summary>How far ahead along its way the car looks for the bend of the road (metres).</summary>
         static readonly float[] LOOK = { 5f, 7f, 10f, 13f, 16f };
-        public const int N = 69;
+        public const int N = 74;
         /// <summary>Seconds between the model's answers.</summary>
         public const float EVERY = 0.2f;
         public static readonly string[] NAMES =
@@ -35,6 +37,7 @@ namespace OctoDrive
             "brake to keep a crossing clear", "at a crossing to keep clear", "a short swing: its pace", "brake for what is dead ahead", "close dead ahead", "seconds waited to turn", "a left turner opposite goes first",
             "told to stop", "over the line, light not green",
             "sign: rolling up to look", "sign: pace to roll at", "sign: at its mark", "DUR sign", "stood its second at the sign",
+            "brake for what its path sweeps", "at what its path sweeps", "touching what its path sweeps", "in a turn: its body would meet a car", "yellow: too late to stop",
         };
 
         /// <summary>Rolling up to a mark at a walk: the pace wanted there against its own, and whether it is at the mark.</summary>
@@ -256,7 +259,13 @@ namespace OctoDrive
                 f[37] = Mathf.Min(wanted * wanted / (gap * gap), 4f) / 2f;
             }
             if (!float.IsInfinity(manGap)) f[38] = Need(v, manGap - World.CAR_HALF_L);
-            if (line && f[64] == 0f) { float need = Need(v, lineDist); f[39] = need * f[16]; f[40] = need * f[17]; f[45] = need; }
+            if (line && f[64] == 0f)
+            {
+                float need = Need(v, lineDist); f[39] = need * f[16]; f[40] = need * f[17]; f[45] = need;
+                // On yellow the autopilot stops only if 3 m/s² will do it, and goes on otherwise. Without being told
+                // which side of that it is on, the model braked a little and then went, and reached the line on red.
+                if (f[17] > 0f && need * 6f > 3f) f[73] = 1f;
+            }
             if (zebra < 60f) f[41] = Need(v, Mathf.Max(0f, zebra));
             if (toTurn && !turning && entry < 70f) { float turnV = plan.turn > 0 ? 4f : 6f; f[43] = Mathf.Clamp((v - Mathf.Sqrt(turnV * turnV + 3f * Mathf.Max(0f, entry - 6f))) / 5f, -2f, 2f); }
             if (!float.IsNaN(toRound) && !turning && toRound > -World.HALF - World.CAR_HALF_L && toRound < 60f)
@@ -329,6 +338,45 @@ namespace OctoDrive
                     least = Mathf.Min(least, ah - World.CAR_HALF_L - (n.halfL * Mathf.Abs(Mathf.Cos(rl)) + n.halfW * Mathf.Abs(Mathf.Sin(rl))));
                 }
                 if (!float.IsInfinity(least)) { f[58] = Need(v, Mathf.Max(0f, least) + 0.4f); f[59] = Mathf.Clamp01(1f - least / 6f); }
+            }
+            // Where the car itself will go, not where its lane goes: its box swept along the arc it steers at its way,
+            // as far as it needs to stop. Off its way (a wide turn, a swing round something) the lane ahead is clear
+            // while its corner is about to clip a tail; alone, it drove into a van and a standing car that way.
+            if (!turning)
+            {
+                float reach = Mathf.Clamp(5f + 0.7f * v, 6f, 16f);
+                float shift = Autopilot.Caution != null ? Autopilot.Caution(r, along).shift : 0f;
+                Vector2 target = r.Point(along + r.dir * reach, shift);
+                float dx = target.x - e.x, dz = target.y - e.z;
+                float steer = Mathf.Clamp(Mathf.Atan(2f * 2.9f * Mathf.Sin(Mathf.Atan2(dx * cos - dz * sin, dx * sin + dz * cos)) / reach), -0.5f, 0.5f);
+                float k = Mathf.Tan(steer) / 2.9f, sweep = Mathf.Min(18f, v * v / 8f + 4f), least = float.PositiveInfinity;
+                foreach (var n in all)
+                {
+                    float ox = n.X - e.x, oz = n.Z - e.z;
+                    if (ox * ox + oz * oz > (sweep + 9f) * (sweep + 9f) || ox * sin + oz * cos < -2f) continue;
+                    float hx = e.x, hz = e.z, hh = e.heading;
+                    for (float d = 0f; d <= sweep; d += 0.75f)
+                    {
+                        if (World.Overlap(hx, hz, hh, 2.5f + 0.1f, World.CAR_HALF_W + 0.12f, n.X, n.Z, n.Heading, n.halfL, n.halfW))
+                        {
+                            if (d < 0.01f) f[71] = 1f; else least = Mathf.Min(least, d);
+                            break;
+                        }
+                        hh += k * 0.75f; hx += Mathf.Sin(hh) * 0.75f; hz += Mathf.Cos(hh) * 0.75f;
+                    }
+                }
+                if (!float.IsInfinity(least)) { f[69] = Need(v, least + 1.1f); f[70] = At(least + 1.1f); }
+            }
+            else
+            {
+                // In a turn: where its body will be a moment on along the curve, not into the side of a car beside it.
+                Way(s, Mathf.Max(0.6f, v * 0.6f), out float px, out float pz, out float ph);
+                foreach (var n in all)
+                {
+                    if (Mathf.Abs(n.x - e.x) > 12f || Mathf.Abs(n.z - e.z) > 12f) continue;
+                    if (World.Overlap(e.x, e.z, e.heading, World.CAR_HALF_L + 0.1f, World.CAR_HALF_W + 0.15f, n.x, n.z, n.heading, n.halfL, n.halfW)) continue;
+                    if (World.Overlap(px, pz, ph, World.CAR_HALF_L + 0.1f, World.CAR_HALF_W + 0.15f, n.x, n.z, n.heading, n.halfL, n.halfW)) { f[72] = 1f; break; }
+                }
             }
             if (toTurn) f[60] = Mathf.Min(plan.waited, 20f) / 10f;
             // Where the turn begins: the place to wait for a gap in the cars coming the other way, or for room after it.

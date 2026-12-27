@@ -27,8 +27,8 @@ namespace OctoDrive
         /// stopping when told to (it is not given the word).</summary>
         static readonly int[] UNTAUGHT = { 3, 4, 6, 14 };
         /// <summary>The driver at the wheel is a model that is given the word to stop: that station is its own.</summary>
-        bool stopTaught, signsTaught;
-        bool NotTaught(int station) => Array.IndexOf(UNTAUGHT, station) >= 0 && !(station == 14 && stopTaught) && !(station == 3 && signsTaught);
+        bool stopTaught, signsTaught, roundTaught;
+        bool NotTaught(int station) => Array.IndexOf(UNTAUGHT, station) >= 0 && !(station == 14 && stopTaught) && !(station == 3 && signsTaught) && !(station == 4 && roundTaught);
 
         public const int STATIONS = 15;
         public static readonly string[] Names =
@@ -100,7 +100,7 @@ namespace OctoDrive
             if (turn != 0) { turnAt = s.plan.at; nextRoad = s.plan.next.road; nextDir = s.plan.next.dir; }
             c0 = s.crashes; tch0 = s.touches; red0 = s.redRuns; dur0 = s.durRuns; pri0 = s.priorityRuns; rr0 = s.roundRuns; ev0 = s.evNoYield; tk0 = s.takeovers;
             bump0 = s.lastBump; t0 = s.time; brakeT = kerbT = -9f;
-            stopTaught = s.modelStops; signsTaught = s.modelSigns; durOver0 = s.durOver; mt0 = s.modelTime; gt0 = s.guardTime; own0 = s.ownTime;
+            stopTaught = s.modelStops; signsTaught = s.modelSigns; roundTaught = s.modelRound; durOver0 = s.durOver; mt0 = s.modelTime; gt0 = s.guardTime; own0 = s.ownTime;
             results[st] = new Result { name = Names[st] };
             s.afterStep = dt => After(dt);
             return true;
