@@ -86,7 +86,7 @@ hepsi aynı son derlemeyle ölçüldü):
   araba bilerek itiliyor (aşağıda): ilk üç turun kazaları itme yumuşatılmadan öncesinden, 7. turunki de itmenin kendisinden
   (araba 2,4 m ötedeki park hâlindeki minibüse çevrilmiş); itme artık yalnızca araba durabilecekse yapılıyor.
 - **Bulunan, henüz düzeltilmeyen eksik girdi**: "dönüş için hızlısın" yalnızca dönüşten önce hesaplanıyor; dönüşün içinde
-  model hızının fazla olduğunu doğrudan görmüyor. Tur 7 tek başına bir sürüşte sağa dönerken 7,4 m/s'ye çıktı (otopilot
+  model hızının fazla olduğunu doğrudan görmüyor. Tur 7 tek başına bir sürüşte sola dönerken 7,4 m/s'ye çıktı (otopilot
   4 sn boyunca fren diyordu, dönüşün geçidinde yaya vardı), geniş açıldı ve direğe 10 km/h ile çarptı. Sıradaki iş.
 - Kalan müdahalelerin çoğu geç fren (hareket eden öndeki araca çeyrek saniye geç), birkaçı şeritte 0,8 m kayma.
 

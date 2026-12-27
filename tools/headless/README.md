@@ -53,6 +53,9 @@ PLAN=drive PNET=w.bytes PTRACE=25.7 ./out1/h.exe 1 9003   # o saniyeden önceki 
 PLAN=drive PNET=w.bytes POUT=x.bin PTRACE=187 PNEAR=14 ./out1/h.exe 4 2706   # KAYIT sürüşündeki (d<tur>_*.log) bir kazayı
                                     # yeniden görmek için POUT şart: öğretme olayları (itme, durdurma, kısa durdurma, öndekinin
                                     # ani freni) yalnızca kayıtta olur, POUT'suz aynı tohum başka bir sürüştür.
+PLAN=drive PNET=w.bytes PALONEAT=274.2 ./out1/h.exe 5 9501   # güvenlik şoförü o saniyeye kadar var, sonra yok: 5 sn içinde
+                                    # araçlara kalan en az yer ve değme ("SOLO"). Bir müdahale gerçekten gerekli miydi?
+                                    # (Model sürerken her koşunun sonunda "TURNS": sol ve sağ dönüşler, geçidinde biri varken hız ve değme.)
 PLAN=drive PALONE=1 PFIRST=1 PNET=w.bytes PWHERE=607 ./out1/h.exe 11 9325   # o saniyeden 1,2 sn öncesinden başlayarak her
                                     # adımda araba nerede, sıradaki çizgi kaç metre ileride ve ışığı ne (kırmızı ışık hatasının izi)
 PLAN=drive PALONE=1 PNET=w.bytes ./out1/h.exe 5 9001    # güvenlik şoförü hiç yok: kaza sayısına bakılır
