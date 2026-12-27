@@ -1,7 +1,7 @@
 #!/bin/bash
 # ./plan_try.sh <build> <weights> [tag] [first seed] [seeds a run]   one model on the 16 test drives (5 minutes each,
 # the autopilot as safety driver): metres per takeover and why. `9101 4`: the 32 drives kept for choosing between
-# models (so the test drives are not what a model is picked on); `9201 4`: 32 more, looked at only at the end.
+# models (so the test drives are not what a model is picked on); `9701 4`: 32 more, to be looked at only at the end (9201 and 9501 are used).
 b=$1; w=$2; tag=${3:-try}; first=${4:-9001}; per=${5:-2}; d=../../data/planner; rm -f $d/${tag}_*.log
 for i in 0 1 2 3 4 5 6 7; do PLAN=drive PDBG=1 PNET=$w ./$b/h.exe 5 $(seq -s, $((first + per * i)) $((first + per * i + per - 1))) > $d/${tag}_$i.log 2>&1 & done; wait
 cat $d/${tag}_*.log | awk '/^PLANSUM/ {km += $2; t += $3; cr += $7; wheel += $4; guard += $5} END {printf "%.2f km, %d takeovers, %.0f m a takeover, at the wheel %.0f%%, crashes %d\n", km, t, (t > 0 ? km * 1000 / t : km * 1000), 100 * wheel / (wheel + guard + 0.001), cr}'

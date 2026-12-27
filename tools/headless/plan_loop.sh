@@ -9,6 +9,8 @@
 #   At the end the last model takes the driving exam (3 forms), with the safety driver and alone.
 # `from`: go on from that round with what is there (the rows, the curve, the model of the round before; any further
 # recordings of the autopilot, data/planner/r1_*.bin and so on, are taught from too).
+# (r0 to r2 and d0 to d6 were recorded before the autopilot followed a car ahead while in a turn: the trainer leaves
+# their rows of that kind out, --old.)
 # The curve goes to train/planner/curve.txt, the models to train/planner/planner_<round>.bytes, the last one also
 # to train/planner/planner.bytes.
 b=$1; R=${2:-5}; F=${3:-0}; d=../../data/planner; m=../../train/planner; mkdir -p $d $m
@@ -29,7 +31,7 @@ drive() { # tag, first seed, runs, seeds a run, minutes, weights, record?
 [ $F -gt 0 ] && { rm -f $d/d$((F - 1))_*.bin; echo "  while learning: $(drive d$((F - 1)) $((2001 + (F - 1) * 100)) 8 5 4 $m/planner_$((F - 1)).bytes rec)" | tee -a $m/curve.txt; }
 for k in $(seq $F $((R - 1))); do
   echo "round $k" | tee -a $m/curve.txt
-  python ../../train/train_planner.py --data "$d/r[0-9]*_*.bin" "$d/d[0-9]*_*.bin" --out $m/planner_$k.bytes | tail -2 | tee -a $m/curve.txt
+  python ../../train/train_planner.py --data "$d/r[0-9]*_*.bin" "$d/d[0-9]*_*.bin" --old "$d/r[0-2]_*.bin" "$d/d[0-6]_*.bin" --out $m/planner_$k.bytes | tail -2 | tee -a $m/curve.txt
   echo "  test drives: $(drive t$k 9001 8 2 5 $m/planner_$k.bytes)" | tee -a $m/curve.txt
   [ $k -lt $((R - 1)) ] && { rm -f $d/d${k}_*.bin; echo "  while learning: $(drive d$k $((2001 + k * 100)) 8 5 4 $m/planner_$k.bytes rec)" | tee -a $m/curve.txt; }
 done

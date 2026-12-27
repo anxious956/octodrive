@@ -286,6 +286,14 @@ namespace OctoDrive
             if (phase < GREEN + YELLOW) return Light.Yellow;
             return Light.Red;
         }
+
+        /// <summary>Seconds since this light turned yellow (of use only while it is yellow).</summary>
+        public static float IntoYellow(int i, int j, Axis axis, float t)
+        {
+            float phase = t + Shift + (((i + j) % 2) != 0 ? HALF_CYCLE : 0f);
+            if (axis == Axis.EW) phase += HALF_CYCLE;
+            return Mathf.Max(0f, phase % CYCLE - GREEN);
+        }
     }
 
     /// <summary>The roundabout (göbek) at junction (I, J): no lights, a raised island in the middle and one lane
@@ -412,6 +420,7 @@ namespace OctoDrive
             if (i == Signals.EgoCourtesyI && j == Signals.EgoCourtesyJ) return Light.Red; // letting one out of it
             return Signals.State(i, j, axis, t);
         }
+        public float IntoYellow(int cross, float t) => Signals.IntoYellow(axis == Axis.NS ? road : cross, axis == Axis.NS ? cross : road, axis, t);
     }
 
     public struct Command { public float steer; public float accel; public bool reverse; }
@@ -469,6 +478,14 @@ namespace OctoDrive
         /// <summary>Set by the simulation when it drives on what its cameras make out: a traffic car as perceived
         /// (null: not seen). Null: on where the cars truly are.</summary>
         public static System.Func<Npc, IPose> View;
+
+        /// <summary>On yellow: stop, or go on? Stop if 3 m/s² will do it as the light turns yellow; and having
+        /// begun to, keep to it: the bar rises 0.8 m/s² for each second of yellow gone. With the bar fixed at 3 a car
+        /// braking at just that had the braking it needed creep over it (a pedal answers a moment late), let go
+        /// half a second in, and reached the line on red: twice in 48 drives, the autopilot's own answers once.
+        /// (One that was too close to stop as it turned yellow is past the bar for good: going on at its speed, what
+        /// it would need grows by more than 1.2 m/s² a second at any speed driven here.)</summary>
+        public static bool YellowStops(float need, float into) => need <= YELLOW_STOP_DECEL + 0.8f * into;
 
         public static (float need, float accel) StopBrake(float v, float dist)
         {
@@ -754,6 +771,44 @@ namespace OctoDrive
                             acc = Mathf.Min(acc, StopBrake(v, 0f).accel);
                     }
                 }
+                // What stands or goes its way on the path ahead (the rest of the curve, then the new lane): followed as on
+                // a straight road. Before, a car in a turn braked for one ahead only when their middles were 7.6 m
+                // apart, whatever its length: coming out of the roundabout at 6 m/s behind a bus that was stopping, it
+                // braked with its nose a metre from the bus's tail, and hit it (the autopilot's own answers, given
+                // five times a second; answering every step it stopped with nothing to spare).
+                // (Not one driving across the path further on: it will be gone, and who goes first there is settled
+                // before the turn begins.)
+                {
+                    List<Npc> near = null;
+                    foreach (var n in npcs)
+                    {
+                        float ox = n.x - p.X, oz = n.z - p.Z;
+                        if (ox * ox + oz * oz > 34f * 34f) continue;
+                        if (World.Overlap(p.X, p.Z, p.Heading, World.CAR_HALF_L + 0.1f, World.CAR_HALF_W + 0.15f, n.x, n.z, n.heading, n.halfL, n.halfW)) continue;
+                        (near ??= new List<Npc>()).Add(n);
+                    }
+                    if (near != null)
+                    {
+                        float went = 0f, cap = plan.turn > 0 ? 4f : 6f, endAlong = plan.next.Along(plan.p2.x, plan.p2.y); var prev = pos; bool found2 = false;
+                        for (int i = best + 1; went < 25f && !found2; i++)
+                        {
+                            Vector2 q, tan;
+                            if (i <= 64) { if (i % 2 != 0 && i != 64) { var m = Bez(plan, i / 64f); went += (m - prev).magnitude; prev = m; continue; } q = Bez(plan, i / 64f); tan = Bez(plan, Mathf.Min(1f, (i + 1) / 64f)) - Bez(plan, Mathf.Max(0f, (i - 1) / 64f)); }
+                            else { float al = endAlong + plan.next.dir * 0.75f * (i - 64); q = plan.next.Point(al); tan = plan.next.Point(al + plan.next.dir) - q; }
+                            went += (q - prev).magnitude; prev = q;
+                            if (went < 0.5f) continue;
+                            float h = Mathf.Atan2(tan.x, tan.y);
+                            foreach (var n in near)
+                            {
+                                float rel = n.heading - h, theirs = n.v * Mathf.Cos(rel);
+                                if (n.v > 2f && theirs < 0.5f * n.v) continue;
+                                if (!World.Overlap(q.x, q.y, h, World.CAR_HALF_L + 0.1f, World.CAR_HALF_W + 0.1f, n.x, n.z, n.heading, n.halfL, n.halfW)) continue;
+                                acc = Mathf.Min(acc, Idm.Follow(v, cap, went, v - Mathf.Max(0f, theirs)));
+                                found2 = true; break;
+                            }
+                        }
+                    }
+                }
                 return new Command { steer = Mathf.Clamp(Steer(p, aim, rch), -0.5f, 0.5f), accel = Mathf.Clamp(acc, -6f, 2.5f) };
             }
 
@@ -879,7 +934,7 @@ namespace OctoDrive
                 }
                 var brake = StopBrake(v, sd);
                 if (crawl) brake.accel = float.PositiveInfinity;
-                if (state == Light.Red || (state == Light.Yellow && brake.need <= YELLOW_STOP_DECEL))
+                if (state == Light.Red || (state == Light.Yellow && YellowStops(brake.need, r.IntoYellow(stop.cross, t))))
                     accel = Mathf.Min(accel, brake.accel);
             }
             // Crept a little over the line (behind a car turning off ahead) but not into the junction, and the light
@@ -1462,6 +1517,17 @@ namespace OctoDrive
                 }
                 return false;
             }
+            // From b's nose on (b at `at`, its way in ringB), does its way stay clear of ours ahead of us?
+            bool TailOnly(Vector2 at, float halfL)
+            {
+                int f0 = Nearest(ringB, at); float run = 0f;
+                for (int k = f0; k < ringB.Count; k++)
+                {
+                    if (k > f0) run += (ringB[k] - ringB[k - 1]).magnitude;
+                    if (run >= halfL && Touch(k) >= 0) return false;
+                }
+                return true;
+            }
             bool Holds(object who, float x, float z, float v, Axis bAxis, int bRoad, int bDir, int bTurn, bool letIn, float halfL, float pad = 0f)
             {
                 if (who == self || Round.CrossOf(bAxis, bRoad) < 0) return false;
@@ -1476,6 +1542,10 @@ namespace OctoDrive
                     int q = 0; bool first = true;
                     while (Crossing(at, bAxis, bDir, bTurn, false, out float dB, out float dA, ref q))
                     {
+                    // (`strict`: not one standing with only its tail left on our way: from its nose on, its way never
+                    // comes near ours. One went round ahead of the ego, left the ring and stopped at the crossing past
+                    // it; the ego, already on its way in behind it, was marked as not having given way to it.)
+                    if (first && strict && v < 0.5f && TailOnly(at, halfL)) return false;
                     if (first && v < 0.5f && overLine && !(strict && dB > 2f * halfL)) return true; // standing in it, across our way
                     first = false;
                     // Over the crossing point (its whole length and the margin past it) while we are, give or take a
@@ -2019,7 +2089,19 @@ namespace OctoDrive
                 bool bikeBack = (n.Bike || n.Bus) && n.lane == 0 && !blockedAhead;
                 // (Never out into the inner lane with a siren coming up behind.)
                 if (!n.Ems && n.lane != sirenLane && sirenD < 110f) { n.waited = 0f; bikeBack = false; }
-                if ((n.waited > 5f || bikeBack || roundMerge) && n.laneT >= 1f)
+                // Not on the way into a junction or in it, unless standing (the roundabout apart): one that had planned
+                // to turn left changed lanes at its line (the inner lane ends 90 m on, before the roundabout), which
+                // gives the turn up, and drove straight on into the ego car, which had set off on its own left turn
+                // across it because two left turns do not meet.
+                bool atJunction = false;
+                if (n.v > 1f)
+                    for (int kj = 0; kj < World.N_ROADS; kj++)
+                    {
+                        if (Round.On(n.axis, n.road, kj)) continue;
+                        float toJ = (World.RoadPos(kj) - n.s) * n.dir;
+                        if (toJ > -World.HALF - n.halfL && toJ < World.STOP_DIST + 10f) atJunction = true;
+                    }
+                if ((n.waited > 5f || bikeBack || roundMerge) && n.laneT >= 1f && !atJunction)
                 {
                     int other = 1 - n.lane;
                     float shiftLat = (World.LANE_OFFSETS[other] - World.LANE_OFFSETS[n.lane]) * (n.axis == Axis.NS ? -n.dir : n.dir);
@@ -2113,7 +2195,9 @@ namespace OctoDrive
                 if (cross >= 0 && dist < 70f)
                 {
                     Light state = NpcLight(n, cross, t);
-                    bool canStop = dist > n.v * n.v / 7f;
+                    // (As the ego car's rule: 3.5 m/s² will do it as the light turns yellow, and once braking it keeps
+                    // to that, the bar rising with the seconds of yellow gone.)
+                    bool canStop = dist > n.v * n.v / (7f + 1.6f * (state == Light.Yellow ? Signals.IntoYellow(n.axis == Axis.NS ? n.road : cross, n.axis == Axis.NS ? cross : n.road, n.axis, t) : 0f));
                     if (state == Light.Red || (state == Light.Yellow && canStop))
                         acc = Mathf.Min(acc, Idm.Follow(n.v, n.Vcap, dist + 1.5f, n.v));
                 }
@@ -2897,6 +2981,10 @@ namespace OctoDrive
             // Static, so cleared here (a new simulation was let go at a DUR line it had never stopped at).
             Signals.EgoGoI = Signals.EgoGoJ = -1; Autopilot.SideLineReady = false; Signals.EgoCourtesyI = Signals.EgoCourtesyJ = -1;
             Autopilot.SideCreep = 0f;
+            // And what the autopilot is handed each step by the simulation that is driving: until this one's first
+            // step those were still the last one's (its clock, how far it saw in its weather, its people and its
+            // tracked cars), so a drive came out differently after another drive in the same process than alone.
+            Signals.Now = 0f; Autopilot.SightReach = 999f; Autopilot.Seen = null; Autopilot.Caution = null; Autopilot.LaneBlocked = null; Autopilot.View = null;
             obstacles.AddRange(World.Kiosks());
             // The web simulator starts here: right-hand lane of the third north-south road.
             PlaceEgo(World.RoadPos(2) - World.LANE_OFFSETS[0], World.RoadPos(2) + 25f, 0f);

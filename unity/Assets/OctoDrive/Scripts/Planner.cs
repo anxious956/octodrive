@@ -262,9 +262,10 @@ namespace OctoDrive
             if (line && f[64] == 0f)
             {
                 float need = Need(v, lineDist); f[39] = need * f[16]; f[40] = need * f[17]; f[45] = need;
-                // On yellow the autopilot stops only if 3 m/s² will do it, and goes on otherwise. Without being told
-                // which side of that it is on, the model braked a little and then went, and reached the line on red.
-                if (f[17] > 0f && need * 6f > 3f) f[73] = 1f;
+                // On yellow the autopilot stops only if 3 m/s² will do it (a little more once it has begun to), and
+                // goes on otherwise. Without being told which side of that it is on, the model braked a little and
+                // then went, and reached the line on red.
+                if (f[17] > 0f && !Autopilot.YellowStops(need * 6f, r.IntoYellow(stop.cross, s.time))) f[73] = 1f;
             }
             if (zebra < 60f) f[41] = Need(v, Mathf.Max(0f, zebra));
             if (toTurn && !turning && entry < 70f) { float turnV = plan.turn > 0 ? 4f : 6f; f[43] = Mathf.Clamp((v - Mathf.Sqrt(turnV * turnV + 3f * Mathf.Max(0f, entry - 6f))) / 5f, -2f, 2f); }

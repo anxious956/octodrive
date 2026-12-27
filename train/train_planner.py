@@ -13,12 +13,21 @@ ROW = N + 3       # then the autopilot's wheel and pedal, and who drove (0 autop
 STEER_K, ACCEL_K = 4.0, 0.25   # both answers brought to about the size of one
 
 
-def load(patterns):
+def load(patterns, old=()):
     files = sorted(f for p in patterns for f in glob.glob(p))
     if not files:
         sys.exit(f"no recordings match {patterns}")
+    before = {f for p in old for f in glob.glob(p)}
     # (Whole rows only: a recording still being written ends in part of one.)
     rows = [(lambda a: a[: len(a) // ROW * ROW].reshape(-1, ROW))(np.fromfile(f, dtype="<f4")) for f in files]
+    # Recordings from before the autopilot followed what is on its path while in a turn: their rows in a turn with a
+    # car within 28 m ahead carry its old answer (drive on), so they are left out.
+    dropped = 0
+    for i, f in enumerate(files):
+        if f in before:
+            stale = (rows[i][:, 7] > 0.5) & (rows[i][:, 10] < 0.7)
+            dropped += int(stale.sum()); rows[i] = rows[i][~stale]
+    if dropped: print(f"left out {dropped} rows the autopilot would now answer differently (in a turn, a car ahead)")
     return np.concatenate(rows), files
 
 
@@ -89,9 +98,10 @@ def main():
     ap.add_argument("--careful", type=float, default=3.0, help="how many times a missed braking counts for one braked too much")
     ap.add_argument("--rare", type=float, default=6.0, help="extra weight of the rows of rare, safety-critical inputs")
     ap.add_argument("--starts", type=float, default=6.0, help="extra weight of the rows where the car stands and the autopilot sets off")
+    ap.add_argument("--old", nargs="*", default=[], help="recordings from before the autopilot followed a car ahead in a turn")
     a = ap.parse_args()
     t0 = time.time()
-    rows, files = load(a.data)
+    rows, files = load(a.data, a.old)
     # Rows in the parts a model is not taught (sirens, DUR, YOL VER, the roundabout: who = 3) are left out: the
     # autopilot acts there on what the model is not shown, and "standing at a red line, go" taught it to do so at lights.
     rows = rows[rows[:, N + 2] < 2.5]
@@ -115,14 +125,25 @@ def main():
     ps, pa = out[:, 0] / STEER_K, out[:, 1] / ACCEL_K
     hs, ha = steer[held], accel[held]
     braking = ha < -1.5
+    # Standing: does it set off when the autopilot does, and does it set off while the autopilot waits? (Weighting
+    # the first up can buy it with the second; both are written each round.)
+    stand = x[held][:, 5] < 0.05
+    goes, waits = stand & (ha > 0.5), stand & (ha < -0.5)
     report = {
         "rows": int(len(x)), "files": len(files), "model_rows": int((who > 0).sum()),
         "steer_miss": float(np.abs(ps - hs).mean()), "accel_miss": float(np.abs(pa - ha).mean()),
         "brakes": int(braking.sum()), "brakes_caught": float((pa[braking] < ha[braking] + 1.5).mean()) if braking.any() else 1.0,
+        "starts": int(goes.sum()), "starts_made": float((pa[goes] > 0.5).mean()) if goes.any() else 1.0,
+        "waits": int(waits.sum()), "false_starts": float((pa[waits] > 0.5).mean()) if waits.any() else 0.0,
+        # Rows taught in which each on-or-off input of the rare kind is on: under 200, it has hardly been taught.
+        "rare_rows": {str(i): int((x[~held][:, i] > 0.01).sum()) for i in (63, 69, 70, 71, 72, 73)},
         "seconds": round(time.time() - t0, 1),
     }
+    few = [i for i, n in report["rare_rows"].items() if n < 200]
+    if few: print("WARNING: hardly taught (under 200 rows with it on): inputs " + ", ".join(few))
     print(f"on the rows held back: wheel off by {report['steer_miss']:.4f} rad, pedal by {report['accel_miss']:.2f} m/s2; "
-          f"of {report['brakes']} brakings {100 * report['brakes_caught']:.0f}% braked within 1.5 m/s2 of the autopilot")
+          f"of {report['brakes']} brakings {100 * report['brakes_caught']:.0f}% braked within 1.5 m/s2 of the autopilot; "
+          f"standing, it set off with the autopilot in {100 * report['starts_made']:.0f}% of {report['starts']} rows and while the autopilot waited in {100 * report['false_starts']:.1f}% of {report['waits']}")
     # The file: inputs brought to size inside the first layer, answers back to radians and m/s2/4 inside the last
     w0, b0 = params[0]
     layers = [(w0 / std[:, None], b0 - (mean / std) @ w0)] + [(w.copy(), b.copy()) for w, b in params[1:]]
