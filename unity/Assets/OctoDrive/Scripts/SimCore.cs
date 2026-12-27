@@ -662,6 +662,15 @@ namespace OctoDrive
             return true;
         }
 
+        /// <summary>In a turn: metres from the front bumper along its way to where it stops for people on the crossing the
+        /// turn ends over (it stands from 3 m of that place on: StopBrake).</summary>
+        public static float ToExitCrossing(TurnPlan q, float x, float z)
+        {
+            var pos = new Vector2(x, z); int best = 0; float bestD = float.MaxValue;
+            for (int i = 0; i <= 64; i++) { float d = (Bez(q, i / 64f) - pos).sqrMagnitude; if (d < bestD) { bestD = d; best = i; } }
+            return PathTo(q, pos, best) - World.CAR_HALF_L;
+        }
+
         /// <summary>Distance along the turn from `pos` (nearest curve sample `from`) to where the car must stop
         /// for the crossing at the end of the turn.</summary>
         static float PathTo(TurnPlan q, Vector2 pos, int from)
@@ -1689,6 +1698,18 @@ namespace OctoDrive
         /// <summary>A traffic car whose reason for waiting at a side road's line goes to WhyHeld too (for tests).</summary>
         public object explainFor;
 
+        /// <summary>Is a car from the other way turning left across this one in junction k just now? (Moving: of two that
+        /// both stand, this one goes.)</summary>
+        bool TurningAcross(Npc n, int k)
+        {
+            float cx = n.axis == Axis.NS ? World.RoadPos(n.road) : World.RoadPos(k), cz = n.axis == Axis.NS ? World.RoadPos(k) : World.RoadPos(n.road);
+            bool Inside(float x, float z) => Mathf.Abs(x - cx) < World.HALF + 1f && Mathf.Abs(z - cz) < World.HALF + 1f;
+            foreach (var o in npcs)
+                if (o != n && o.turning && o.turn < 0 && o.axis == n.axis && o.road == n.road && o.dir == -n.dir && o.v > 0.3f && Inside(o.x, o.z)) return true;
+            return egoPose != null && egoKnown && egoTurning && egoRoute.axis == n.axis && egoRoute.road == n.road && egoRoute.dir == -n.dir
+                && egoTurn < 0 && Mathf.Abs(egoPose.V) > 0.3f && Inside(egoPose.X, egoPose.Z);
+        }
+
         bool JunctionBusy(Npc n, int k, bool straightOnly = false)
         {
             float cx = n.axis == Axis.NS ? World.RoadPos(n.road) : World.RoadPos(k), cz = n.axis == Axis.NS ? World.RoadPos(k) : World.RoadPos(n.road);
@@ -2094,7 +2115,10 @@ namespace OctoDrive
                 // gives the turn up, and drove straight on into the ego car, which had set off on its own left turn
                 // across it because two left turns do not meet.
                 bool atJunction = false;
-                if (n.v > 1f)
+                // (Standing: for 3 s, for one in the junction to turn left, and with no one turning across it. One rolling up to
+                // where it turns fell under 1 m/s for a moment, changed lanes, so gave its turn up, and met the ego car.)
+                bool leftIn = n.turn < 0 && n.plannedFor >= 0 && Mathf.Abs(World.RoadPos(n.plannedFor) - n.s) < World.HALF + n.halfL && (n.standT < 3f || TurningAcross(n, n.plannedFor));
+                if (n.v > 1f || leftIn)
                     for (int kj = 0; kj < World.N_ROADS; kj++)
                     {
                         if (Round.On(n.axis, n.road, kj)) continue;
@@ -2148,7 +2172,10 @@ namespace OctoDrive
                 {
                     bool rnd = Round.On(n.axis, n.road, n.plannedFor);
                     float entry = (World.RoadPos(n.plannedFor) - n.dir * (n.turn > 0 ? World.HALF + 2f : rnd ? Round.ENTRY : World.LEFT_WAIT) - n.s) * n.dir;
-                    if (entry < -1f || n.laneT < 1f) n.turn = 0; // overshot, or changed lanes: straight on
+                    // In the junction, about to give its left turn up and go straight on: not into the side of the one from
+                    // the other way just turning left in front of it (it set off again as the ego car did, and they met).
+                    if (n.turn < 0 && !rnd && entry < 2f && (entry < -1f || n.turnWait > 15f) && TurningAcross(n, n.plannedFor)) acc = Mathf.Min(acc, -4f);
+                    else if (entry < -1f || n.laneT < 1f) n.turn = 0; // overshot, or changed lanes: straight on
                     else
                     {
                         if (entry < 30f) acc = Mathf.Min(acc, Idm.Follow(n.v, n.turn > 0 ? 5f : 6.5f, float.PositiveInfinity, 0f));
@@ -3596,7 +3623,10 @@ namespace OctoDrive
             int i = route.axis == Axis.NS ? route.road : stop.cross, j = route.axis == Axis.NS ? stop.cross : route.road;
             // What it cannot see along the main road from here (ten times a second): far enough out, it rolls up
             // past the line (short of the crossing) to look round it.
-            if (DriveOnPerception && !Round.At(i, j) && stop.dist < 6f && time - unseenT > 0.1f && ego.v < 1.5f) { unseenT = time; FindUnseen(i, j); }
+            // (Rolling towards a YOL VER line too, from where it may first be let go. Looked for only at a walk near
+            // the line, a car hidden behind something was not there for one still rolling at 4 m/s: it was let go,
+            // could no longer stop when the other came into sight, and pulled out half a second in front of it.)
+            if (DriveOnPerception && !Round.At(i, j) && time - unseenT > 0.1f && (stop.dist < 6f && ego.v < 1.5f || !dur && there)) { unseenT = time; FindUnseen(i, j); }
             if (!DriveOnPerception || Round.At(i, j)) traffic.egoUnseen.Clear();
             bool hiddenNear = false;
             foreach (var ph in traffic.egoUnseen)

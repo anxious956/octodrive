@@ -106,6 +106,16 @@ hepsi aynı son derlemeyle ölçüldü):
 - Sürüşler arasında kalan durağan durum artık her simülasyonun başında temizleniyor; denenen sürüşler tek başına da, başka bir
   sürüşün ardından da aynı çıkıyor.
 
+27 Aralık, üçüncü tur (tek başına ölçümün ciddi hatalarının izinden):
+
+- **Görmediği yola "boş" demek**: 8. turun modeli tek başına 337 km'de 5 ciddi hata yaptı; 4'ü yan yoldan bir arabanın önüne
+  çıkmaktı ve üçünde model otopilotun dediğini yapmıştı. Otopilot göremediği yolu ancak çizgide yürüme hızındayken arıyordu;
+  YOL VER'e 4 m/s ile yuvarlanırken köşedeki büfenin ardındaki araba onun için yoktu. Artık yaklaşırken de arıyor: aynı 800
+  geçişte 14 öne çıkma 0 oldu. Bedeli: o kör köşede neredeyse her seferinde durup bakıyor (ortalama bekleme 6,5 s yerine 8,0).
+- **Kavşağın ortasında şerit değiştiren trafik**: dönüş noktasına yanaşan araba bir an 1 m/s'nin altına inince "duruyor"
+  sayılıp şerit değiştiriyor, dönüşünü bırakıp önünden dönen arabanın üstüne geliyordu (otopilotun cevaplarının tek kazası).
+  Artık 3 saniye gerçekten durmuş olmalı ve önünden kimse dönmüyor olmalı.
+
 27 Aralık, ilk tur (hepsi tek başına sürüşteki ya da sınavdaki hatadan geriye gidilerek bulundu):
 
 - **Kendi süpürdüğü yol**: tek başına sürüşte kazaların sebebi, araba yolundan yana kaymışken (geniş biten dönüş,

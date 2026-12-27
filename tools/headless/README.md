@@ -6,6 +6,8 @@ ve şehirde saatlerce sürüş birkaç dakikada denenir. Unity açık olsa da ç
 ```bash
 cd tools/headless
 dotnet build -c Release -o out1 && dotnet build-server shutdown
+./full_fast.sh out1                 # full.sh ile aynı sürüşler ve testler, parçaları yan yana
+DURTEST=1 YIELDRUNS=50,100 ./out1/h.exe 1 1   # yalnız YOL VER kavşağı: her yönden 50 geçiş, tohum 100'den
 ./full.sh out1                      # tam regresyon -> final1.txt (40 gündüz + 40 gece-yağmur sürüş, hayvan,
                                     # otobüs, DUR, ambulans, nezaket, göbek testleri)
 EXAM=30 ./out1/h.exe                # ehliyet sınavı, 30 form, otopilot
