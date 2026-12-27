@@ -197,13 +197,13 @@ def page(c):
     fresh, alone = c.get("fresh") or {}, c.get("alone")
     if fresh or alone or c.get('untouched'):
         rows = "".join(f"<tr><td>tur {k}, güvenlik şoförüyle, 32 yeni sürüş</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>" for k, v in sorted(fresh.items()))
-        for key, label in (("untouched", f"tur {c.get('chosen', rounds[-1]['round'])}, güvenlik şoförüyle, hiç bakılmamış 32 sürüş"), ("untouched_echo", "otopilotun kendi cevabı, aynı 32 sürüş")):
+        for key, label in (("untouched", f"tur {c.get('chosen', rounds[-1]['round'])}, güvenlik şoförüyle, üzerinde seçim yapılmamış 32 sürüş"), ("untouched_echo", "otopilotun kendi cevabı, aynı 32 sürüş")):
             v = c.get(key)
             if v:
                 rows += f"<tr><td>{label}</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>"
         if alone:
             rows += f"<tr><td>tur {c.get('chosen', rounds[-1]['round'])}, tek başına (güvenlik şoförü yok), 16 test sürüşü</td><td class='n'>{num(alone['km'], 1)} km</td><td class='n'>–</td><td class='n'>–</td><td class='n'>{alone['crashes']}</td></tr>"
-        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 19 müdahale ile 25 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü, ve hangi turun modelinin kalacağına bu 32 sürüşe bakılarak karar verildi (test sürüşlerine değil). Girdiler test sürüşlerindeki hatalara bakılarak seçildiği için seçilen model, o ana dek hiç bakılmamış üçüncü bir kümede de ölçüldü: en dürüst sayı odur. Son satır modelin tek başına sürüşü: kimse direksiyonu almaz, öğretilmediği yerde de (siren) kendi sürer.</p>"
+        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 19 müdahale ile 25 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü, ve hangi turun modelinin kalacağına bu 32 sürüşe bakılarak karar verildi (test sürüşlerine değil). Girdiler test sürüşlerindeki hatalara bakılarak seçildiği için seçilen model, üzerinde hiçbir seçim yapılmamış üçüncü bir kümede de ölçüldü: en dürüst sayı odur. (Bu küme önceki model için de bir kez koşulmuştu; o zaman yalnızca toplamına bakıldı. Artık kullanılmış sayılır: sıradaki model için yeni bir küme gerekir.) Son satır modelin tek başına sürüşü: kimse direksiyonu almaz, öğretilmediği yerde de (siren) kendi sürer.</p>"
                      f"<table class='wrap'><tr><th>Ölçüm</th><th class='n'>Yol</th><th class='n'>Müdahale</th><th class='n'>Müdahale başına</th><th class='n'>Kaza</th></tr>{rows}</table>")
     fi = c.get("first")
     if fi:

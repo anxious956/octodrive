@@ -85,7 +85,7 @@ hepsi aynı son derlemeyle ölçüldü):
   kusuru; sarıda tam 3 m/s² eşiğinde fren yaparken karar yarım saniye sonra "geç"e dönüyor, model de otopilotu
   harfiyen izliyor (otopilotun kendi cevabı da aynı hatayı yaptı). İkisi sıradaki iş.
 - **Hangi tur kalacak**: test sürüşlerine bakarak değil, ayrı tutulan 32 sürüşte seçildi: tur 5 1.154 m, tur 6 941 m (iki ek turun ikincisi daha iyi çıkmadı). `train/planner/chosen.txt` seçileni söyler.
-- **En dürüst sayı** (girdiler seçilirken hiç bakılmamış 32 sürüş, güvenlik şoförüyle): müdahale başına **950 m** (41 müdahale, kaza 0); aynı sürüşlerde otopilotun kendi cevabı 1.300 m. Önceki model aynı kümede 690 m idi (o günkü derlemeyle; göbek otopilottaydı).
+- **En dürüst sayı** (üzerinde hiçbir seçim yapılmamış 32 sürüş, güvenlik şoförüyle): müdahale başına **950 m** (41 müdahale, kaza 0); aynı sürüşlerde otopilotun kendi cevabı 1.300 m. Önceki model aynı kümede 690 m idi (o günkü derlemeyle; göbek otopilottaydı). Küme böylece iki kez koşuldu; ilkinde yalnızca toplamına bakılmıştı. Artık kullanılmış sayılır: sıradaki model yeni bir kümede (9401–9432) ölçülecek.
 - Güvenlik şoförüyle test sürüşlerinde kaza 0 (seçilen modelde). Öğrenme sürüşlerinde 247 km'de 6 kaza; o sürüşlerde
   araba bilerek itiliyor (aşağıda); kazaların hepsi ilk üç turda, itme yumuşatıldıktan sonra yok.
 - Kalan müdahalelerin çoğu geç fren (hareket eden öndeki araca çeyrek saniye geç), birkaçı şeritte 0,8 m kayma.

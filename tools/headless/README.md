@@ -34,8 +34,8 @@ python ../plan_report.py            # train/planner/report.html
                                     # ./plan_record.sh out1 r1 1041 8 5 4 ile otopilotun yeni bir kaydı da konabilir)
 ./plan_try.sh out1 ../../train/planner/planner.bytes    # tek modeli 16 test sürüşünde dene: müdahale başına metre,
                                     # sebepler, ve model fren yapmadığında otopilot NEYE fren yapıyordu
-./plan_try.sh out1 w.bytes v5 9101 4    # aynısı, modeller arasında seçim için ayrılmış 32 sürüşte (9201 4: en sonda
-                                    # bir kez bakılan 32 sürüş). Hangi turun modeli kalacaksa train/planner/chosen.txt'e yazılır.
+./plan_try.sh out1 w.bytes v5 9101 4    # aynısı, modeller arasında seçim için ayrılmış 32 sürüşte (9201 4: seçilen modelin
+                                    # en sonda bir kez ölçüldüğü 32 sürüş; iki modelde kullanıldı, sıradaki için 9401 4). Hangi turun modeli kalacaksa train/planner/chosen.txt'e yazılır.
 ./plan_retest.sh out1 5             # 0-4. turların test sürüşlerini bu derlemeyle yeniden sür (simülasyon ya da modele
                                     # bırakılan bölümler değiştiyse eğri tek ölçüyle kalsın)
 ./plan_refs.sh out1                 # karşılaştırma satırları: otopilotun kendi cevabı, elle kural, model yok
