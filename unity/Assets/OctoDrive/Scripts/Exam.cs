@@ -264,6 +264,22 @@ namespace OctoDrive
                     WaitPhase(4, 1, Axis.NS, 21.5f, 22.5f);
                     Start(Axis.NS, 4, 1, 1, World.RoadPos(1) - 55f, 0f);
                     Autopilot.PlanTurn(s.plan, s.route, 1, turn = 1);
+                    {
+                        // And someone who steps off the kerb there once the car has begun its turn (past where a driver
+                        // who looks only before he turns has looked: the autopilot itself drove into them at 2 m/s).
+                        var to = s.plan.next; float zp = s.plan.exitZp; var end = s.plan.p2;
+                        var w = s.people.crossers.Find(x => x.animal == 0 && x.busStop < 0 && !x.child && x.axis == to.axis && x.road == to.road && Mathf.Abs(x.zp - zp) < 1.2f);
+                        if (w == null) return false;
+                        bool stepped = false;
+                        tick = dt =>
+                        {
+                            if (stepped) return;
+                            if (w.state == 0 || w.state == 2) w.timer = 0f; // (waits for the car's turn, not for the lights)
+                            if (!s.plan.active || w.OnCrossing) return;
+                            bool nearA = (new Vector2(w.ax, w.az) - end).sqrMagnitude < (new Vector2(w.bx, w.bz) - end).sqrMagnitude;
+                            w.state = nearA ? 1 : 3; w.timer = 0f; w.carWait = 0f; stepped = true;
+                        };
+                    }
                     done = () => Turned(4, 1, 26f);
                     return true;
                 case 11: // Lights, a zebra with someone on it, a junction on the main road; in the dark.

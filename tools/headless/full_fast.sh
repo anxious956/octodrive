@@ -11,6 +11,7 @@ done
 one() { gate; env $2 ./$B/h.exe 1 1 > $T/$1 2>&1 & }
 one animal_day ANIMALTEST=1; one animal_nr "ANIMALTEST=1 NIGHT=1 RAIN=1"; one bus BUSTEST=1; one dur DURTEST=1; one dur_rain "DURTEST=1 RAIN=1"; one dur_truth "DURTEST=1 TRUTH=1"
 one ev EVTEST=1; one evj "EVTEST=1 EVJ=1"; one courtesy COURTESYTEST=1; one round ROUNDTEST=1; one round_night "ROUNDTEST=1 NIGHT=1"
+for f in 100 150 51000 73000; do one yield_$f "DURTEST=1 YIELDRUNS=50,$f"; done
 wait
 {
 for M in DAY NIGHTRAIN; do
@@ -27,4 +28,7 @@ for f in dur dur_rain dur_truth; do echo "$f: $(grep 'DUR test' $T/$f)"; done
 for f in ev evj; do echo "$f: $(grep 'EV test' $T/$f)"; done
 grep "courtesy test" $T/courtesy
 for f in round round_night; do echo "$f: $(grep -i 'round test' $T/$f)"; done
-} > $O; rm -rf $T; cat $O
+cat $T/yield_* | grep "DUR test" | awk '{n += $3; t += $5; split($0, p, "priority runs "); pr += p[2] + 0; split($0, w, "waited mean "); s += w[2] + 0} END {printf "YOL VER crossed %d times: not through in a minute %d (%.1f%%)%s, out in front of a car %d%s, waited %.1f s\n", n, n - t, 100 * (n - t) / n, (100 * (n - t) / n > 5 ? " RED: over 5%" : ""), pr, (pr > 0 ? " RED" : ""), s / NR}'
+} > $O; rm -rf $T
+./turns.sh $B auto >> $O   # turns with someone put on the crossing they end over (RED if one there in time is touched)
+cat $O

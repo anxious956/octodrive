@@ -114,7 +114,16 @@ hepsi aynı son derlemeyle ölçüldü):
   geçişte 14 öne çıkma 0 oldu. Bedeli: o kör köşede neredeyse her seferinde durup bakıyor (ortalama bekleme 6,5 s yerine 8,0).
 - **Kavşağın ortasında şerit değiştiren trafik**: dönüş noktasına yanaşan araba bir an 1 m/s'nin altına inince "duruyor"
   sayılıp şerit değiştiriyor, dönüşünü bırakıp önünden dönen arabanın üstüne geliyordu (otopilotun cevaplarının tek kazası).
-  Artık 3 saniye gerçekten durmuş olmalı ve önünden kimse dönmüyor olmalı.
+  Artık 3 saniye gerçekten durmuş olmalı (kazayı bu önledi) ve önünden kimse dönmüyor olmalı (bu yalnızca önlem).
+- **Dönüşte önündeki yayaya sürmek**: ne 80 sürüşlük regresyon, ne sınav, ne de 1.000 km'yi aşan tek başına sürüş gösterdi; bunun için
+  yazılan deneme (`turns.sh`: dönüşün bittiği geçide konan yaya, her yöne 104 dönüş) ilk 12 vakada buldu. Otopilot
+  dönüşte insanlara yalnızca eğri bitene kadar bakıyordu, geçit ise hemen sonrasında; ayrıca planladığı çizgiye bakıyordu,
+  araba ise tam direksiyonda onun bir metre dışına taşıyor. Artık gövdesinin ve yayanın 1,5 saniye sonraki yerine, bir metre payla
+  bakıyor. Zamanında çıkan 202, önüne atlayan 202 ve başka hız, iki yaya, ışıksız kavşakla 199 dönüşte değme yok (önüne
+  atlayanlarda önce 2 m/s ile üç çarpma vardı; şimdi en yakını 0,57 m). Deneme regresyonda (tek değme kırmızı); sınavın 11.
+  istasyonunda da araba dönmeye başlayınca biri adım atıyor.
+- Güvenlik için ödenen: gündüz sürüşlerinde aynı sürede yaklaşık %3 daha az yol (50,9 yerine 49,4 km) ve o kavşakta bir
+  dakikada geçemeyen 800'de 23 yerine 28. Regresyon bu oran %5'i geçerse ya da tek bir öne çıkma olursa kırmızı yanıyor.
 
 27 Aralık, ilk tur (hepsi tek başına sürüşteki ya da sınavdaki hatadan geriye gidilerek bulundu):
 

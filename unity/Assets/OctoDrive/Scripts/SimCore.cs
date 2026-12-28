@@ -662,6 +662,33 @@ namespace OctoDrive
             return true;
         }
 
+        /// <summary>In a turn: does its body come within a metre of someone in the next second and a half, both going on as
+        /// they are, and in how long? Its body, not its path: at full lock it runs up to a metre wide of the curve and its
+        /// nose swings out further, so someone two metres off the path was right in front of the bumper, and was hit at 2 m/s.</summary>
+        static bool MeetsSomeone(IPose p, TurnPlan plan, Vector2 pos, int best, float v, Walkers people, out float until)
+        {
+            until = 0f; float pace = Mathf.Max(v, 1f); var off = pos - Bez(plan, best / 64f);
+            float endAlong = plan.next.Along(plan.p2.x, plan.p2.y), went = 0f; int i = best; var prev = Bez(plan, best / 64f);
+            var tan = Bez(plan, Mathf.Min(1f, (best + 1) / 64f)) - Bez(plan, Mathf.Max(0f, (best - 1) / 64f));
+            for (float t = 0f; t <= 1.5f; t += 0.25f)
+            {
+                while (went < pace * t) { i++; var q = i <= 64 ? Bez(plan, i / 64f) : plan.next.Point(endAlong + plan.next.dir * 0.25f * (i - 64)); tan = q - prev; went += tan.magnitude; prev = q; }
+                // (From where it is and how it stands now, back onto the curve over 4 m.)
+                float back = Mathf.Clamp01(went / 4f), turned = Mathf.DeltaAngle(p.Heading * Mathf.Rad2Deg, Mathf.Atan2(tan.x, tan.y) * Mathf.Rad2Deg) * Mathf.Deg2Rad;
+                float x = prev.x + off.x * (1f - back), z = prev.y + off.y * (1f - back), h = p.Heading + turned * back, sn = Mathf.Sin(h), cs = Mathf.Cos(h);
+                foreach (var w in people.all)
+                {
+                    if (!w.active || Mathf.Abs(w.x - x) > 9f || Mathf.Abs(w.z - z) > 9f) continue;
+                    // On a crossing and walking: where they will be, with a metre to spare. Anyone else: where they are, just missed.
+                    bool walks = w.OnCrossing && !w.stopped && w.carWait <= 0f; float go = walks ? w.speed * t * (w.state == 1 ? 1f : -1f) / w.len : 0f, spare = walks ? 1f : 0.3f;
+                    float ox = w.x + (w.bx - w.ax) * go - x, oz = w.z + (w.bz - w.az) * go - z, ahead = ox * sn + oz * cs;
+                    if (ahead < World.CAR_HALF_L - 0.5f) continue; // beside its body or behind it: braking would not help
+                    if (ahead < World.CAR_HALF_L + Walkers.RADIUS + spare && Mathf.Abs(ox * cs - oz * sn) < World.CAR_HALF_W + Walkers.RADIUS + spare) { until = t; return true; }
+                }
+            }
+            return false;
+        }
+
         /// <summary>In a turn: metres from the front bumper along its way to where it stops for people on the crossing the
         /// turn ends over (it stands from 3 m of that place on: StopBrake).</summary>
         public static float ToExitCrossing(TurnPlan q, float x, float z)
@@ -742,10 +769,12 @@ namespace OctoDrive
                 // ran into someone still crossing by the corner at 4 m/s.
                 if (people != null)
                 {
-                    float along2 = 0f; var prev = pos;
-                    for (int i = best; i <= 64 && along2 < 15f; i += 2)
+                    // (And on along the new lane: the crossing lies just past the curve's end, so a car already past
+                    // where it stops for it drove at 2 m/s into someone it had had in front of it for a second and a half.)
+                    float along2 = 0f, endAt = plan.next.Along(plan.p2.x, plan.p2.y); var prev = pos;
+                    for (int i = best; along2 < 15f; i += 2)
                     {
-                        var q = Bez(plan, i / 64f); along2 += (q - prev).magnitude; prev = q;
+                        var q = i <= 64 ? Bez(plan, i / 64f) : plan.next.Point(endAt + plan.next.dir * 0.25f * (i - 64)); along2 += (q - prev).magnitude; prev = q;
                         if (along2 < World.CAR_HALF_L) continue; // beside the car's own body: braking would not help
                         foreach (var w in people.all)
                         {
@@ -754,6 +783,12 @@ namespace OctoDrive
                             acc = Mathf.Min(acc, StopBrake(v, Mathf.Max(0f, along2 - World.CAR_HALF_L - 0.8f)).accel);
                             plan.yielding = true;
                         }
+                    }
+                    if (MeetsSomeone(p, plan, pos, best, v, people, out float until))
+                    {
+                        float need = v / (2f * Mathf.Max(until, 0.05f));
+                        acc = Mathf.Min(acc, v < 0.3f ? -2f : need < START_BRAKING ? acc : -Mathf.Min(need, EMERGENCY_BRAKE));
+                        plan.yielding = true;
                     }
                 }
                 float sn = Mathf.Sin(p.Heading), cs = Mathf.Cos(p.Heading);
@@ -3698,18 +3733,22 @@ namespace OctoDrive
         /// <summary>Times the ego car let one out (tests).</summary>
         public int egoCourtesies;
 
+        /// <summary>Something ahead in this lane that will not move off (roadworks, a parked van), and the room to it.</summary>
+        public bool StandingAhead(out float room)
+        {
+            room = float.PositiveInfinity;
+            if (route.Changing || backingUp || plan.active) return false;
+            var lead = Lead(route.Along(ego.x, ego.z), out float gap);
+            if (lead == null || !lead.still || gap >= 40f) return false;
+            room = gap; return true;
+        }
+
         Command Arrive(Command cmd)
         {
             // Roadworks or a parked van ahead in this lane, and the other lane not free yet: wait back from it with
             // room to swing out (pressed up 2.5 m behind roadworks just past a junction it could neither pull out
             // nor back up over the crossing, and stood two minutes).
-            if (!route.Changing && !backingUp && !plan.active)
-            {
-                float s0 = route.Along(ego.x, ego.z);
-                var lead = Lead(s0, out float gap);
-                if (lead != null && lead.still && gap < 40f)
-                    cmd.accel = Mathf.Min(cmd.accel, Autopilot.StopBrake(ego.v, Mathf.Max(0f, gap - 6f)).accel);
-            }
+            if (StandingAhead(out float room)) cmd.accel = Mathf.Min(cmd.accel, Autopilot.StopBrake(ego.v, Mathf.Max(0f, room - 6f)).accel);
             if (!egoTurns) return cmd;
             if (!hasDest)
             {
