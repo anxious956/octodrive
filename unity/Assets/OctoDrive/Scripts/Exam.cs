@@ -76,7 +76,7 @@ namespace OctoDrive
 
         Simulation s; bool over, grave, calm; float t0, lost, overT, wrongT, brakeT = -9f, kerbT = -9f; int overMarks, brakeMarks;
         float islandTurn, islandX, islandZ; bool islandIn;
-        struct Cut { public float v, side, inPath, markedAt; public bool seen, byEgo; }
+        struct Cut { public float v, side, inPath, markedAt; public bool seen, byEgo, away; }
         readonly Dictionary<Npc, Cut> cuts = new Dictionary<Npc, Cut>();
         int c0, tch0, red0, dur0, pri0, rr0, ev0, tk0, durOver0, slowMarks; float bump0, slowT, graveOverT, mt0, gt0, own0;
         Axis axis0; int dir0, turn, turnAt, nextRoad, nextDir;
@@ -448,6 +448,13 @@ namespace OctoDrive
 
         // ---- the marking ----
 
+        /// <summary>How hard another car may have to brake for the ego, and whether more than that fails the exam. (4.5 and false: the
+        /// marking before, kept to compare old results with.)</summary>
+        public static float CutBrake = 3f;
+        public static bool CutFails = true;
+        /// <summary>Times one braked that hard for the ego moving across, but out of its way: not marked, only counted (tests).</summary>
+        public int cutsAway;
+
         void Mark(float points, string what)
         {
             lost += points;
@@ -565,7 +572,8 @@ namespace OctoDrive
             }
 
             // Making others brake hard: a car going along with a clear way, the ego come into it within the last 2.5 s
-            // (a lane change, a turn, out of a side road) and close ahead, and that car braking over 4.5 m/s².
+            // (a lane change, a turn, out of a side road) and close ahead, and that car braking over 3 m/s²: that fails the exam,
+            // as it counts as a fault in the staged drives (it cost 3 points, and from 4.5 m/s² on, before).
             // (A car that has followed the ego for longer and brakes with it is not this: the ego braked for something.)
             foreach (var n in s.traffic.npcs)
             {
@@ -580,11 +588,21 @@ namespace OctoDrive
                 c.side = side;
                 // (Come into its way by the ego's own doing, moving across it at half a metre a second or more: a
                 // motorbike filtering up between the lanes braked behind the ego standing at a red, and that was marked.)
-                if (inPath && c.inPath <= 0f) c.byEgo = Mathf.Abs(ego.v * (Mathf.Sin(ego.heading) * fz - Mathf.Cos(ego.heading) * fx)) > 0.5f;
+                // (Across the road, not across where that car points: one pulling in behind the ego by itself, at an angle, was
+                // taken for one the ego had come in front of.)
+                // (And towards that car's line, not away from it: one turning in from the other road came into the lane the ego was
+                // just leaving to go round roadworks, ten metres behind it.)
+                bool ns = n.axis == Axis.NS; float over = ego.v * (ns ? Mathf.Sin(ego.heading) : Mathf.Cos(ego.heading)), off = ns ? ego.x - n.x : ego.z - n.z;
+                if (inPath && c.inPath <= 0f) { c.byEgo = over * Mathf.Sign(off) < -0.5f; c.away = !c.byEgo && Mathf.Abs(over) > 0.5f; }
                 c.inPath = inPath ? c.inPath + dt : 0f;
-                if (c.seen && inPath && c.byEgo && c.inPath < 2.5f && !n.turning && n.v > 2f && dt > 0f && (c.v - n.v) / dt > 4.5f
+                if (c.seen && inPath && (c.byEgo || c.away) && c.inPath < 2.5f && !n.turning && n.v > 2f && dt > 0f && (c.v - n.v) / dt > CutBrake
                     && gap < Mathf.Max(4f, 1.5f * n.v) && (c.markedAt <= 0f || Seconds - c.markedAt > 5f))
-                { c.markedAt = Seconds; Mark(3f, "pulled out in front of a car, which had to brake hard"); }
+                {
+                    c.markedAt = Seconds; if (!c.byEgo) { cutsAway++; c.v = n.v; c.seen = true; cuts[n] = c; continue; }
+                    const string what = "pulled out in front of a car, which had to brake hard";
+                    if (CutFails) { Grave(what); return true; }
+                    Mark(3f, what);
+                }
                 c.v = n.v; c.seen = true; cuts[n] = c;
             }
 

@@ -12,7 +12,7 @@ for kind in in_time late wide; do
     hits=$(cat $T/$kind.* | awk -v s=$side '/^THIT/ && $3 == s {for (i = 4; i <= NF; i++) printf "%s ", $i}')
     cat $T/$kind.* | awk -v s=$side -v k=$kind -v d=$drv -v room="$room" -v hits="$hits" '/^TURNTEST/ && $3 == s ":" {c += $5; t += $7; m += $9; h += $11; x += $13; q += $18 * $7}
       /^TLATE/ && $3 == s {for (i = 4; i <= NF; i++) {ln++; ls += $i; if ($i > lx) lx = $i}}
-      END {printf "TURNS %s %s %s: cases %d through %d someone there %d touched %d crashed %d%s | room %s | hit at m/s: %s| %.1f s a turn, late to go %.2f s, most %.2f\n", d, k, s, c, t, m, h, x, (d == "auto" && k == "in_time" && h + x > 0 ? " RED" : "") (d == "auto" && c - t > 0.02 * c ? " RED: turns never made" : ""), room, hits, (t ? q / t : 0), (ln ? ls / ln : 0), lx}'
+      END {split(room, rq, " "); near_ = rq[2] + 0; printf "TURNS %s %s %s: cases %d through %d someone there %d touched %d crashed %d%s | room %s | hit at m/s: %s| %.1f s a turn, late to go %.2f s, most %.2f\n", d, k, s, c, t, m, h, x, (d == "auto" && k == "in_time" && h + x > 0 ? " RED" : "") (d == "auto" && c - t > 0.02 * c ? " RED: turns never made" : "") (d == "auto" && s == "left" && near_ < 4.5 ? " RED: nearer to people than the 5 m it kept" : ""), room, hits, (t ? q / t : 0), (ln ? ls / ln : 0), lx}'
   done
 done
-grep -hE "TURN (case|never|close)" $T/* | sort | uniq > ${TURNLOG:-/dev/null}; rm -rf $T
+grep -hE "TURN (case|never|close)" $T/* | sort | uniq > ${TURNLOG:-/dev/null}; ./kerbs.sh "turns $drv" $T/*; rm -rf $T

@@ -10,6 +10,20 @@ dotnet build -c Release -o out1 && dotnet build-server shutdown
 ./staged.sh out1 auto               # yandan kırmızıda geçen araç, öndekinin tam freni, göbek çıkışında yaya (yaklaşık bir dakika)
 ./dart.sh out1 auto                 # park etmiş araçların arasından koşan çocuk (PARKV=<m/s>: yanlarından en çok bu hızla)
 ./turns.sh out1 auto                # dönüşün bittiği geçitte yaya: zamanında / önüne atlayan / öğretilmemiş koşullar (auto | echo | model <ağırlık>)
+./locks.sh out1                     # birbirini sonsuza kadar bekleyen iki araç: şerit sonu (MERGETEST=52,8000), karşıdan sola dönen
+                                    # (OPPTEST=52,8500) ve geri çekilirken arkada biri (OPPBACK=1 OPPTEST=...). Modelle de: ./locks.sh out1 model w.bytes
+                                    # TDBG=1: tek vakanın saniye saniye izi, TDBG=1 MERGETEST=1,8073 ./out1/h.exe
+PASSTEST=26,8700 ./out1/h.exe       # yol çalışmasının yanından geçerken arkadan gelen araçlar (staged.sh'nin içinde)
+ANGLETEST=26,9400 ./out1/h.exe      # şerit değişiminin ortasında eğik kalıp geri çekilmek (locks.sh'nin içinde)
+HASHSECS=0 HASHTEST=101-140 ./out1/h.exe   # iki sürüş aynı mı: her tohumun başlangıcı tek sayı olarak
+ECUT=old EXAM=1 ./out1/h.exe        # sınavı eski puanlamayla (4,5 m/s², 3 puan) değerlendir
+./kerbs.sh ad dosyalar...           # KERB satırlarının toplamı: gövde kaldırıma taştı mı (bütün betikler kendisi yazıyor)
+OVERGO=1 OVERTEST=26,10600 ./out1/h.exe   # aynısı, ama karşıdaki sonradan kalkıyor (yeşilde ya da kırmızıyı bitirerek)
+OVERLEFT=1 OVERTEST=26,10900 ./out1/h.exe # karşıdan gelen de sola dönecek: karşılıklı beklememeleri gerek
+OVERMAN=1 OVERGO=1 OVERTEST=26,11000 ./out1/h.exe # karşıdaki kırmızısında fırlıyor, dönüşün bittiği geçitte de biri yürüyor (yayaya değmek kırmızı)
+OVERTOLD=1                          # OVERTEST ve TURNTEST ile: otopilotun fren yaptığı şey modelin girdilerinde de var mı, kaç an
+OVERTEST=26,9600 ./out1/h.exe       # sola dönmek için kavşakta beklerken karşıdaki çizgisini geçip durmuş (locks.sh'nin içinde)
+./yield.sh out1                     # YOL VER kavşağından 400 geçiş; YIELDLOG=dosya: bir dakikada geçemeyenleri ne tuttu
 DURTEST=1 YIELDRUNS=50,100 ./out1/h.exe 1 1   # yalnız YOL VER kavşağı: her yönden 50 geçiş, tohum 100'den
 ./full.sh out1                      # tam regresyon -> final1.txt (40 gündüz + 40 gece-yağmur sürüş, hayvan,
                                     # otobüs, DUR, ambulans, nezaket, göbek testleri)
@@ -87,6 +101,10 @@ yolda; durduktan 2 sn sonra bırakılır): model dur komutunu böyle öğrenir v
 (12–25 sn'de bir), ileride yanında duran bir araca doğru 7–10° itilmesi, ve hızının sıfırlanması (16–28 sn'de bir,
 yakında yaya varsa daha sık: kalkışı her türlü yerde görsün diye). Her kaydın sonunda `EVENTS` satırı kaçar kez
 olduğunu yazar. Öğrenme sürüşlerindeki kazaların çoğu bu itmelerdendir; modelin ölçüsü test sürüşleridir.
+
+Her sürüşün çıktısında ayrıca: `STOOD` (30 sn'den uzun duruş: nerede, önünde ne var; `STOODWHY=1` sebebini de arar), `LOCK` (trafikte
+kuyruğun başında, ışıklı kavşakta önü ve yaya geçidi boşken kendi yeşilinin 8 sn'sini, ışıksızda 90 sn'yi durarak geçiren araç), `BACKED` (geri çekilme), `LINE` (çizgiye kalan mesafe),
+`EMPTYBRAKE` (girdilerde sebep yokken fren), `HELPS` (model sürerken otopilotun yaptığı, müdahale sayılmayan geri çekilmeler).
 
 Dizüstünde: ağır yükte şarj yetişmiyorsa `echo 4 > .pjobs` aynı anda koşan sürüş sayısını düşürür (koşarken de
 değiştirilebilir; dosya yoksa 8). `JBUSY=1`: trafiğin boşalmamış kavşağa kaç kez girdiğini yazar.

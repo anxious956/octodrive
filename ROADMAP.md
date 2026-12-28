@@ -130,11 +130,66 @@ hepsi aynı son derlemeyle ölçüldü):
 - **Park etmiş araçların arasından koşan çocuk** (`dart.sh`): otopilot çocuğu, kediyi ve köpeği park etmiş arabaların üstünden,
   dönüşlerde ve kavşak ağzında yayaları duvarın ardından biliyordu; hepsi kaldırıldı. Daha önceki
   «insana değme 0» sonuçlarının bir kısmı bundandı. Park etmiş araçların yanından artık en çok 25 km/h ile geçiyor, oraya
-  uzaktan ve yumuşak yavaşlayarak. **Bilinen sınır:** 104 vakanın 3'ünde değme, en hızlısı 2,8 m/s (10 km/h). Üçünde de tam
-  fren çocuğun göründüğü karede; ilk görüldüğü uzaklık 3,4 / 3,5 / 3,8 m, hız 7,1-7,2 m/s, değme 0,58-0,88 s sonra.
+  uzaktan ve yumuşak yavaşlayarak. Çocuk araba 4-20 m ötedeyken yola koşuyor; 400 vaka: durmaya yer olan 289'unda değme 0,
+  durma yolundan yakında beliren 111'inde 9 değme, en hızlısı 3,6 m/s (13 km/h). Göründüğü karenin ardından tam fren
+  başlıyor; fren basıncı bilerek 0,18 saniyede yükseliyor (`Ego.BRAKE_JERK`), yani 7 m/s'den durmak 3,2 m.
+- **Arabanın gerçek boyu**: oyundaki E63 4,94 m, ama otopilot, denemeler ve model onu 4,50 m sanıyordu; oyunda önünde
+  sandığından 22 cm az yer vardı. Artık her yerde 4,94 m. 27 Aralık 2026'dan önceki bütün ölçümler (80 sürüş, sınav, modelin
+  müdahale başına metresi) kısa arabayla alındı.
+- **Kilitlenmeler**: yol veren ile geçen aynı boşluğu farklı ölçünce ikisi de sonsuza kadar duruyordu (şerit sonunda 85 cm'e
+  karşı 1 m; sola dönüşte kaba kutuya karşı gerçek eğri). Artık iki taraf aynı sayıyı kullanıyor. `locks.sh`: şerit sonunda 208
+  (motosikletli ve motosikletsiz; 32'sinde motosiklet tam biz geçerken kalkıyor), karşıdan sola dönenle 104 vaka, hepsi geçti,
+  değme 0. Regresyon, trafikte 90 saniye duran kuyruk başını da "LOCK" diye yazıyor. Geri çekilme kuralı, önü boşken
+  başladığı anda bitiyormuş; düzeldi. Trafik ve otopilot değişti: önceki ölçümler eski trafikle alındı.
+- **"Model sürüyor" ne demek**: gazı, freni ve direksiyonu model veriyor. Hangi şeritte gidileceğine ve dönüş yoluna rota kodu
+  karar veriyor; geri çekilmeyi otopilot yapıyor ve bu müdahale sayılmıyor, artık ayrı yazılıyor. Eski sürüşlerdeki "önü
+  boşken 20 sn durdu" hatalarının bir kısmı dünyanın kilidi olabilir; sayılamadı.
+- **"80 sürüş" aslında 63'tü**: gece yağmur sürüşleri gündüzle aynı başlangıçları kullanıyordu ve 40'ın 17'si aynı sürüşün
+  tekrarı çıktı. Gecenin artık kendi başlangıçları var (141–180); önceki "80 sürüş" sonuçları 63 farklı sürüş diye okunmalı.
+- **Sağa dönen trafik boşuna bekliyordu**: YOL VER'den sağa dönen araçlar, yollarına çıkmayan karşı yöndeki araçları da
+  bekliyordu; biri 106 saniye durup arkasına sekiz araç dizdi ve bir önceki kavşağı kapattı. Artık bizim araba gibi yalnız
+  soldan gelene bakıyorlar. Yoğun ana yolda düz geçmek isteyen hâlâ uzun bekleyebiliyor (119 saniye görüldü).
+- **Kaldırıma geri çıkmak**: yarım kalan şerit değişiminde eğik duran araba direksiyonu düz tutup 6 m geri gidiyor, kuyruğu
+  kaldırıma taşıyordu (sahnelenmiş 105 vakanın 53'ünde, en çok 1,4 m). Artık geri giderken yola paralel hale geliyor: 0.
+- **Yol çalışmasının yanında önüne kırmak** (sınavın 28. formu): arkadan gelen aracın hızını sabit sayıyordu, araç ise hızlanıyordu.
+  Sahnelenmiş 420 vakada arkadakine 3 m/s²'den sert fren yaptırma 15'ten 0'a indi.
+  Ayar bu vakalarda yapıldı; hiç kullanılmamış 420 vakada 10'dan 0'a. Ayrıca egonun arkasına kendisi giren araba: 350'de 3 (egonun
+  suçu sayılmıyor). Arkadakinin 1,5 m/s² hızlanacağı sayılıyor; trafik yavaşken 2,2'ye kadar hızlanabiliyor (bilinen sınır).
+- **Kaldırım ölçüsü**: her denemede, her adımda egonun dört köşesi kaldırıma ya da göbeğin adasına taşıyor mu diye bakılıyor;
+  otopilotta 10 cm'den fazlası kırmızı. "Değme yok" bunu göstermiyordu.
+- **Sınav kuralı sıkılaştı**: başka bir arabaya 3 m/s²'den sert fren yaptırmak artık bütün formlarda sınavı bıraktırıyor (eskiden
+  4,5'ten sonra 3 puandı). Eski puanlar yeni kuralla karşılaştırılamaz. Suç, öbür arabanın hattına doğru kayanındır;
+  hattından çekilene yazılmaz (16. form: yan yoldan dönen araba, egonun terk ettiği şeride arkasından girdi).
+- **Yeni trafik, yeni yol değil**: 1840 sürüşten ikisi bile aynı değil, ama 9601–9648'in 48 sürüşünden 44'ü eğitimdeki bir
+  sürüşün başladığı yerin 5 m yakınından başlıyor. Model bu tek şehirde ölçülüyor; görmediği bir yolda hiç denenmedi.
+- **Sola dönerken kavşağın ortasında kalmak**: karşıdaki araba kırmızıda çizgisini biraz geçip durmuşsa ego onu geliyor sanıp
+  bekliyor, yeşili olan öbür yol da egoyu bekliyordu. Sahnelenmiş 104 vakanın 93'ünde 26 sn; artık 0 (en çok 5,6 sn).
+  O araba sonradan kalkarsa: dönüş başladıktan sonra ego karşıdan gelenin nerede olacağına hiç bakmıyordu (kırmızıda körlemesine
+  fırlayana 26 vakanın 18'inde değdi); artık bakıyor, yeni 104 vakada 1 sıyırma, çarpma yok. Işığı yeşile dönende 0.
+  Bu bakışın yan etkisi de bulundu: kendisi de sola dönecek arabanın önünde duruyor, ikisi 20 sn karşılıklı kalıyordu (104 vakanın
+  34'ünde); sola sinyal veren artık sayılmıyor, 0.
+  İkinci yan etki: "çarpışmamak için hızla çık" adımı geçitteki yaya için yapılan freni eziyordu, ego yayaya doğru 4 m/s'ye
+  hızlandı (en az mesafe 5,0'dan 3,1 m'ye indi, değme yok). Yaya için fren varken artık hızlanmıyor; en az mesafe her koşuda ölçülüyor.
+  Pedalı yukarı çeken tek karar buydu, ötekiler yalnız indiriyor. Artık yaya, hayvan ve hemen öndeki araba için fren istenen değer son
+  sınır; hiçbir karar üstüne çıkamıyor. Yeni deneme (geçitte yaya + kırmızısında fırlayan araba, 104 vaka): sınır yokken 1 yayaya
+  5,1 m/s ile çarptı, sınırla 0 ve en az mesafe 5,2 m. Bedeli: fırlayan arabayla 7 değme, 6'sı çarpma, en çok 1,8 m/s; suç kırmızıda
+  geçende, önce yaya gelir. Karşıdaki yalnız fren lambasına değil, ölçülen yavaşlamasına da bakılarak "duruyor" sayılıyor.
+  Düzeltme: dönüşte en sert fren 6 m/s², 9 değil (68e7f7e'nin notu yanlış; 9 yalnız düz yolda).
+- **Modele dönüşte iki şey daha söyleniyor** (girdi sayısı 81 kaldı): sola dönerken karşıdan gelen, kırmızısında durması gereken de
+  olsa (78-80), ve gövdesinin bir yayaya yaklaşması (38, 47). İlk kez 13. turun kayıtlarında var; eski kayıtlarda yoktu.
+  Bilinen küçük eksik: park etmiş araçların ve duran otobüsün yanında otopilotun 35 cm yana açılması modele söylenmiyor.
+  Sinyale güveniyor: trafikte sinyal her zaman gerçek niyet, yanlış sinyal veren araba simülasyonda yok (bilinen sınır).
+- **Yeşilinde bekletilen trafik**: kilit kuralı artık "kendi yeşilinin 8 sn'sini boş yolda durarak geçirdi". 80 sürüşte 4 araba (eski
+  sürümde 6), en uzunu 9,5 sn (10,5), hepsi sonra yürümüş. Sebep çoğunlukla karşılıklı iki sola dönüş ve ego'nun geri çekilip yol vermesi.
+- **Son tam koşu**: 80 sürüş, 100 km, çarpma, değme, kırmızı yok; hazırlanmış denemelerde otopilot kimseye çarpmadı (kendi kırmızısında
+  fırlayan ona değiyor; durmaya yetmeyecek yakınlıkta fırlayan çocukta 111'de 9). Sınav 30'da 30, geniş suçlamayla 29.
+- **Göbekte üst üste binen trafik** (açık): 80 sürüşte 2 kez iki trafik aracı birbirine değiyor; eski sürümde de var, ego yok.
+- **Bilinen sınır, görünüş**: araba arka dingili değil ortası etrafında dönüyor; dar dönüşte arkası dışa kayıyor gibi durabilir.
+  Otopilot ve çarpışma aynı modeli kullandığı için kendi içinde tutarlı. Düzeltmek otopilotu değiştirir: 13. turdan sonra.
 - **Bilinen sınır, otobüsün arkasındaki araç**: araba onu otobüsün içinden görüyor (yayaları görmüyor). Gizleyince (`BUSHIDE=1`)
   durakta duran otobüs yan yoldan çıkanın görüşünü dakikalarca kapattı: 400 YOL VER geçişinin 77'si bir dakikada bitmedi
-  (gizlemeyince 12). Çözüm yavaşça öne süzülüp bakmak; yapılana kadar kapalı.
+  (gizlemeyince 12). Araba o vakalarda zaten ana yolun
+  kenarına kadar süzülüyor; otobüs 30 m ötede durduğu için oradan da görüş açılmıyor. Şimdilik kapalı.
 - **Göbekten önceki kavşakta sola dönüş kayboluyordu**: "120 m içinde göbek var, sağ şeride" kuralı arabayı dönüşün
   şeridinden çıkarıyordu; navigasyon da orada rotayı kaybediyordu. 312 sola dönüşte 21 kayıp, şimdi 0.
 - **Yan yoldan önümüze çıkan araç**: trafik, yeni kalkan arabayı o anki hızıyla uzakta sayıyordu (30 km/h ile çarpışma); artık
@@ -144,7 +199,8 @@ hepsi aynı son derlemeyle ölçüldü):
 - **Oyunda henüz denenmedi**: 27 Aralık'taki otopilot ve trafik değişiklikleri yalnız Unity'siz denemelerde görüldü. Unity
   açılınca bakılacaklar: yandan gelen araca fren (9 m/s²'ye kadar) doğal mı; dönüşte yayaya sert fren; park etmiş araçların
   yanından 25 km/h; YOL VER'de durup bakma; göbekten önce sola dönüşün şeridi; trafiğin kavşakta şerit değiştirmemesi;
-  `I` ile modelin sürmesi.
+  `I` ile modelin sürmesi; E63'ün gövdesi 4,94 m'lik çarpışma kutusundan önde ya da arkada taşıyor mu; dönüşte arkanın
+  savrulması nasıl görünüyor.
 - Güvenlik için ödenen: gündüz sürüşlerinde aynı sürede yaklaşık %3 daha az yol (50,9 yerine 49,4 km) ve o kavşakta bir
   dakikada geçemeyen 800'de 23 yerine 28. Regresyon bu oran %5'i geçerse ya da tek bir öne çıkma olursa kırmızı yanıyor.
 

@@ -8,4 +8,4 @@ for k in runs stops; do
   cat $T/* | awk -v d=$drv -v k=$k '/^SIDETEST/ && $3 == k ":" {c += $5; f += $7; l += $9; b += $11} /^SIDE case/ && $3 == k && / room / {split($0, r, "room "); v = r[2] + 0; if (v < 1) near++} /^SIDE case/ && $3 == k && /ran into/ {split($0, r, " at "); hs += r[2] + 0}
     END {printf "SIDE %s %s: cases %d ran into it %d it ran into us %d%s | under 1 m %d, at %.1f m/s, braked over 2.5 m/s2 in %d\n", d, k, c, f, l, (d == "auto" && (k == "stops" && f + l > 0 || f + l > 0.1 * c) ? " RED" : ""), near, (f + l ? hs / (f + l) : 0), b}'
 done
-grep -h "^SIDE case" $T/* > ${SIDELOG:-/dev/null}; rm -rf $T
+grep -h "^SIDE case" $T/* > ${SIDELOG:-/dev/null}; ./kerbs.sh "side $drv" $T/*; rm -rf $T

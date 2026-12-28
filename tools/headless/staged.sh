@@ -18,4 +18,11 @@ done
 echo "-- not taught in kind:"; TWIDE=1 ./side.sh $b $drv $w
 for i in 0 1 2 3 4 5 6 7; do TWIDE=1 TDRV=$drv PNET=$w LEADTEST=13,$((7000 + 13 * i)) ./$b/h.exe > $T/leadw.$i 2>&1 & done; wait
 echo "LEAD wide $drv: cases 104 hit $(cat $T/leadw.* | awk '/^LEADTEST/ {n += $6} END {print n + 0}')"
-[ -n "$STAGELOG" ] && grep -hE "^LEAD case|TURN (case|never)" $T/* > $STAGELOG; rm -rf $T
+# The one ahead brakes at 9 m/s2 before there was time to settle behind it (LHARD); it moves over just short of one standing (LOUT).
+for k in LHARD LOUT; do for i in 0 1 2 3 4 5 6 7; do env $k=1 TDRV=$drv PNET=$w LEADTEST=13,$((7000 + 13 * i)) ./$b/h.exe > $T/lead$k.$i 2>&1 & done; wait
+  cat $T/lead$k.* | awk -v k="$k" -v d=$drv '/^LEADTEST/ {n += $6} /^LEAD case.*hit at/ {split($0, a, "hit at "); s += a[2] + 0; if (a[2] + 0 > m) m = a[2] + 0} END {printf "LEAD %s %s: cases 104 hit %d%s, at %.1f m/s, most %.1f\n", (k == "LHARD" ? "close and hard" : "moves over, one standing"), d, n, (d == "auto" && n > 0 ? " RED" : ""), n ? s / n : 0, m}'
+done
+# Round roadworks with cars coming up in the other lane: 208 cases. RED: anyone made to brake over 3 m/s2 for it, any touch.
+for i in 0 1 2 3 4 5 6 7; do TDRV=$drv PNET=$w PASSTEST=26,$((8700 + 26 * i)) ./$b/h.exe > $T/pass.$i 2>&1 & done; wait
+cat $T/pass.* | awk -v d=$drv '/^PASSTEST/ {n += $3; p += $4; h += $5; v += $6; t += $7 + $8; s += $10; if ($11 > m) m = $11} END {printf "PASS %s: cases %d past %d, made one brake over 3 m/s2 %d (over 4.5: %d, hardest %.1f), touched or crashed %d%s, %.1f s each\n", d, n, p, h, v, m, t, (d == "auto" && (h + t > 0 || p < n) ? " RED" : ""), s / n}'
+[ -n "$STAGELOG" ] && grep -hE "^LEAD case|TURN (case|never)" $T/* > $STAGELOG; ./kerbs.sh "staged $drv" $T/*; rm -rf $T
