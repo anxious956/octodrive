@@ -20,6 +20,7 @@ for M in DAY NIGHTRAIN; do
   grep -o "longest stop [0-9]* s" $T/$M | awk '{s += $3; if ($3 > m) m = $3} END {printf "longest stop %d s%s, a drive on average %.1f s\n", m, (m > 90 ? " (TOO LONG: over 90)" : ""), s / NR}'
   awk '/^seed/ {km += $0 ~ /driven/ ? substr($0, index($0, "driven") + 7) + 0 : 0} END {printf "driven %.1f km\n", km}' $T/$M
   awk '/limits/ {split($0, b, "DUR run "); dr += b[2] + 0; split($0, d, "priority run "); pr += d[2] + 0; split($0, a, "mean moving "); mv += a[2] + 0; n++} END {printf "DUR runs %d, priority runs %d, mean moving %.1f km/h\n", dr, pr, mv / n}' $T/$M
+  echo "about to hit something and not braking hard: $(grep 'BLIND [0-9]' $T/$M | awk '{n += $2} END {print n + 0}') times"; grep 'BLIND [0-9]' $T/$M | cut -c1-200 | head -5
   grep -o "roundabout: ego in [0-9]* run [0-9]*, traffic in [0-9]*, overlaps [0-9]*" $T/$M | awk '{e += $4; r += $6; t += $9; o += $11} END {print "round ego in", e, "runs", r, "traffic in", t, "overlaps", o}'
 done
 for f in animal_day animal_nr; do echo "$f: $(grep -c 'animal test' $T/$f) triggered, $(grep 'animal test' $T/$f | grep -vc 'crashes 0') with a crash"; done
@@ -30,5 +31,6 @@ grep "courtesy test" $T/courtesy
 for f in round round_night; do echo "$f: $(grep -i 'round test' $T/$f)"; done
 cat $T/yield_* | grep "DUR test" | awk '{n += $3; t += $5; split($0, p, "priority runs "); pr += p[2] + 0; split($0, w, "waited mean "); s += w[2] + 0} END {printf "YOL VER crossed %d times: not through in a minute %d (%.1f%%)%s, out in front of a car %d%s, waited %.1f s\n", n, n - t, 100 * (n - t) / n, (100 * (n - t) / n > 5 ? " RED: over 5%" : ""), pr, (pr > 0 ? " RED" : ""), s / NR}'
 } > $O; rm -rf $T
+./staged.sh $B auto >> $O   # a car over its red light, one ahead stopping dead, people at the roundabout's exits (RED)
 ./turns.sh $B auto >> $O   # turns with someone put on the crossing they end over (RED if one there in time is touched)
 cat $O

@@ -122,6 +122,16 @@ hepsi aynı son derlemeyle ölçüldü):
   bakıyor. Zamanında çıkan 202, önüne atlayan 202 ve başka hız, iki yaya, ışıksız kavşakla 199 dönüşte değme yok (önüne
   atlayanlarda önce 2 m/s ile üç çarpma vardı; şimdi en yakını 0,57 m). Deneme regresyonda (tek değme kırmızı); sınavın 11.
   istasyonunda da araba dönmeye başlayınca biri adım atıyor.
+- **Sahnelenmiş denemeler ve buldukları** (`staged.sh`, regresyonda): normal sürüşün göstermediği şey otopilotun önüne konuyor.
+  Yandan kırmızıda geçen araç: otopilot bir aracı durduğu yerde görüyordu, birazdan olacağı yerde değil; 104 vakada 9
+  çarpışma ve 53 yakın geçiş vardı, artık çarpışmayı önleyen en hafif freni seçiyor: 1 ve 3. Çizgisinde duran zararsız araçta
+  fren artmadı. Öndekinin tam freni: 104'te 0 değme. Göbek çıkışında yaya: 208'de 0 (önüne atlayanlarda en az 0,80 m).
+- **Göbekten önceki kavşakta sola dönüş kayboluyordu**: "120 m içinde göbek var, sağ şeride" kuralı arabayı dönüşün
+  şeridinden çıkarıyordu; navigasyon da orada rotayı kaybediyordu. 312 sola dönüşte 21 kayıp, şimdi 0.
+- **Yan yoldan önümüze çıkan araç**: trafik, yeni kalkan arabayı o anki hızıyla uzakta sayıyordu (30 km/h ile çarpışma); artık
+  hızlanacağını hesaba katıyor.
+- **Emniyet sürücüsünün kendi son savunması**: otopilotun kurallarından bağımsız; 4 m/s² fren artık yetmiyorsa tam fren.
+  Otopilot tek başına sürerken yalnızca sayıyor (kör an): 80 sürüşte 0. Bütün bunların bedeli ölçüldü: yol ve ortalama hız aynı.
 - Güvenlik için ödenen: gündüz sürüşlerinde aynı sürede yaklaşık %3 daha az yol (50,9 yerine 49,4 km) ve o kavşakta bir
   dakikada geçemeyen 800'de 23 yerine 28. Regresyon bu oran %5'i geçerse ya da tek bir öne çıkma olursa kırmızı yanıyor.
 
