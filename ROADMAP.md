@@ -123,15 +123,28 @@ hepsi aynı son derlemeyle ölçüldü):
   atlayanlarda önce 2 m/s ile üç çarpma vardı; şimdi en yakını 0,57 m). Deneme regresyonda (tek değme kırmızı); sınavın 11.
   istasyonunda da araba dönmeye başlayınca biri adım atıyor.
 - **Sahnelenmiş denemeler ve buldukları** (`staged.sh`, regresyonda): normal sürüşün göstermediği şey otopilotun önüne konuyor.
-  Yandan kırmızıda geçen araç: otopilot bir aracı durduğu yerde görüyordu, birazdan olacağı yerde değil; 104 vakada 9
-  çarpışma ve 53 yakın geçiş vardı, artık çarpışmayı önleyen en hafif freni seçiyor: 1 ve 3. Çizgisinde duran zararsız araçta
-  fren artmadı. Öndekinin tam freni: 104'te 0 değme. Göbek çıkışında yaya: 208'de 0 (önüne atlayanlarda en az 0,80 m).
+  Yandan kırmızıda geçen araç: otopilot bir aracı durduğu yerde görüyordu, birazdan olacağı yerde değil. 104 vakada 51
+  çarpışma vardı; artık çarpışmayı önleyen en hafif freni seçiyor: 0. (66bd70e notundaki «9'dan 1'e» yanlıştı, eksik sayımdı: deneme,
+  simülasyonun kendi değme sayacına bakmıyordu.) Çizgisinde duran zararsız araçta fren artmadı (11 ve 11). Öndekinin tam
+  freni: 104'te 0 değme. Göbek çıkışında yaya: 208'de 0. Hedef: zamanında çıkana en az 1 m, geç çıkana değme 0.
+- **Park etmiş araçların arasından koşan çocuk** (`dart.sh`): otopilot çocuğu, kediyi ve köpeği park etmiş arabaların üstünden,
+  dönüşlerde ve kavşak ağzında yayaları duvarın ardından biliyordu; hepsi kaldırıldı. Daha önceki
+  «insana değme 0» sonuçlarının bir kısmı bundandı. Park etmiş araçların yanından artık en çok 25 km/h ile geçiyor, oraya
+  uzaktan ve yumuşak yavaşlayarak. **Bilinen sınır:** 104 vakanın 3'ünde değme, en hızlısı 2,8 m/s (10 km/h). Üçünde de tam
+  fren çocuğun göründüğü karede; ilk görüldüğü uzaklık 3,4 / 3,5 / 3,8 m, hız 7,1-7,2 m/s, değme 0,58-0,88 s sonra.
+- **Bilinen sınır, otobüsün arkasındaki araç**: araba onu otobüsün içinden görüyor (yayaları görmüyor). Gizleyince (`BUSHIDE=1`)
+  durakta duran otobüs yan yoldan çıkanın görüşünü dakikalarca kapattı: 400 YOL VER geçişinin 77'si bir dakikada bitmedi
+  (gizlemeyince 12). Çözüm yavaşça öne süzülüp bakmak; yapılana kadar kapalı.
 - **Göbekten önceki kavşakta sola dönüş kayboluyordu**: "120 m içinde göbek var, sağ şeride" kuralı arabayı dönüşün
   şeridinden çıkarıyordu; navigasyon da orada rotayı kaybediyordu. 312 sola dönüşte 21 kayıp, şimdi 0.
 - **Yan yoldan önümüze çıkan araç**: trafik, yeni kalkan arabayı o anki hızıyla uzakta sayıyordu (30 km/h ile çarpışma); artık
   hızlanacağını hesaba katıyor.
 - **Emniyet sürücüsünün kendi son savunması**: otopilotun kurallarından bağımsız; 4 m/s² fren artık yetmiyorsa tam fren.
   Otopilot tek başına sürerken yalnızca sayıyor (kör an): 80 sürüşte 0. Bütün bunların bedeli ölçüldü: yol ve ortalama hız aynı.
+- **Oyunda henüz denenmedi**: 27 Aralık'taki otopilot ve trafik değişiklikleri yalnız Unity'siz denemelerde görüldü. Unity
+  açılınca bakılacaklar: yandan gelen araca fren (9 m/s²'ye kadar) doğal mı; dönüşte yayaya sert fren; park etmiş araçların
+  yanından 25 km/h; YOL VER'de durup bakma; göbekten önce sola dönüşün şeridi; trafiğin kavşakta şerit değiştirmemesi;
+  `I` ile modelin sürmesi.
 - Güvenlik için ödenen: gündüz sürüşlerinde aynı sürede yaklaşık %3 daha az yol (50,9 yerine 49,4 km) ve o kavşakta bir
   dakikada geçemeyen 800'de 23 yerine 28. Regresyon bu oran %5'i geçerse ya da tek bir öne çıkma olursa kırmızı yanıyor.
 

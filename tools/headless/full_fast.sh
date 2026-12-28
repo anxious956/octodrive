@@ -9,7 +9,7 @@ for M in DAY NIGHTRAIN; do
   for c in 0 1 2 3; do gate; env $E ./$B/h.exe 5 $(seq -s, $((101 + c * 10)) $((110 + c * 10))) > $T/$M.$c 2>&1 & done
 done
 one() { gate; env $2 ./$B/h.exe 1 1 > $T/$1 2>&1 & }
-one animal_day ANIMALTEST=1; one animal_nr "ANIMALTEST=1 NIGHT=1 RAIN=1"; one bus BUSTEST=1; one dur DURTEST=1; one dur_rain "DURTEST=1 RAIN=1"; one dur_truth "DURTEST=1 TRUTH=1"
+n=0; for q in 11,2024,5 21,22,23 24,25,26; do n=$((n + 1)); one animal_day.$n "ANIMALTEST=1 SEEDS=$q"; one animal_nr.$n "ANIMALTEST=1 NIGHT=1 RAIN=1 SEEDS=$q"; one bus.$n "BUSTEST=1 SEEDS=$q"; done; one dur DURTEST=1; one dur_rain "DURTEST=1 RAIN=1"; one dur_truth "DURTEST=1 TRUTH=1"
 one ev EVTEST=1; one evj "EVTEST=1 EVJ=1"; one courtesy COURTESYTEST=1; one round ROUNDTEST=1; one round_night "ROUNDTEST=1 NIGHT=1"
 for f in 100 150 51000 73000; do one yield_$f "DURTEST=1 YIELDRUNS=50,$f"; done
 wait
@@ -19,12 +19,13 @@ for M in DAY NIGHTRAIN; do
   echo "== $M runs $(grep -c '^seed' $T/$M) bad $(grep '^seed' $T/$M | grep -vc 'crashes 0 touches 0 red 0')"; grep -E "CRASH|TOUCH|RED t|STUCK" $T/$M | cut -c1-240 | head -8
   grep -o "longest stop [0-9]* s" $T/$M | awk '{s += $3; if ($3 > m) m = $3} END {printf "longest stop %d s%s, a drive on average %.1f s\n", m, (m > 90 ? " (TOO LONG: over 90)" : ""), s / NR}'
   awk '/^seed/ {km += $0 ~ /driven/ ? substr($0, index($0, "driven") + 7) + 0 : 0} END {printf "driven %.1f km\n", km}' $T/$M
-  awk '/limits/ {split($0, b, "DUR run "); dr += b[2] + 0; split($0, d, "priority run "); pr += d[2] + 0; split($0, a, "mean moving "); mv += a[2] + 0; n++} END {printf "DUR runs %d, priority runs %d, mean moving %.1f km/h\n", dr, pr, mv / n}' $T/$M
+  awk '/limits/ {split($0, b, "DUR run "); dr += b[2] + 0; split($0, d, "priority run "); pr += d[2] + 0; split($0, a, "mean moving "); mv += a[2] + 0; n++} END {printf "DUR runs %d, priority runs %d%s, mean moving %.1f km/h\n", dr, pr, (dr + pr > 0 ? " RED" : ""), mv / n}' $T/$M
   echo "about to hit something and not braking hard: $(grep 'BLIND [0-9]' $T/$M | awk '{n += $2} END {print n + 0}') times"; grep 'BLIND [0-9]' $T/$M | cut -c1-200 | head -5
   grep -o "roundabout: ego in [0-9]* run [0-9]*, traffic in [0-9]*, overlaps [0-9]*" $T/$M | awk '{e += $4; r += $6; t += $9; o += $11} END {print "round ego in", e, "runs", r, "traffic in", t, "overlaps", o}'
 done
+for f in animal_day animal_nr bus; do cat $T/$f.? > $T/$f; done
 for f in animal_day animal_nr; do echo "$f: $(grep -c 'animal test' $T/$f) triggered, $(grep 'animal test' $T/$f | grep -vc 'crashes 0') with a crash"; done
-echo "bus test clean $(grep 'bus test' $T/bus | grep -c 'crashes 0 ,.*touches 0 ')/33"
+echo "bus test clean $(grep 'bus test' $T/bus | grep -c 'crashes 0 ,.*touches 0 ')/$(grep -c 'bus test' $T/bus)"
 for f in dur dur_rain dur_truth; do echo "$f: $(grep 'DUR test' $T/$f)"; done
 for f in ev evj; do echo "$f: $(grep 'EV test' $T/$f)"; done
 grep "courtesy test" $T/courtesy

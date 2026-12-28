@@ -83,6 +83,10 @@ namespace OctoDrive
             tracks.RemoveAll(t => { if (t.hits > 0 || t.conf > 0f) return false; byKey.Remove(t.key); return true; });
         }
 
+        /// <summary>A bus or a van hides the car behind it, and the road.
+        /// Off: with it on, a bus at its stop beside a YOL VER junction hides the next lane for as long as it stands, and 77
+        /// crossings of 400 were not done in a minute (12 with it off). A known limit: the car sees cars through buses.</summary>
+        public static bool HideBehindBuses = false;
         void Look(Simulation sim)
         {
             var e = sim.ego;
@@ -101,6 +105,12 @@ namespace OctoDrive
                 if (!CarInRange(n.x, n.z, out float d)) continue;
                 // (A tree trunk, a post or a bin hides none of a car: only buildings, walls, kiosks, parked cars.)
                 if (!Clear(sim.obstacles, ax, az, n.x, n.z, null, CAR_HIDER, true)) continue;
+                if (HideBehindBuses && !n.Bus)
+                {
+                    // Hidden only if nose, middle and tail all are (as Simulation.FindUnseen takes it for the road it cannot see).
+                    float ns = Mathf.Sin(n.heading) * 2f, nc = Mathf.Cos(n.heading) * 2f;
+                    if (sim.BehindBus(ax, az, n.x, n.z, n) && sim.BehindBus(ax, az, n.x + ns, n.z + nc, n) && sim.BehindBus(ax, az, n.x - ns, n.z - nc, n)) continue;
+                }
                 var kind = n.Ems ? (n.ev == 2 ? Kind.FireEngine : Kind.Ambulance) : n.Bus ? Kind.Bus : n.Bike ? Kind.Bike : n.Moto ? Kind.Moto : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
                 if ((n.Bike || n.Moto) && d > 60f * visibility) continue; // small: seen nearer than a car
                 See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false).siren = n.siren;
@@ -197,12 +207,14 @@ namespace OctoDrive
         /// <summary>Within the cameras' reach for a car (nothing said about what stands in the way).</summary>
         public bool InCarReach(Simulation sim, float x, float z) => Reach(sim.ego, x, z, carVisibility, out _);
 
-        public bool CanSeePoint(Simulation sim, float x, float z)
+        public bool CanSeePoint(Simulation sim, float x, float z, Axis? lane = null)
         {
             var e = sim.ego;
             if (!Reach(e, x, z, carVisibility, out _)) return false;
             float sn = Mathf.Sin(e.heading), cs = Mathf.Cos(e.heading);
-            return Clear(sim.obstacles, e.x + sn * 0.5f, e.z + cs * 0.5f, x, z, null, CAR_HIDER, true);
+            // (A bus or a van in the way hides the road as it hides the cars on it: not seen is not empty.)
+            return Clear(sim.obstacles, e.x + sn * 0.5f, e.z + cs * 0.5f, x, z, null, CAR_HIDER, true)
+                && !(HideBehindBuses && sim.BehindBus(e.x + sn * 0.5f, e.z + cs * 0.5f, x, z, null, lane));
         }
 
         /// <summary>Walking at the kerb towards the road, close ahead of us.</summary>
