@@ -179,7 +179,7 @@ hepsi aynı son derlemeyle ölçüldü):
   olsa (78-80), ve gövdesinin bir yayaya yaklaşması (38, 47). İlk kez 13. turun kayıtlarında var; eski kayıtlarda yoktu.
   Bilinen küçük eksik: park etmiş araçların ve duran otobüsün yanında otopilotun 35 cm yana açılması modele söylenmiyor.
   Sinyale güveniyor: trafikte sinyal her zaman gerçek niyet, yanlış sinyal veren araba simülasyonda yok (bilinen sınır).
-- **Yeşilinde bekletilen trafik**: kilit kuralı artık "kendi yeşilinin 8 sn'sini boş yolda durarak geçirdi". 80 sürüşte 4 araba (eski
+- **Yeşilinde bekletilen trafik**: kilit, kendi yeşilinin 20 sn'sini boş yolda durarak geçirmek; 8-20 sn durup yürüyen "bekletildi". 80 sürüşte 4 araba bekletildi (eski
   sürümde 6), en uzunu 9,5 sn (10,5), hepsi sonra yürümüş. Sebep çoğunlukla karşılıklı iki sola dönüş ve ego'nun geri çekilip yol vermesi.
 - **Son tam koşu**: 80 sürüş, 100 km, çarpma, değme, kırmızı yok; hazırlanmış denemelerde otopilot kimseye çarpmadı (kendi kırmızısında
   fırlayan ona değiyor; durmaya yetmeyecek yakınlıkta fırlayan çocukta 111'de 9). Sınav 30'da 30, geniş suçlamayla 29.

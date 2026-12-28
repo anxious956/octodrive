@@ -1586,8 +1586,8 @@ class P {
       // (WAITED, not LOCK: without lights, and someone on the other road drove through that junction in the last 90 s: a busy
       // main road that never leaves a gap. After three minutes it is a LOCK whatever drove through.)
       if (k % 30 == 0) foreach (var o in s.traffic.npcs) if (!o.still && o.v > 1f) for (int i = 0; i < World.N_ROADS; i++) if (Math.Abs(World.RoadPos(i) - o.s) < World.HALF) through[(o.axis, o.road, i)] = s.time;
-      // At lights: the seconds of its own green it stood through with its way out free and nobody on the crossing before it. Eight
-      // are a lock. (It was 32 s of standing: a car whose green went by behind a full road, or for someone crossing, was called one.)
+      // At lights: the seconds of its own green it stood through with its way out free and nobody on the crossing before it. Twenty
+      // are a lock (over one green: it is not going to move by itself); eight to twenty, and then on by itself, is HELD. (It was 32 s of standing: a car whose green went by behind a full road, or for someone crossing, was called one.)
       if (k % 30 == 0) foreach (var o in s.traffic.npcs) {
         if (o.still || o.standT < 1f || !AtLights(o)) {
           if (greenT.TryGetValue(o, out float stood) && stood >= 8f) Console.WriteLine(FormattableString.Invariant($"HELD {seed} t={s.time:0} kind {o.kind} {stood:0.0} s of its own green, then went on; ego {Mathf.Sqrt((o.x - s.ego.x) * (o.x - s.ego.x) + (o.z - s.ego.z) * (o.z - s.ego.z)):0} m off"));
@@ -1599,7 +1599,7 @@ class P {
         if (Autopilot.ZebraStop(o.axis, o.road, o.dir, o.s, s.people, o.halfL) < 40f) continue;
         greenT[o] = (greenT.TryGetValue(o, out float gt) ? gt : 0f) + 0.5f;
       }
-      if (k % 60 == 0) foreach (var hn in s.traffic.npcs) if (!hn.still && hn.dwell <= 0f && (hn.standT >= 90f && hn.standT < 91f || hn.standT >= 180f && hn.standT < 181f || AtLights(hn) && greenT.TryGetValue(hn, out float hg) && hg >= 8f && hg < 9f && told.Add((hn, (int)(s.time / 20f))))) {
+      if (k % 60 == 0) foreach (var hn in s.traffic.npcs) if (!hn.still && hn.dwell <= 0f && (hn.standT >= 90f && hn.standT < 91f || hn.standT >= 180f && hn.standT < 181f || AtLights(hn) && greenT.TryGetValue(hn, out float hg) && hg >= 20f && hg < 21f && told.Add((hn, (int)(s.time / 20f))))) {
         Npc hf = null; foreach (var o in s.traffic.everything) if (o != hn && o.axis == hn.axis && o.road == hn.road && o.dir == hn.dir && o.lane == hn.lane && (o.s - hn.s) * hn.dir > 0f && (o.s - hn.s) * hn.dir - o.halfL - hn.halfL < 9f && o.v < 0.5f) hf = o;
         if (hf == null) { int hk = 0; for (int i = 0; i < World.N_ROADS; i++) if (Math.Abs(World.RoadPos(i) - hn.s) < Math.Abs(World.RoadPos(hk) - hn.s)) hk = i;
           // (And at lights, its way out full: something standing just past the junction. The one at that queue's head is the one to look at.)

@@ -19,7 +19,7 @@ for M in DAY NIGHTRAIN; do
   echo "== $M runs $(grep -c '^seed' $T/$M) bad $(grep '^seed' $T/$M | grep -vc 'crashes 0 touches 0 red 0')"; grep -E "CRASH|TOUCH|RED t|STUCK" $T/$M | cut -c1-240 | head -8
   grep -o "longest stop [0-9]* s" $T/$M | awk '{s += $3; if ($3 > m) m = $3} END {printf "longest stop %d s%s, a drive on average %.1f s\n", m, (m > 90 ? " (TOO LONG: over 90)" : ""), s / NR}'
   # Any vehicle at the head of a queue for a minute and a half (P.cs, the lock watch): two waiting for each other, as like as not.
-  echo "locks in the traffic: $(grep -c '^LOCK' $T/$M)$([ $(grep -c '^LOCK' $T/$M) -gt 4 ] && echo ' RED') (held 8 s or more at their own green; 68bf6a4 had 5 in the 80 drives, 10.5 s at most)"; grep '^LOCK' $T/$M | cut -c1-230 | head -6; grep '^WAITED' $T/$M | sed 's/^/  long wait at a busy road: /' | cut -c1-200 | head -4
+  echo "locks in the traffic: $(grep -c '^LOCK' $T/$M)$([ $(grep -c '^LOCK' $T/$M) -gt 0 ] && echo ' RED') (20 s of its own green, or 90 s at a side road); held 8 to 20 s and then on by itself: $(grep '^HELD' $T/$M | wc -l) (68bf6a4 had 6 in the 80 drives, 10.5 s at most)"; grep '^LOCK' $T/$M | cut -c1-230 | head -6; grep '^WAITED' $T/$M | sed 's/^/  long wait at a busy road: /' | cut -c1-200 | head -4
   # Every stand of over half a minute: how many, how long in all, and the longest (which drive, where, behind what).
   awk '/^STOOD/ {n++; t += $3} END {printf "stands over 30 s: %d, %d s in all\n", n, t}' $T/$M; grep '^STOOD' $T/$M | sort -k3 -n -r | head -4 | cut -c1-230
   awk '/^seed/ {km += $0 ~ /driven/ ? substr($0, index($0, "driven") + 7) + 0 : 0} END {printf "driven %.1f km\n", km}' $T/$M

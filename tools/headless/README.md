@@ -103,7 +103,7 @@ yakında yaya varsa daha sık: kalkışı her türlü yerde görsün diye). Her 
 olduğunu yazar. Öğrenme sürüşlerindeki kazaların çoğu bu itmelerdendir; modelin ölçüsü test sürüşleridir.
 
 Her sürüşün çıktısında ayrıca: `STOOD` (30 sn'den uzun duruş: nerede, önünde ne var; `STOODWHY=1` sebebini de arar), `LOCK` (trafikte
-kuyruğun başında, ışıklı kavşakta önü ve yaya geçidi boşken kendi yeşilinin 8 sn'sini, ışıksızda 90 sn'yi durarak geçiren araç), `BACKED` (geri çekilme), `LINE` (çizgiye kalan mesafe),
+kuyruğun başında, ışıklı kavşakta önü ve yaya geçidi boşken kendi yeşilinin 20 sn'sini, ışıksızda 90 sn'yi durarak geçiren araç), `BACKED` (geri çekilme), `LINE` (çizgiye kalan mesafe),
 `EMPTYBRAKE` (girdilerde sebep yokken fren), `HELPS` (model sürerken otopilotun yaptığı, müdahale sayılmayan geri çekilmeler).
 
 Dizüstünde: ağır yükte şarj yetişmiyorsa `echo 4 > .pjobs` aynı anda koşan sürüş sayısını düşürür (koşarken de
