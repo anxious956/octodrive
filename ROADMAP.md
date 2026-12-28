@@ -37,7 +37,7 @@ süresi ayrı yazılır, ekranda "AUTOPILOT'S PART" görünür. Şerit değişti
 ### İkinci öğrenci: sayılardan süren model (Unity'siz)
 
 Kamera modeli kayıt ve test için Unity ister (9 GB bellek); bu bilgisayarda o çoğu zaman yok, **kamera döngüsü bu
-yüzden henüz hiç koşmadı**. O yüzden ikinci bir öğrenci var: resme değil arabanın **algıladığı 74 sayıya** bakar
+yüzden henüz hiç koşmadı**. O yüzden ikinci bir öğrenci var: resme değil arabanın **algıladığı 81 sayıya** bakar
 ve direksiyonla pedalı verir.
 
 **Model neyi kendi yapıyor, neyi hazır alıyor.** Sayılar otopilotun kendi kurallarıyla hazırlanır; hepsi aynı türden
@@ -55,7 +55,21 @@ olur; ölçüsü aşağıdaki "ağ yok" satırı: aynı girdilerle bir saatte el
 - `tools/plan_report.py` → `train/planner/report.html`.
 - Oyunda: kamera modeli yoksa `I` tuşu bu modeli kullanır (`Resources/planner.bytes`).
 
-Ölçüm (27 Aralık 2026, `plan_loop.sh` 9 tur; 16 test sürüşü × 5 dk, trafiği ve rotaları eğitimde yok; sürüşlerde
+**Oyundaki model: tur 13h** (28 Aralık 2026; sayıların hepsi `train/planner/round13.json` ve `report.html`'de):
+
+- **Tek başına, ilk ciddi hataya kadar** (48 sürüş, 9601–9648, bir kez bakıldı): 359,8 km'de 1 hata (önü boşken 20 sn durma), kaza ve değme 0.
+  Tur 12: 348,5 km'de 2 hata (aynı tür). Otopilotun kendisi: 370,4 km'de 0. 1 ile 2 arasındaki fark bir şey kanıtlamaz.
+- **Güvenlik şoförüyle, hiç bakılmamış 32 sürüş** (9701–9732): müdahale başına 1.319 m (32 müdahale), tur 12 1.122 m (36), otopilotun
+  kendi cevabı 899 m (45); kaza 0 / 0 / 0. 16 test sürüşünde 15, tur 12 9 müdahale.
+- **Normal sürüşte tur 12 ile aynı**: üç küme toplanınca (80 sürüş) tur 12 102 km'de 71 müdahale, 13h 105 km'de 68.
+- **Sınav, tek başına** (form 20–29): 10'da 10, ortalama 99,8; güvenlik şoförüyle ortalama 94,7.
+- **Asıl kazanç sahnelenmiş denemelerde** (tur 12 → 13h, 104'er vaka): yandan kırmızıda geçenle değme 44 → 0, öğretilmeyen türünde 28 → 5;
+  sola dönerken karşıdan kırmızıda geçenle 46 → 14 (çarpma 22 → 1). Tur 12 karşıdan geleni girdi olarak almıyordu: farkın bir kısmı girdinindir.
+- **Boşuna sert fren** değişmedi: aynı 80 sürüşte 16 → 19, çoğu dönüşte (seçimde 3 → 9, bakılmamışta 12 → 8, testte 1 → 2).
+- **14. turun işleri**: duran aracın yanından geçerken direksiyonu az kırıp köşesine yavaşça değmek (208'de 2), ışıkta sola dönerken bekleme yerine kadar ilerlemeyip çizginin gerisinde kalmak (9627. sürüş),
+  dönüşte boşuna fren, dönüşün içindeyken yandan gelen araç (ne otopilot ne model görüyor), siren.
+
+Eski ölçüm, tur 0–8 (27 Aralık 2026, eski derleme ve kısa araba; `plan_loop.sh` 9 tur; 16 test sürüşü × 5 dk, trafiği ve rotaları eğitimde yok; sürüşlerde
 dakikada yaklaşık bir kez "dur" komutu verilir; göbek de modele bırakılır, ilk beş tur onu hiç görmemişken bile;
 hepsi aynı son derlemeyle ölçüldü):
 
@@ -70,7 +84,7 @@ hepsi aynı son derlemeyle ölçüldü):
 | Tur 5 (+ göbek, + dururken bulduğu anlar) | 1.525 | 15 (22,9 km'de) |
 | Tur 6 | 900 | 26 (23,4 km'de) |
 | Tur 7 (+ çizgiden geride durduğu anlar) | 1.554 | 15 (23,3 km'de) |
-| **Tur 8** (seçilen model) | 1.264 | 18 (22,8 km'de) |
+| Tur 8 (13h'den önce oyundaki model) | 1.264 | 18 (22,8 km'de) |
 | Ağ yok: aynı girdilerle bir saatte elle yazılmış kural | 736 | 29 (21,3 km'de) |
 | Otopilotun kendi cevabı (karşılaştırma; 15 ile 18 müdahale arası şans payı) | 1.515 | 15 (22,7 km'de) |
 
@@ -80,7 +94,7 @@ hepsi aynı son derlemeyle ölçüldü):
 - **Tek başına, ilk ciddi hataya kadar** (48 sürüş, 9401–9448): bu model için ölçülüyor. Önceki model eski derlemede ciddi
   hata başına 56,4 km sürmüştü (338 km'de 6 hata), otopilotun kendi cevabı 117,3 km (352 km'de 3 hata).
 - **Hangi tur kalacak**: test sürüşlerine bakarak değil, bunun için ayrılan 32 sürüşte (9101–9132) seçildi: tur 5 1.063 m (42 müdahale), tur 7 1.031 m (43 müdahale), tur 8 1.176 m (39 müdahale).
-  Farklar şans payının içinde: üç tur aynı sınıfta. `train/planner/chosen.txt` seçileni söyler.
+  Farklar şans payının içinde: üç tur aynı sınıfta. O zamanki seçim tur 8'di; bugünkünü `train/planner/chosen.txt` söyler.
 - **En dürüst sayı** (hiç bakılmamış 32 sürüş, 9501–9532, güvenlik şoförüyle): müdahale başına **1.220 m** (37 müdahale, kaza 0); aynı sürüşlerde otopilotun kendi cevabı 1.644 m (27 müdahale). Bu küme artık kullanılmış sayılır.
 - Güvenlik şoförüyle test sürüşlerinde kaza 0 (seçilen modelde). Öğrenme sürüşlerinde 320 km'de 7 kaza; o sürüşlerde
   araba bilerek itiliyor (aşağıda): ilk üç turun kazaları itme yumuşatılmadan öncesinden, 7. turunki de itmenin kendisinden
@@ -181,6 +195,7 @@ hepsi aynı son derlemeyle ölçüldü):
   Sinyale güveniyor: trafikte sinyal her zaman gerçek niyet, yanlış sinyal veren araba simülasyonda yok (bilinen sınır).
 - **Yeşilinde bekletilen trafik**: kilit, kendi yeşilinin 20 sn'sini boş yolda durarak geçirmek; 8-20 sn durup yürüyen "bekletildi". 80 sürüşte 4 araba bekletildi (eski
   sürümde 6), en uzunu 9,5 sn (10,5), hepsi sonra yürümüş. Sebep çoğunlukla karşılıklı iki sola dönüş ve ego'nun geri çekilip yol vermesi.
+  20 saniyelik ölçüyle 80 sürüş yeniden koşuldu (28 Aralık, 100,4 km): kilit 0, kaza, değme ve kırmızı 0.
 - **Son tam koşu**: 80 sürüş, 100 km, çarpma, değme, kırmızı yok; hazırlanmış denemelerde otopilot kimseye çarpmadı (kendi kırmızısında
   fırlayan ona değiyor; durmaya yetmeyecek yakınlıkta fırlayan çocukta 111'de 9). Sınav 30'da 30, geniş suçlamayla 29.
 - **Göbekte üst üste binen trafik** (açık): 80 sürüşte 2 kez iki trafik aracı birbirine değiyor; eski sürümde de var, ego yok.
@@ -320,7 +335,7 @@ girer: otopilot, eğitilmiş model (`I` ile) ya da klavyeyle sen. `unity/Assets/
 ## 4. Kurallar
 
 - Sayılar dürüst raporlanır: test sürüşlerinin trafiği ve rotaları eğitimde hiç kullanılmaz (301–308; sayılardan
-  süren modelde eğitim 1001–1160 ve 2001–2740, test 9001–9016, sağlama ve tur seçimi 9101–9132 ve 9301–9348, bir kez bakılanlar 9201–9232, 9401–9448, 9501–9532);
+  süren modelde eğitim 1001–1280, 2001–3280 ve sahnelenmiş 20000–44759, test 9001–9016, tur seçimi 9101–9132, 9301–9348 ve 9801–9832, bir kez bakılanlar 9201–9232, 9401–9448, 9501–9532, 9601–9648, 9701–9732);
   216–218 eğitim sırasında en iyi turu seçmek içindir, test değildir. Şehrin sokakları her sürüşte aynıdır.
 - Kaza 0 hedefi model için değil, güvenlik şoförüyle birlikte sistemin tamamı için.
 - Bu bilgisayarda aynı anda tek ağır iş: Unity kaydı ya da eğitim (bellek yetmiyor).

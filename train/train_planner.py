@@ -1,5 +1,5 @@
 """Teaches the planner model (unity/Assets/OctoDrive/Scripts/Planner.cs): a small network that is given what the
-car observes as 74 numbers and answers with the wheel and the pedal, as the autopilot did in the recordings.
+car observes as 81 numbers and answers with the wheel and the pedal, as the autopilot did in the recordings.
 
     python train/train_planner.py --data "data/planner/r0_*.bin" --out train/planner/planner.bytes
 
@@ -8,27 +8,94 @@ The recordings come from tools/headless (PLAN=record, PLAN=drive); numpy is all 
 import argparse, glob, json, struct, sys, time
 import numpy as np
 
-N = 74            # numbers in (Scene.N)
+N = 81            # numbers in (Scene.N)
+MID_N = 78        # in recordings from before the last three, a car from the side (--old_side)
+OLD_N = 74        # and from before the four before those (--old_stops)
 ROW = N + 3       # then the autopilot's wheel and pedal, and who drove (0 autopilot, 1 model, 2 during a takeover)
 STEER_K, ACCEL_K = 4.0, 0.25   # both answers brought to about the size of one
 
 
-def load(patterns, old=()):
+HALF, STOP_DIST, CAR_HALF_L = 7.0, 13.8, 2.47  # SimCore.cs: World
+
+
+def told_now(rows):
+    """Rows of older recordings that miss what inputs 74-77 tell now, where it matters: near the end of the inner lane
+    before the roundabout (they do not say which lane), and near a standing vehicle (nor whether it will move off; one
+    that will not is stopped for 6 m short)."""
+    v = rows[:, 5] * 10
+    straight = rows[:, 7] < 0.5
+
+    def matters(d):
+        d = np.maximum(d, 0)
+        return (v * v / (2 * np.maximum(d - 1.5, 0.05)) > 0.6) | (d < 3)
+
+    to_round, ahead = rows[:, 23] * 60, rows[:, 10] * 40 + 1 - CAR_HALF_L
+    lane_end = (to_round > HALF + 3) & (to_round < 119) & matters(to_round - (STOP_DIST + 12) - CAR_HALF_L)
+    standing = (rows[:, 11] < 0.02) & (rows[:, 10] < 1.4) & (ahead < 40) & matters(ahead - 6)
+    return straight & (lane_end | standing)
+
+
+def load(patterns, old=(), old_cross=(), old_stops=(), old_side=(), old_short=()):
     files = sorted(f for p in patterns for f in glob.glob(p))
     if not files:
         sys.exit(f"no recordings match {patterns}")
     before = {f for p in old for f in glob.glob(p)}
     # (Whole rows only: a recording still being written ends in part of one.)
-    rows = [(lambda a: a[: len(a) // ROW * ROW].reshape(-1, ROW))(np.fromfile(f, dtype="<f4")) for f in files]
+    narrow = {f for p in old_stops for f in glob.glob(p)}
+    middle = {f for p in old_side for f in glob.glob(p)} - narrow
+
+    def read(f):
+        had = OLD_N if f in narrow else MID_N if f in middle else N
+        wide = had + 3
+        a = np.fromfile(f, dtype="<f4"); a = a[: len(a) // wide * wide].reshape(-1, wide)
+        if had == N: return a
+        # No lane's end, nothing standing; nobody from the side.
+        none = np.array([2, 0, 0, 2, 2, 2, 0], a.dtype)[had - OLD_N:]
+        return np.concatenate([a[:, :had], np.tile(none, (len(a), 1)), a[:, had:]], 1)
+
+    rows = [read(f) for f in files]
+    # Recordings from when the car was taken for 4.50 m long, not 4.94: how far the car or person ahead is (inputs 10, 13
+    # and 14) is measured from its middle, and how hard it brakes goes by its nose, now 22 cm further on. The same gap in
+    # front of the nose is 22 cm more from the middle. (What is measured from the nose already means the same.)
+    short = {f for p in old_short for f in glob.glob(p)}
+    for i, f in enumerate(files):
+        if f in short:
+            for k, size, most in ((10, 40, 60), (13, 30, 60), (14, 30, 60)):
+                near = rows[i][:, k] * size < most - 0.01
+                rows[i][near, k] = np.minimum(rows[i][near, k] + 0.22 / size, most / size)
     # Recordings from before the autopilot followed what is on its path while in a turn: their rows in a turn with a
     # car within 28 m ahead carry its old answer (drive on), so they are left out.
-    dropped = 0
+    dropped = crossed = 0
     for i, f in enumerate(files):
         if f in before:
             stale = (rows[i][:, 7] > 0.5) & (rows[i][:, 10] < 0.7)
             dropped += int(stale.sum()); rows[i] = rows[i][~stale]
+    # And from before "someone on the turn's crossing" was measured to where the autopilot stops for them (inputs 51 and
+    # 54): in a turn, far from the crossing and right at it were the same numbers.
+    for f in {f for p in old_cross for f in glob.glob(p)} & set(files):
+        i = files.index(f); stale = (rows[i][:, 7] > 0.5) & (rows[i][:, 26] > 0)
+        crossed += int(stale.sum()); rows[i] = rows[i][~stale]
+    untold = hard = 0
+    for f in {f for p in old_stops for f in glob.glob(p)} & set(files):
+        i = files.index(f); stale = told_now(rows[i]) & (rows[i][:, N + 2] < 2.5)
+        untold += int(stale.sum()); hard += int((rows[i][stale, N + 1] < -4).sum()); rows[i] = rows[i][~stale]
+    if untold: print(f"left out {untold} rows ({hard} of them hard braking) that do not say whether to stop short: the lane's end, a standing vehicle")
+    if crossed: print(f"left out {crossed} rows with the old measure of the turn's crossing")
     if dropped: print(f"left out {dropped} rows the autopilot would now answer differently (in a turn, a car ahead)")
-    return np.concatenate(rows), files
+    rows = np.concatenate(rows)
+    # In a turn, someone right ahead on its way, and the autopilot drives on: it did, once past the place where it stops
+    # for the crossing the turn ends over (its look for people ended with the curve, just short of that crossing). It
+    # stops for them now, so newer recordings have no such rows.
+    ahead = rows[:, 13] * 30
+    onto = (rows[:, 7] > 0.5) & (ahead > CAR_HALF_L) & (ahead < 5.5) & (rows[:, N + 1] > -0.5) & (rows[:, N + 2] < 2.5)
+    if onto.any(): print(f"left out {int(onto.sum())} rows of driving on at someone in a turn")
+    rows = rows[~onto]
+    # Over the turn's pace while in the turn (input 43): 0 there in recordings from before Planner.cs worked it out.
+    # The same sum from the same row, so newer recordings come out as they are.
+    turn = rows[:, 7] > 0.5
+    pace = np.where(rows[:, 26] > 0, 2.0, np.where(rows[:, 8] > 0, 4.0, 6.0))
+    rows[turn, 43] = np.clip((rows[turn, 5] * 10 - pace[turn]) / 5, -2, 2)
+    return rows, files
 
 
 def forward(params, x):
@@ -98,10 +165,16 @@ def main():
     ap.add_argument("--careful", type=float, default=3.0, help="how many times a missed braking counts for one braked too much")
     ap.add_argument("--rare", type=float, default=6.0, help="extra weight of the rows of rare, safety-critical inputs")
     ap.add_argument("--starts", type=float, default=6.0, help="extra weight of the rows where the car stands and the autopilot sets off")
+    ap.add_argument("--hard", type=float, default=0.0, help="extra weight of the rows where the autopilot brakes harder than 4 m/s2 (1 in 90)")
     ap.add_argument("--old", nargs="*", default=[], help="recordings from before the autopilot followed a car ahead in a turn")
+    ap.add_argument("--old_cross", nargs="*", default=[], help="recordings from before inputs 51 and 54 were measured to where the autopilot stops in a turn")
+    ap.add_argument("--old_side", nargs="*", default=[], help="recordings with 78 numbers a row: from before inputs 78-80 told of a car coming from the side")
+    ap.add_argument("--old_stops", nargs="*", default=[], help="recordings with 74 numbers a row: from before inputs 74-77 told of the lane's end before the roundabout and of a standing vehicle")
+    ap.add_argument("--old_short", nargs="*", default=[], help="recordings from when the car was taken for 4.50 m long, not 4.94")
+    ap.add_argument("--without", default="", help="inputs the model is not given, as 21,24-26 (how much of its driving is the autopilot's own judgement handed to it?)")
     a = ap.parse_args()
     t0 = time.time()
-    rows, files = load(a.data, a.old)
+    rows, files = load(a.data, a.old, a.old_cross, a.old_stops, a.old_side, a.old_short)
     # Rows in the parts a model is not taught (sirens, DUR, YOL VER, the roundabout: who = 3) are left out: the
     # autopilot acts there on what the model is not shown, and "standing at a red line, go" taught it to do so at lights.
     rows = rows[rows[:, N + 2] < 2.5]
@@ -112,8 +185,12 @@ def main():
     # stays put there stands for good: `--starts` times the weight.)
     # (And the rows of what seldom happens and must not be got wrong: its nose over a red light's line, its own
     # sweep about to meet something, a yellow too late to stop for: `--rare` times the weight.)
-    rare = (x[:, 63] > 0.5) | (x[:, 69:73].max(1) > 0.01) | (x[:, 73] > 0.5)
-    weight = (1 + 2 * (accel < -1) + 1 * (np.abs(steer) > 0.05) + a.starts * ((x[:, 5] < 0.05) & (accel > 0.5)) + a.rare * rare).astype(np.float32)
+    # (And the one coming the other way during a left turn: inputs 78 to 80 are given in a turn from round 13 on.)
+    across = (x[:, 7] > 0.5) & (x[:, 78] < 2)
+    rare = (x[:, 63] > 0.5) | (x[:, 69:73].max(1) > 0.01) | (x[:, 73] > 0.5) | across
+    weight = (1 + 2 * (accel < -1) + 1 * (np.abs(steer) > 0.05) + a.starts * ((x[:, 5] < 0.05) & (accel > 0.5)) + a.rare * rare + a.hard * (accel < -4)).astype(np.float32)
+    for part in filter(None, a.without.split(",")):   # (always 0, so with no weight in the file: see std below)
+        first, _, last = part.partition("-"); x[:, int(first): int(last or first) + 1] = 0
     # Held back to measure on: every tenth block of 50 rows (10 s of driving), so not neighbours of taught rows
     held = (np.arange(len(x)) // 50) % 10 == 9
     mean, std = x[~held].mean(0), x[~held].std(0) + 1e-3
@@ -132,11 +209,12 @@ def main():
     report = {
         "rows": int(len(x)), "files": len(files), "model_rows": int((who > 0).sum()),
         "steer_miss": float(np.abs(ps - hs).mean()), "accel_miss": float(np.abs(pa - ha).mean()),
+        "hard_brakes": int((ha < -4).sum()), "hard_miss": float((pa - ha)[ha < -4].mean()) if (ha < -4).any() else 0.0,   # m/s2 it braked too little by, where 4 or more was asked
         "brakes": int(braking.sum()), "brakes_caught": float((pa[braking] < ha[braking] + 1.5).mean()) if braking.any() else 1.0,
         "starts": int(goes.sum()), "starts_made": float((pa[goes] > 0.5).mean()) if goes.any() else 1.0,
         "waits": int(waits.sum()), "false_starts": float((pa[waits] > 0.5).mean()) if waits.any() else 0.0,
         # Rows taught in which each on-or-off input of the rare kind is on: under 200, it has hardly been taught.
-        "rare_rows": {str(i): int((x[~held][:, i] > 0.01).sum()) for i in (63, 69, 70, 71, 72, 73)},
+        "rare_rows": {str(i): int((x[~held][:, i] > 0.01).sum()) for i in (63, 69, 70, 71, 72, 73)} | {"78-80 in a turn": int(across[~held].sum())},
         "seconds": round(time.time() - t0, 1),
     }
     few = [i for i, n in report["rare_rows"].items() if n < 200]

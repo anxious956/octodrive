@@ -332,7 +332,7 @@ class P {
         if (bw != null && f % 12 == 0 && s.time >= t0 + 1.5f && !s.expertCommand.reverse) { Scene.Features(s, feats); foreach (float y in feats) bw.Write(y); bw.Write(s.expertCommand.steer); bw.Write(s.expertCommand.accel); bw.Write(s.ExpertOnly() != null ? 3f : drv == "auto" ? 0f : 1f); rows++; }
         float hx = s.ego.x, hz = s.ego.z, hh = s.ego.heading; int tw = s.touches; Go(s);
         if (seen != null && f % 6 == 0 && s.plan.active) { // is the model told of the one the autopilot gets out of the way of?
-          Scene.Features(s, seen); bool told = seen[78] < 2f; if (Autopilot.AcrossBy != null) { if (told) both++; else autoOnly++; } else if (told) toldOnly++; else neither++;
+          Scene.Features(s, seen); bool told = seen[78] < 2f; if (Autopilot.AcrossBy != null) { if (told) both++; else { autoOnly++; var by = Autopilot.AcrossBy; Console.WriteLine(FormattableString.Invariant($"NOTTOLD case {c} t={s.time - t0:0.0} ego v {s.ego.v:0.0} asked {s.expertCommand.accel:0.0}; it: v {by.v:0.0} pace {by.pace:0.0} braking {by.braking} turning {by.turning} turn {by.turn}, {Mathf.Sqrt((by.x - s.ego.x) * (by.x - s.ego.x) + (by.z - s.ego.z) * (by.z - s.ego.z)):0.0} m off, heading off {Mathf.DeltaAngle(s.ego.heading * Mathf.Rad2Deg, by.heading * Mathf.Rad2Deg):0}")); } } else if (told) toldOnly++; else neither++;
           if (Autopilot.HeldBy != null) { if (seen[38] > 0.5f) bodyTold++; else bodyNot++; }
         }
         if (s.touches > tw) { if (s.lastTouchWhat == "a person") manTouched = true; else carTouched = true; }
