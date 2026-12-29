@@ -184,7 +184,7 @@ def round13():
         return ""
     j = json.loads(f.read_text(encoding="utf-8")); st = j["staged"]; p = []
     say = lambda d: DRV[d]
-    p.append("<h2>13. tur</h2><p class='note'>Bu turda modele ilk kez dönüşte karşıdan gelen araç ve gövdesinin bir yayaya yaklaşması söyleniyor. Üç model eğitildi: 13 (bütün dersler), "
+    p.append("<h2>13. tur</h2><p class='note'><b>Buradan aşağısı eski deneme ortamından.</b> Unity'siz testler 21 Aralık'ın şehrini kullanıyordu (park etmiş 217 araç, oyunda 366); gece ve yağmurda görüş kısalmıyordu. 29 Aralık'ta düzeltildi: aşağıdaki sayılar yukarıdakilerle karşılaştırılmaz. 80 sürüşte (yaklaşık 100 km) olay görülmemesi, ancak «yaklaşık 33 km'de birden az» demektir.</p><p class='note'>Bu turda modele ilk kez dönüşte karşıdan gelen araç ve gövdesinin bir yayaya yaklaşması söyleniyor. Üç model eğitildi: 13 (bütün dersler), "
              "13h (aynı dersler, sert frenli anlar daha ağır) ve 13n (yalnız yeni dersler). Tur 12 karşıdan geleni girdi olarak hiç almıyordu: aradaki farkın bir kısmı girdinin farkıdır, öğrenmenin değil. "
              "Tek şehir var: denemeler yeni trafik demektir, yeni yol değil.</p>")
     rows = []
@@ -311,8 +311,8 @@ def page(c):
             tile = f'<div class="tile"><div class="k">Müdahale başına yol (tur {kept["round"]}, seçilen model)</div><div class="v">{num(last["metres"])} m</div><div class="s">tur 0: {num(first["metres"])} m; en iyi: tur {best["round"]}, {num(best["test"]["metres"])} m</div></div>'
         parts.append('<div class="tiles">'
                      + tile +
-                     f'<div class="tile"><div class="k">Direksiyon modeldeydi</div><div class="v">%{last["share"]}</div><div class="s">kalanında güvenlik şoförü sürdü</div></div>'
-                     f'<div class="tile"><div class="k">Öğrendiği sürüş</div><div class="v">{rows_taught / 5 / 60:.0f} dk</div><div class="s">{num(rows_taught)} an (saniyede 5), eğitimi {num(kept.get("taught", {}).get("seconds", 0))} sn</div></div>'
+                     f'<div class="tile"><div class="k">Direksiyon modeldeydi (28 Aralık, eski şehir)</div><div class="v">%{last["share"]}</div><div class="s">kalanında güvenlik şoförü sürdü</div></div>'
+                     f'<div class="tile"><div class="k">Öğrendiği sürüş (tur 13h, eski şehirde)</div><div class="v">{rows_taught / 5 / 60:.0f} dk</div><div class="s">{num(rows_taught)} an (saniyede 5), eğitimi {num(kept.get("taught", {}).get("seconds", 0))} sn</div></div>'
                      '</div>')
         parts.append(round14())
         parts.append(round13())
@@ -423,7 +423,7 @@ code { background: var(--panel); padding: 1px 5px; border-radius: 4px; }
 <tr><th>Model</th><td>gaz, fren, direksiyon</td></tr>
 <tr><th>Rota kodu</th><td>hangi yoldan ve hangi şeritten gidileceği, ne zaman şerit değiştirileceği, dönüşün çizgisi</td></tr>
 <tr><th>Otopilot</th><td>birinin yolundan çekilmek için geri gitmek; müdahale sayılmaz, ayrıca sayılır</td></tr></table>
-<p class="note"><b>Bu sayılar eski deneme ortamından.</b> Unity'siz testler 21 Aralık'ın şehrini kullanıyordu (park etmiş 217 araç, oyunda 366); gece ve yağmurda görüş kısalmıyordu. 29 Aralık'ta düzeltildi: buradaki sayılar yeni ölçümlerle karşılaştırılmaz. Bütün sayılar oyunun koduyla, Unity'siz denemelerden: aynı trafik, aynı fizik kodu, ama ekranda henüz izlenmedi. Model de otopilot da otobüsün arkasındaki aracı görüyor (yayaları görmüyor): gerçek bir arabada olmayan bir bilgi. 80 sürüşte (yaklaşık 100 km) olay görülmemesi, ancak «yaklaşık 33 km'de birden az» demektir.</p>
+<p class="note">Bütün sayılar oyunun koduyla, Unity'siz denemelerden: aynı trafik, aynı fizik kodu, ama ekranda henüz izlenmedi. Baştaki kutu ve 14. tur yeni şehirden (29 Aralık); 13. tur ve öncesi eski şehirden, orada ayrıca yazıyor. Model de otopilot da otobüsün arkasındaki aracı görüyor (yayaları görmüyor): gerçek bir arabada olmayan bir bilgi.</p>
 <p class="note">Bu model kamera resmine bakmaz; arabanın algıladığını 81 sayı olarak alır (yolun kıvrımı, öndeki araç, ışık, levha, yayalar, dur komutu; her biri için ne kadar sert fren gerektiği) ve direksiyonla pedalı verir. Unity gerekmeden öğrenir ve denenir. Otopilot güvenlik şoförüdür: model yanlış yapınca direksiyonu alır, bu bir müdahale sayılır. Sayılar otopilotun kendi kurallarıyla hazırlanır; rota, şerit değiştirme kararı ve dönüşe ya da ana yola ne zaman çıkılacağı da simülasyonundur. Model bunları uygulamayı öğrenir: ne kadar gaz, ne kadar fren, ne kadar direksiyon. Siren şimdilik otopilotun işi.</p>
 """ + "\n".join(parts) + "\n</main></body></html>\n"
 

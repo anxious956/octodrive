@@ -129,7 +129,7 @@
   [
    "Görülmemiş 32 sürüş, güvenlik şoförüyle: kaza 0",
    "girmedi",
-   "koşuldu, eski yapıda; yenilenmedi",
+   "koşuldu, sonucu açılmadı",
    "girmedi",
    "girmedi",
    "girmedi",
@@ -291,7 +291,7 @@
   "Araba planladığı dönüşlerin %21'inden vazgeçiyor (otopilot, 16 sürüşte 120'de 25): yan şerit dolu ya da çizgiye 28 m kala karar veriyor. Hazır yama %11'e indiriyor (113'te 12), tam denenmedi; 15. turda.",
   "Araba sürüş sırasında başka yere konuyor: şehirden çıkınca, 80 sürüşte 86 kez. Düzeltmeyle aynı 16 sürüşte 17'den 4'e indi. Oyunda da oluyor.",
   "14h şerit değiştirmenin sonunda direksiyonu geri çevirmeyi seyrek kaçırıyor: güvenlik şoförüyle 35 km'de 4 kez. Ayrılmış satırların ortalamasında görünmüyor.",
-  "Otopilotun bilinen kusurları, model onlardan öğreniyor: dönülen yolda duran kuyruğa geç fren (yukarıdaki iki çarpma); yan yoldan çıkarken geç görünen araca 236'da 13 değme, 6'sı çarpma (durmak için geçken; yer varken 535'te 0); dönerken yandan kırmızıda geçene 208'de 3; ışıksız kavşakta trafikten bir aracın 3 dakika beklemesi (80 sürüşte 1); ambulansa yol vermediği bir sınav formu (30'da 29 geçti).",
+  "Otopilotun bilinen kusurları, model onlardan öğreniyor: dönülen yolda duran kuyruğa geç fren (yukarıdaki iki çarpma); yan yoldan çıkarken geç görünen araca 236'da 13 değme, 6'sı çarpma (durmak için geçken; yer varken 535'te 0); dönerken yandan kırmızıda geçene 208'de 3; ışıksız kavşakta trafikten bir aracın 3 dakika beklemesi (80 sürüşte 1); gece yağmurda 10 m öteden yola çıkan kediye 108 hayvan vakasında 2 çarpma (yaklaşık 11,5 m/s ile giderken; çarpma 4,6 ve 1,5 m/s; gündüz 108'de 0); ambulansa yol vermediği bir sınav formu (30'da 29 geçti).",
   "Arabalar ve motosikletler gece ve yağmurda da 120 m'den görülüyor; gerçekte öyle olmaz.",
   "Güvenlik şoförünün dönüşten sonraki 3 saniyelik payı eski turlarda da vardı: bu sayfadaki bütün eski «şeridinden çıktı» sayılarında da o yapay müdahaleler var.",
   "Aynı ayarla iki kez eğitim yapılmadı: bir modelin ötekinden farkının ne kadarı şans, bilinmiyor."
