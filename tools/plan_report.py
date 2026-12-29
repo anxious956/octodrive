@@ -232,7 +232,7 @@ def round13():
                  "Seçimde 13h, test sürüşlerinde tur 12 önde çıktı; ikisi de şans payının içinde. Bu turun kazancı normal sürüşte değil, yukarıdaki nadir ve tehlikeli anlarda.</p>")
     if j.get("rate"):
         r = j["rate"]
-        p.append("<h2>Saniyede kaç karar?</h2><p class='note' style='margin:10px 0'><b>Eski şehir, eski sayaç:</b> «tek başına 9601–9648» satırında araba ve otobüse değme sayılmadı. Oyun o zaman modele kare başına bir kez soruyordu (saniyede 30 karede 15 cevap); düzeltildi, şimdi simülasyonun saatine göre. 13h'nin sıklığı yeni sayaçla yeniden ölçülüyor.</p><p class='note'>Model saniyede 5 karar verecek şekilde eğitildi. Aynı 13h, yeniden eğitilmeden, daha sık sorulunca durmaya yer varken çocuğa değmiyor. "
+        p.append("<h2>Saniyede kaç karar?</h2><p class='note' style='margin:10px 0'><b>Eski şehir, eski sayaç:</b> «tek başına 9601–9648» satırında araba ve otobüse değme sayılmadı. Oyun o zaman modele kare başına bir kez soruyordu (saniyede 30 karede 15 cevap); düzeltildi, şimdi simülasyonun saatine göre. Yeni sayaçla yeniden ölçüldü: 14. tur bölümünün sonunda; karar aynı kaldı.</p><p class='note'>Model saniyede 5 karar verecek şekilde eğitildi. Aynı 13h, yeniden eğitilmeden, daha sık sorulunca durmaya yer varken çocuğa değmiyor. "
                  "Ama her hızda 20 karar, geçide son santimlerde yanaşırken gazla fren arasında gidip gelmeye yol açtı ve güvenlik şoförüyle sınav puanını düşürdü. "
                  "<b>Oyundaki ayar: saniyede 20, 1,5 m/s'nin altında 5.</b> Bir karar bu bilgisayarda (Unity dışında) ortalama 0,26 ms sürüyor.</p>"
                  + table(["Tur 13h"] + r["cols"], r["rows"])

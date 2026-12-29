@@ -295,5 +295,49 @@
   "Arabalar ve motosikletler gece ve yağmurda da 120 m'den görülüyor; gerçekte öyle olmaz.",
   "Güvenlik şoförünün dönüşten sonraki 3 saniyelik payı eski turlarda da vardı: bu sayfadaki bütün eski «şeridinden çıktı» sayılarında da o yapay müdahaleler var.",
   "Aynı ayarla iki kez eğitim yapılmadı: bir modelin ötekinden farkının ne kadarı şans, bilinmiyor."
- ]
+ ],
+ "rate": {
+  "note": "Yapı 122, yeni şehir, araba ve otobüse değme de sayılıyor. <b>Oyundaki ayar kalıyor (saniyede 20, 1,5 m/s'nin altında 5):</b> saniyede 5 karar verince model, durmaya yeri varken çocuğa değiyor. Öteki satırlardaki farklar şans payında. Bu kümeler daha önce kullanılmış; uzun sürüşlerdeki 297,5 km'de 2 hata, sayfanın başındaki bakılmamış sürüşlerden (280,6 km'de 6) iyi, ama başa o yazılır, bu değil. İkisi birlikte 578 km'de 8.",
+  "cols": [
+   "saniyede 5",
+   "oyundaki ayar"
+  ],
+  "rows": [
+   [
+    "Tek başına 30'ar dakika, 48 sürüş (11200–11247): ciddi hata",
+    "297,1 km'de 1 (göbekte yol vermedi)",
+    "297,5 km'de 2 (arabaya çarptı; duran arabaya 1,3 m/s ile sürttü)"
+   ],
+   [
+    "aynı sürüşlerde şeritten taşma, 5 m/s üstü",
+    "7",
+    "5"
+   ],
+   [
+    "Koşan çocuk, durmaya yer var: değme",
+    "<b>243'te 8, en çok 4,5 m/s</b>",
+    "242'de 0"
+   ],
+   [
+    "Koşan çocuk, yer çok az (0,5 m'den az)",
+    "17'de 9",
+    "15'te 3"
+   ],
+   [
+    "Koşan çocuk, durmak için geç",
+    "140'ta 5",
+    "143'te 9"
+   ],
+   [
+    "Sola dönerken karşıdan kırmızıda geçen (104): değme (çarpma)",
+    "15 (9)",
+    "15 (8)"
+   ],
+   [
+    "Sınav, tek başına, form 0–9",
+    "10/10, 99,6",
+    "9/10, 98,9"
+   ]
+  ]
+ }
 }
