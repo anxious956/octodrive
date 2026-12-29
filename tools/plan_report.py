@@ -189,17 +189,19 @@ def round13():
              "Tek şehir var: denemeler yeni trafik demektir, yeni yol değil.</p>")
     rows = []
     for d, v in j["choose"].items():
-        t, km = v["takes"], v["km"]; e = v["empty"]
-        rows.append([say(d), num(km, 1) + " km", t, num(1000 * km / max(1, t)) + " m", num(1000 * km / max(1, t - v["hits"])) + " m", v["crashes"], f"{e[0]} ({e[1]} / {e[2]} / {e[3]})" if d != "echo" else "–", num(v["helps"] / km, 2)])
+        t, km = v["takes"], v["km"]
+        rows.append([say(d), num(km, 1) + " km", t, num(1000 * km / max(1, t)) + " m", num(1000 * km / max(1, t - v["hits"])) + " m", v["crashes"], num(v["helps"] / km, 2)])
     p.append("<h2>Seçim: 32 sürüş, güvenlik şoförüyle</h2><p class='note'>13h buna ve aşağıdaki denemelere bakılarak seçildi. 21 ile 26 müdahale arasındaki fark tek başına şans olabilir. "
-             "«Boşuna fren»: girdilerde sebep yokken 3 m/s²'den sert fren; ayraçta dönüşte / yan yol çizgisinde / düz yolda. Üç küme toplanınca tur 12'de 16, 13h'de 19: fark yok sayılır.</p>"
-             + table(["Direksiyondaki", "Yol", "Müdahale", "Müdahale başına", "«Çarpmak üzere» sayılmadan", "Kaza", "Boşuna fren", "Otopilotun geri çektiği, km'de"], rows))
+             "Bu tablo saniyede 5 karar verilirken ölçüldü.</p>"
+             + table(["Direksiyondaki", "Yol", "Müdahale", "Müdahale başına", "«Çarpmak üzere» sayılmadan", "Kaza", "Otopilotun geri çektiği, km'de"], rows))
+    p.append("<p class='note' style='margin-top:10px'>Seçim müdahale sayısına bakılarak yapıldı; 13h her yerde en iyi değil: 13 başka hızla yandan geçende (3'e 5) ve duran engelin yanında (0'a 2) daha iyi, yan yoldan çıkmada daha kötü (5'e 1). "
+             "13n yalnız yeni derslerle eğitildi: müdahalesi 93. Eski dersler gerekli; zararları gösterilemedi.</p>")
     v12, v13 = j["choose"]["12"], j["choose"]["13h"]
     p.append("<p class='note' style='margin-top:10px'>Çizgide duruş (burnu çizgiye kaç metre kala): " + "; ".join(
              f"{say(d)}: yan yolda ortalama {num(v['side'][1] / max(1, v['side'][0]), 2)}, en az {num(v['side'][2], 2)}, ışıkta ortalama {num(v['red'][1] / max(1, v['red'][0]), 2)}, çizgiyi geçme {v['side'][3] + v['red'][3]}" for d, v in (("12", v12), ("13h", v13))) + ".</p>")
     cols = [d for d in ("auto", "echo", "12", "13", "13h", "13n")]
     row = lambda name, g: [name] + [g(st[d]) for d in cols]
-    p.append("<h2>Sahnelenmiş denemeler</h2><p class='note'>Normal sürüşte nadir görülen anlar bilerek kuruluyor. Güvenlik şoförü yok, sayılar değme sayısıdır; az olan iyi. Bu vakaların kendisi hiç öğretilmedi. "
+    p.append("<h2>Sahnelenmiş denemeler</h2><p class='note'>Normal sürüşte nadir görülen anlar bilerek kuruluyor. Güvenlik şoförü yok, sayılar değme sayısıdır; az olan iyi. Bu vakaların kendisi hiç öğretilmedi. <b>Model, durmaya yeri olan çocuğa 272 vakanın 4'ünde değiyor (en çok 3,8 m/s); otopilot hiç değmiyor.</b> Normal sürüşlerdeki «değme 0» bununla birlikte okunmalı. Bu tablo saniyede 5 kararla; oyundaki ayar aşağıda. "
              "«Öğretilen tür»: benzerleri derste vardı. «Öğretilmeyen tür»: yoktu.</p>"
              + table(["Öğretilen tür"] + [say(d) for d in cols], [
                  row("Yandan kırmızıda geçen araba (104)", lambda b: b["side"][0]),
@@ -228,17 +230,37 @@ def round13():
         a, b = j["sum"]["12"], j["sum"]["13h"]
         p.append(f"<h2>Normal sürüşte tur 12 ile aynı</h2><p class='note'>Güvenlik şoförüyle üç ayrı küme toplanınca (seçim 32, bakılmamış 32, test 16 sürüş): tur 12 {num(a[1], 0)} km'de {a[0]} müdahale, tur 13h {num(b[1], 0)} km'de {b[0]}. "
                  "Seçimde 13h, test sürüşlerinde tur 12 önde çıktı; ikisi de şans payının içinde. Bu turun kazancı normal sürüşte değil, yukarıdaki nadir ve tehlikeli anlarda.</p>")
+    if j.get("rate"):
+        r = j["rate"]
+        p.append("<h2>Saniyede kaç karar?</h2><p class='note'>Model saniyede 5 karar verecek şekilde eğitildi. Aynı 13h, yeniden eğitilmeden, daha sık sorulunca durmaya yer varken çocuğa değmiyor. "
+                 "Ama her hızda 20 karar, geçide son santimlerde yanaşırken gazla fren arasında gidip gelmeye yol açtı ve güvenlik şoförüyle sınav puanını düşürdü. "
+                 "<b>Oyundaki ayar: saniyede 20, 1,5 m/s'nin altında 5.</b> Bir karar bu bilgisayarda (Unity dışında) ortalama 0,26 ms sürüyor.</p>"
+                 + table(["Tur 13h"] + r["cols"], r["rows"])
+                 + "<p class='note' style='margin-top:10px'>Koyulan ayar, bu tablodaki sonuçlara bakılarak seçildi: 9701–9732 artık bir ayar kümesidir, tarafsız ölçü değildir. Yürüme hızındaki gaz–fren kararsızlığı düzelmedi, seyrek sorularak gizlendi; çözümü 14. turun işi. Normal sürüşte kazanç yok, müdahale sayısı şans payı içinde aynı; karşıdan kırmızıda geçene değme de karar sıklığıyla azalmıyor. "
+                 "«Boşuna fren» (girdilerde sebep yokken sert fren) sayacı yanlıştı: frenin sebebine, karar verildikten sonra bakıyordu. Düzeltince 9701–9732 sürüşlerinde tur 12 ve 13h'de 0, otopilotun cevabında 1.</p>"
+                 + (f"<p class='note' style='margin-top:10px'>{r['note']}</p>" if r.get("note") else ""))
+    if j.get("misses"):
+        kinds = sorted({k for v in j["misses"].values() for k in v}, key=lambda k: -j["misses"]["13h"].get(k, [0])[0])
+        p.append("<h2>«Fren yapmadı»: neye?</h2><p class='note'>Üç kümenin (80 sürüş) bütün «fren yapmadı» müdahaleleri. İstenen ve verilen: o anda otopilotun ve modelin pedalı (m/s², ortalama). Yarıya yakını yürüme hızında.</p>"
+                 + table(["Neye"] + [f"{say(d)}: {x}" for d in ("12", "13h") for x in ("kez (2 m/s altında)", "istenen / verilen")], [
+                     [k] + [x for d in ("12", "13h") for v in [j["misses"][d].get(k, [0, 0, 0, 0])] for x in (f"{v[0]} ({v[1]})", f"{num(v[2], 1)} / {num(v[3], 1)}")] for k in kinds]))
     p.append("""<h2>Bu tur neyi söylemiyor</h2><ul>
 <li>Oyunun içinde hiç denenmedi; bütün sayılar Unity'siz denemelerden.</li>
 <li>Beklenti önceden yazıldı: tek başına kaza 0, öne çıkma 0 ya da 1, korumalı 32 sürüşte 15–30 müdahale. İlk ikisi tuttu; müdahale 32 çıktı, önü boşken bir kez 20 saniye durma ise beklentide yoktu.</li>
-<li>Eski derslerde eski otopilotun cevapları var; o zaman otopilot duvarın ve park etmiş arabaların arkasını biliyordu. Artık uymayan satırlar çıkarıldı, durma payı 22 cm düzeltildi.</li>
+<li>Eski derslerde eski otopilotun cevapları var; o zaman otopilot duvarın ve park etmiş arabaların arkasını biliyordu. Artık uymayan satırlar çıkarıldı. 152 eski kayıtta öndeki araca uzaklık 22 cm düzeltildi (araba 4,50 m sanılıyordu): duran aracın ardında ortanca aralık düzeltmeyle 3,97 m, yeni kayıtta 4,05 m.</li>
 <li>Otobüsün arkasındaki araçlar girdilerde hâlâ görünüyor. Siren ve park etmiş araçların yanındaki 35 cm'lik açılma modele söylenmiyor.</li>
 <li>Dönüşün içindeyken yandan gelen aracı ne otopilot ne model görüyor; bunun denemesi de yok.</li>
 <li>Karşıdan geleni modele söyleyen girdi, otopilotun tepki verdiği 954 anın 947'sinde dolu. Kalan 7'sinin 6'sı dönüşün sonunda arkadan geçen araba, 1'i 18 m ötede yeni kalkan araba.</li>
 <li>Girdilerin otopilotla uyuştuğu koda bir kez bakılarak karşılaştırıldı; bu bir kanıt değildir.</li>
 <li>Duran aracın yanından geçerken direksiyonu az kırıp köşesine yürüme hızından yavaş değdiği oluyor (208'de 2).</li>
+<li>Karşılıklı bekleme denemelerinde (şerit sonu, iki sola dönen) 13h 312 vakanın 1'ini bitiremedi, tur 12 de 1'ini; geri çekildikten sonra yolu açıkken 6 saniyeden uzun duruş ikisinde de 0.</li>
+<li>Güvenlik şoförüyle sınavda (form 20–29) 13h 94,3, tur 12 95,5: burada 13h daha iyi değil.</li>
 <li>Geri çekilirken kaldırıma çıkmama yalnız bir sahnelenmiş denemeyle ölçülüyor.</li></ul>""")
     return "".join(p)
+
+
+def rname(k):
+    return "tur 13h" if k == 13 else f"tur {k}"
 
 
 def page(c):
@@ -250,9 +272,9 @@ def page(c):
         first, last = rounds[0]["test"], kept["test"]
         best = max(rounds, key=lambda r: r["test"]["metres"])
         rows_taught = kept.get("taught", {}).get("rows", 0)
-        un, ue = c.get("untouched"), c.get("untouched_echo")   # the headline: the drives nothing was chosen on
+        un, uo = c.get("untouched"), c.get("untouched_old")   # the headline: the drives nothing was chosen on
         if un:
-            tile = f'<div class="tile"><div class="k">Müdahale başına yol (tur {kept["round"]}, hiç bakılmamış 32 sürüş)</div><div class="v">{num(un["metres"])} m</div><div class="s">' + (f'otopilotun kendi cevabı: {num(ue["metres"])} m; ' if ue else "") + f'16 test sürüşünde {num(last["metres"])} m, tur 0: {num(first["metres"])} m</div></div>'
+            tile = f'<div class="tile"><div class="k">Müdahale başına yol ({rname(kept["round"])}, hiç bakılmamış 32 sürüş)</div><div class="v">{num(un["metres"])} m</div><div class="s">' + (f'aynı sürüşlerde tur 12: {num(uo["metres"])} m (fark şans payında); ' if uo else "") + f'16 test sürüşünde {num(last["metres"])} m, tur 0: {num(first["metres"])} m</div></div>'
         else:
             tile = f'<div class="tile"><div class="k">Müdahale başına yol (tur {kept["round"]}, seçilen model)</div><div class="v">{num(last["metres"])} m</div><div class="s">tur 0: {num(first["metres"])} m; en iyi: tur {best["round"]}, {num(best["test"]["metres"])} m</div></div>'
         parts.append('<div class="tiles">'
@@ -264,7 +286,7 @@ def page(c):
         none, echo = c.get("none"), c.get("echo")
         # (Round 13 comes from a later build: its bar stands beside the others', but the world changed in between.)
         chart = [("model yok (düz, gazsız)", none["metres"], f" ({none['km']:.2f} km, {none['takes']} müdahale)", True)] if none else []
-        chart += [(f"tur {r['round']}" + (" (seçilen)" if r is kept and r is not rounds[-1] else ""), r["test"]["metres"], f" ({num(r['test']['km'], 1)} km, {r['test']['takes']} müdahale)", False) for r in rounds]
+        chart += [(rname(r["round"]) + (" (seçilen)" if r is kept and r is not rounds[-1] else ""), r["test"]["metres"], f" ({num(r['test']['km'], 1)} km, {r['test']['takes']} müdahale)", False) for r in rounds]
         if c.get("formula"):
             fo = c["formula"]
             chart.append(("elle kural (ağ yok)", fo["metres"], f" ({fo['km']:.2f} km, {fo['takes']} müdahale; aynı girdilerle, öğrenme olmadan)", True))
@@ -272,7 +294,7 @@ def page(c):
             chart.append(("otopilotun kendi cevabı", echo["metres"], f" ({echo['km']:.2f} km, {echo['takes']} müdahale; karşılaştırma için: güvenlik şoförü kendi cevabını da ara sıra geri alır; bir tur bunu şansla geçebilir)", True))
         parts.append("<h2>Turlar: müdahale başına metre</h2><p class='note'>Her tur aynı 16 test sürüşünde ölçüldü (5'er dakika; trafiği ve yayaları eğitimde hiç kullanılmadı, sokaklar aynı şehir; dakikada yaklaşık bir kez dur komutu verilir; göbek de modele bırakılır, 5. turdan önce onu hiç görmemişken bile). Büyük olan iyi. Tur 12 ve 13 bugünkü derlemeyle ölçüldü: araba artık gerçek boyunda, trafik ve otopilot değişti; eski çubuklarla farkı yalnız modelin farkı değildir. 9–11. turlar bu sürüşlerde ölçülmedi. Gri çubuklar karşılaştırma içindir.</p>" + bars(chart))
         names = sorted({n for r in rounds for n in r["test"]["reasons"]}, key=lambda n: -max(r["test"]["reasons"].get(n, 0) for r in rounds))
-        head = "".join(f"<th class='n'>tur {r['round']}</th>" for r in rounds)
+        head = "".join(f"<th class='n'>{rname(r["round"])}</th>" for r in rounds)
         body = "".join(f"<tr><td>{esc(TR.get(n, n))}</td>" + "".join(f"<td class='n'>{r['test']['reasons'].get(n, 0)}</td>" for r in rounds) + "</tr>" for n in names)
         body += "<tr><td>kaza (güvenlik şoförüne rağmen)</td>" + "".join(f"<td class='n'>{r['test']['crashes']}</td>" for r in rounds) + "</tr>"
         parts.append(f"<h2>Güvenlik şoförü neden müdahale etti</h2><p class='note'>Aynı 16 test sürüşünde, tur tur.</p><table><tr><th>Sebep</th>{head}</tr>{body}</table>")
@@ -280,18 +302,18 @@ def page(c):
         for r in rounds:
             t, l = r.get("taught", {}), r.get("learn")
             learn = f"{num(l['km'], 1)} km, {l['takes']} müdahale" if l else "–"
-            rows += (f"<tr><td>tur {r['round']}</td><td class='n'>{num(t.get('rows', 0))}</td><td class='n'>{num(t.get('model_rows', 0))}</td>"
+            rows += (f"<tr><td>{rname(r["round"])}</td><td class='n'>{num(t.get('rows', 0))}</td><td class='n'>{num(t.get('model_rows', 0))}</td>"
                      + f"<td class='n'>{num(t.get('steer_miss', 0) * 57.3, 2)}°</td><td class='n'>{num(t.get('accel_miss', 0), 2)}</td><td class='n'>%{100 * t.get('brakes_caught', 0):.0f}</td><td class='n'>{learn}</td></tr>")
         parts.append("<h2>Her tur neyle öğretildi</h2><p class='note'>Tur 0 yalnızca otopilotun sürüşünü izledi. Sonraki her tur, bir önceki modelin kendi sürdüğü 160 dakikayı da gördü: model nereye gittiyse, otopilot orada ne yapardı (DAgger). Tur 5, 7 ve 8'e otopilotun yeni kayıtları da katıldı (göbek, arabanın kendini dururken ya da çizgiden geride bulduğu anlar). Kural değişince eski kayıtların ona uymayan satırları çıkarıldı. Hatalar, eğitime hiç girmeyen satırlarda ölçüldü.</p>"
                      "<table><tr><th>Tur</th><th class='n'>Toplam an</th><th class='n'>Modelin sürdüğü</th><th class='n'>Direksiyon hatası</th><th class='n'>Pedal hatası (m/s²)</th><th class='n'>Yakalanan fren</th><th class='n'>Öğrenirken sürdüğü</th></tr>" + rows + "</table>")
     fresh = c.get("fresh") or {}
     if fresh or c.get('untouched'):
         rows = "".join(f"<tr><td>tur {k}, güvenlik şoförüyle, seçim için ayrılan 32 sürüş</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>" for k, v in sorted(fresh.items()))
-        for key, label in (("untouched", f"tur {c.get('chosen', rounds[-1]['round'])}, güvenlik şoförüyle, hiç bakılmamış 32 sürüş"), ("untouched_old", "tur 12, aynı 32 sürüş"), ("untouched_echo", "otopilotun kendi cevabı, aynı 32 sürüş")):
+        for key, label in (("untouched", f"{rname(c.get('chosen', rounds[-1]['round']))}, güvenlik şoförüyle, hiç bakılmamış 32 sürüş"), ("untouched_old", "tur 12, aynı 32 sürüş"), ("untouched_echo", "otopilotun kendi cevabı, aynı 32 sürüş")):
             v = c.get(key)
             if v:
                 rows += f"<tr><td>{label}</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>"
-        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 15 müdahale ile 18 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü, ve hangi turun modelinin kalacağına test sürüşlerine değil bunlara bakılarak karar verildi (13. tur için yukarıdaki «Seçim» bölümündeki ayrı 32 sürüşe). Aralarındaki farklar şans payının içinde: son turlar aynı sınıfta. Girdiler ve kurallar test sürüşlerindeki hatalara bakılarak seçildiği için seçilen model, hiç bakılmamış bir kümede (32 sürüş) bir kez ölçüldü: en dürüst sayı odur. Önceki kümeler (iki model için sürülen 32 sürüş dahil) kullanılmış sayılır.</p>"
+        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 15 müdahale ile 18 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü, ve hangi turun modelinin kalacağına test sürüşlerine değil bunlara bakılarak karar verildi (13. tur için yukarıdaki «Seçim» bölümündeki ayrı 32 sürüşe). Aralarındaki farklar şans payının içinde: son turlar aynı sınıfta. Girdiler ve kurallar test sürüşlerindeki hatalara bakılarak seçildiği için seçilen model, hiç bakılmamış bir kümede (32 sürüş) bir kez ölçüldü: en dürüst sayı odur. «Otopilotun kendi cevabı» iyi bir çıta değildir: saniyede 5 karar dönüşü tutamıyor, son kümedeki 45 müdahalesinin 39'u «dönüşten çıktı»; modelin onu geçmesi az şey söyler. Önceki kümeler (iki model için sürülen 32 sürüş dahil) kullanılmış sayılır.</p>"
                      f"<table class='wrap'><tr><th>Ölçüm</th><th class='n'>Yol</th><th class='n'>Müdahale</th><th class='n'>Müdahale başına</th><th class='n'>Kaza</th></tr>{rows}</table>")
     fi = c.get("first")
     if fi:
@@ -299,7 +321,7 @@ def page(c):
             per = f"{num(v['km_per_fault'], 1)} km" if v["km_per_fault"] else "hata yok"
             return (f"<tr><td>{label}</td><td class='n'>{v['drives']}</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['faulted']}</td>"
                     f"<td class='n'>{per}</td><td class='n'>{num(v['median_m'] / 1000, 1)} km</td></tr>")
-        rows = line(f"tur {c.get('chosen', rounds[-1]['round'])} modeli, tek başına", fi)
+        rows = line(f"{rname(c.get('chosen', rounds[-1]['round']))} modeli, tek başına", fi)
         if c.get("first_old"):
             rows += line("tur 12 modeli, aynı sürüşler", c["first_old"])
         if c.get("first_auto"):

@@ -197,15 +197,18 @@ namespace OctoDrive
                 var state = r.LightAt(stop.cross, sim.time);
                 nextLight = state; nextDist = stop.dist;
                 var brake = Autopilot.StopBrake(e.v, stop.dist);
-                stopping = state == Light.Red || (state == Light.Yellow && brake.need <= 3f);
+                // (In a turn that line is on the road it is leaving.)
+                stopping = !sim.plan.active && (state == Light.Red || (state == Light.Yellow && brake.need <= 3f));
                 if (stopping) length = Mathf.Clamp(stop.dist - 1.5f, 0f, 42f);
             }
-            BuildPath(r, s + r.dir * CAR_HALF_L, length);
-            BuildRoute(sim);
+            // One way, in two widths: wide for the next 42 m or to the stop line, thin from there to the destination.
+            var way = sim.WayAhead();
+            Ribbon(pathMesh, way, 0f, length, 0.55f, 0.04f);
+            if (sim.hasDest) Ribbon(routeMesh, way, length, float.PositiveInfinity, 0.22f, 0.03f); else routeMesh.Clear();
             pin.SetActive(sim.hasDest);
             if (sim.hasDest) pin.transform.position = V(sim.Dest.x, 0f, sim.Dest.y);
 
-            stopBar.SetActive(nextLight.HasValue && stop.dist < 70f);
+            stopBar.SetActive(nextLight.HasValue && stop.dist < 70f && !sim.plan.active);
             if (stopBar.activeSelf)
             {
                 float lineS = s + r.dir * (stop.dist + CAR_HALF_L);
@@ -256,6 +259,7 @@ namespace OctoDrive
                 }
             }
             status = stopping ? (e.v < 0.3f ? "Stopped for red light" : $"Stopping for {(nextLight == Light.Red ? "red" : "yellow")} light · {nextDist:0} m")
+                   : sim.plan.active ? (sim.plan.turn > 0 ? "Turning right" : "Turning left")
                    : nextLight.HasValue && stop.dist < 70f ? $"Light ahead {(nextLight == Light.Green ? "green" : "yellow")} · {nextDist:0} m" : "Following lane";
             if (sim.route.Changing) status = "Changing lanes";
             if (sim.hasDest) status += $"  ·  {sim.NavDistance():0} m to go";
@@ -277,21 +281,34 @@ namespace OctoDrive
             camera.transform.rotation = Quaternion.LookRotation(car + fwd * 11f - camera.transform.position, Vector3.up);
         }
 
-        void BuildPath(Route r, float from, float length)
+        /// <summary>The part of `way` from `from` to `to` metres along it, as a flat band `half` metres to each side.</summary>
+        static void Ribbon(Mesh mesh, List<Vector2> way, float from, float to, float half, float y)
         {
-            var verts = new List<Vector3>(); var tris = new List<int>();
-            int steps = Mathf.Max(1, Mathf.CeilToInt(length / 2f));
-            for (int k = 0; k <= steps; k++)
+            mesh.Clear();
+            var pts = new List<Vector2>(); float d = 0f;
+            for (int i = 1; i < way.Count; i++)
             {
-                float s = from + r.dir * length * k / steps;
-                var a = r.Point(s, 0.55f); var b = r.Point(s, -0.55f);
-                verts.Add(V(a.x, 0.04f, a.y)); verts.Add(V(b.x, 0.04f, b.y));
-                if (k > 0) { int i = verts.Count - 4; tris.AddRange(new[] { i, i + 2, i + 1, i + 1, i + 2, i + 3, i, i + 1, i + 2, i + 1, i + 3, i + 2 }); }
+                Vector2 a = way[i - 1], b = way[i]; float len = Vector2.Distance(a, b);
+                if (len < 1e-3f) continue;
+                float u0 = Mathf.Clamp01((from - d) / len), u1 = Mathf.Clamp01((to - d) / len);
+                if (d + len > from && d < to)
+                {
+                    if (pts.Count == 0) pts.Add(Vector2.Lerp(a, b, u0));
+                    pts.Add(Vector2.Lerp(a, b, u1));
+                }
+                d += len;
             }
-            pathMesh.Clear();
-            if (length < 0.5f) return;
-            pathMesh.SetVertices(verts); pathMesh.SetTriangles(tris, 0);
-            pathMesh.RecalculateBounds();
+            if (pts.Count < 2 || (pts.Count == 2 && (pts[1] - pts[0]).sqrMagnitude < 0.25f)) return;
+            var verts = new List<Vector3>(); var tris = new List<int>();
+            for (int i = 0; i < pts.Count; i++)
+            {
+                Vector2 dir = pts[Mathf.Min(i + 1, pts.Count - 1)] - pts[Mathf.Max(i - 1, 0)];
+                var side = new Vector2(-dir.y, dir.x).normalized * half;
+                verts.Add(V(pts[i].x + side.x, y, pts[i].y + side.y)); verts.Add(V(pts[i].x - side.x, y, pts[i].y - side.y));
+                if (i > 0) { int o = verts.Count - 4; tris.AddRange(new[] { o, o + 2, o + 1, o + 1, o + 2, o + 3, o, o + 1, o + 2, o + 1, o + 3, o + 2 }); }
+            }
+            mesh.SetVertices(verts); mesh.SetTriangles(tris, 0);
+            mesh.RecalculateBounds();
         }
 
         static Material sirenBlue;
@@ -486,27 +503,6 @@ namespace OctoDrive
             seenLine = $"{cars} cars{(c[(int)Kind.Taxi] > 0 ? $" ({c[(int)Kind.Taxi]} taxi)" : "")} · {c[(int)Kind.Parked]} parked · {people} people{(c[(int)Kind.Child] > 0 ? $" ({c[(int)Kind.Child]} child)" : "")}{extra}";
         }
 
-        /// <summary>The way to the destination as a thin line along the middle of the lanes.</summary>
-        void BuildRoute(Simulation sim)
-        {
-            routeMesh.Clear();
-            if (!sim.hasDest) return;
-            var pts = sim.NavPath();
-            var verts = new List<Vector3>(); var tris = new List<int>();
-            for (int i = 1; i < pts.Count; i++)
-            {
-                Vector2 a = pts[i - 1], b = pts[i], d = b - a;
-                if (d.sqrMagnitude < 0.01f) continue;
-                var side = new Vector2(-d.y, d.x).normalized * 0.22f;
-                int o = verts.Count;
-                verts.Add(V(a.x + side.x, 0.03f, a.y + side.y)); verts.Add(V(a.x - side.x, 0.03f, a.y - side.y));
-                verts.Add(V(b.x + side.x, 0.03f, b.y + side.y)); verts.Add(V(b.x - side.x, 0.03f, b.y - side.y));
-                tris.AddRange(new[] { o, o + 2, o + 1, o + 1, o + 2, o + 3, o, o + 1, o + 2, o + 1, o + 3, o + 2 });
-            }
-            routeMesh.SetVertices(verts); routeMesh.SetTriangles(tris, 0);
-            routeMesh.RecalculateBounds();
-        }
-
         /// <summary>Draws the display in the lower-left corner, with the car's speed and status.</summary>
         public void DrawGui()
         {
@@ -518,13 +514,14 @@ namespace OctoDrive
             big.normal.textColor = Color.white;
             var small = new GUIStyle(GUI.skin.label) { fontSize = 20 };
             small.normal.textColor = Color.white;
-            // Orange once 5 km/h over the limit; the limit as its sign beside the speed, the sight under it.
+            var seen = new GUIStyle(small) { fontSize = 16, clipping = TextClipping.Clip, wordWrap = true };
+            // Orange once 5 km/h over the limit; the limit as its sign beside the speed, under them what the car sees.
             if (speedKmh > limitKmh + 5f) big.normal.textColor = new Color(1f, 0.6f, 0.15f);
             GUI.Label(new Rect(rect.x + 14, rect.y + 8, 220, 40), $"{speedKmh:0} km/h", big);
             var limitTex = TrafficSigns.Limit(limitKmh).mainTexture;
             GUI.DrawTexture(new Rect(rect.x + 150, rect.y + 10, 36, 36), limitTex, ScaleMode.ScaleToFit, true);
             if (junctionSign != null) GUI.DrawTexture(new Rect(rect.x + 192, rect.y + 8, 40, 40), junctionSign.mainTexture, ScaleMode.ScaleToFit, true);
-            GUI.Label(new Rect(rect.x + 14, rect.y + 46, 320, 28), sightM < 500f ? $"limit {limitKmh} · sight {sightM:0} m" : $"limit {limitKmh}", small);
+            GUI.Label(new Rect(rect.x + 14, rect.y + 48, w - 70, 44), sightM < 500f ? $"sight {sightM:0} m · {seenLine}" : seenLine, seen);
             // The status on a dark band across the bottom, to read at a glance.
             var oldC = GUI.color; GUI.color = new Color(0f, 0f, 0f, 0.55f);
             GUI.DrawTexture(new Rect(rect.x, rect.yMax - 36, w, 36), Texture2D.whiteTexture);
@@ -532,8 +529,8 @@ namespace OctoDrive
             GUI.Label(new Rect(rect.x + 14, rect.yMax - 33, w - 28, 30), status, small);
             if (shownLight.HasValue)
             {
-                // The light for our lane, at the top of the screen: three lamps, the lit one bright.
-                float lx = rect.x + w / 2f - 11f, ly = rect.y + 8f;
+                // The light for our lane, in the top right corner: three lamps, the lit one bright.
+                float lx = rect.xMax - 36f, ly = rect.y + 8f;
                 var old = GUI.color;
                 GUI.color = new Color(0.1f, 0.1f, 0.11f, 0.95f); GUI.DrawTexture(new Rect(lx, ly, 22f, 58f), Texture2D.whiteTexture);
                 Color[] on = { new Color(1f, 0.2f, 0.15f), new Color(1f, 0.7f, 0.1f), new Color(0.2f, 0.95f, 0.45f) };
@@ -541,10 +538,9 @@ namespace OctoDrive
                 for (int i = 0; i < 3; i++) { GUI.color = i == lit ? on[i] : on[i] * 0.25f; GUI.DrawTexture(new Rect(lx + 4f, ly + 4f + i * 17.5f, 14f, 14f), Texture2D.whiteTexture); }
                 GUI.color = old;
             }
-            var right = new GUIStyle(small) { alignment = TextAnchor.UpperRight };
-            GUI.Label(new Rect(rect.x + 14, rect.y + 12, w - 28, 22), seenLine, right);
         }
 
         public string Status => status;
+        public string SeenLine => seenLine;
     }
 }

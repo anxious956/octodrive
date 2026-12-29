@@ -361,14 +361,13 @@ namespace OctoDrive.EditorTools
             sim.display.camera.Render();
 
             // The lines OnGUI puts over the display on screen (it does not run here), drawn first, as drawing them
-            // renders with a camera of its own: the speed (orange 5 km/h over), "limit · sight" under it, the status.
+            // renders with a camera of its own: the speed (orange 5 km/h over), what the car sees under it, the status.
             var d = sim.display;
-            string limitLine = d.SightM < 500f ? $"limit {d.LimitKmh} · sight {d.SightM:0} m" : $"limit {d.LimitKmh}";
             // (Readable: at 7.5 units the limit and status lines were a few pixels high and grey.)
             var top = Labels.Render("hud top", 440f, 76f, 880, new Color(0f, 0f, 0f, 0f), st =>
             {
                 st.Text($"{d.SpeedKmh:0} km/h", -220f + 62f, 19f, 17f, d.SpeedKmh > d.LimitKmh + 5f ? new Color(1f, 0.6f, 0.15f) : Color.white);
-                st.Text(limitLine, -220f + 98f, -14f, 15f, Color.white, false);
+                st.Text(d.SeenLine, -220f + 150f, -14f, 12f, Color.white, false);
             });
             var bottom = Labels.Render("hud status", 440f, 34f, 880, new Color(0f, 0f, 0f, 0.6f), st =>
                 st.Text(d.Status, 0f, 0f, 15f, Color.white, false));
@@ -713,6 +712,30 @@ namespace OctoDrive.EditorTools
             Directory.CreateDirectory("Captures");
             EmsShots(sim);
             Debug.Log("OctoDrive EMS shots done");
+        }
+
+        /// <summary>The car's display alone (its road picture, without the text), at a few moments: before a turn, in one, straight on.</summary>
+        public static void DisplayOnly()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(11);
+            Directory.CreateDirectory("Captures");
+            int n = 0; bool turned = false, near = false; float last = -99f;
+            for (int i = 0; i < 1800 && n < 6; i++)
+            {
+                sim.Advance(0.1f);
+                var s = sim.sim; var st = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z));
+                bool inTurn = s.plan.active, before = !inTurn && s.plan.turn != 0 && s.plan.at == st.cross && st.dist < 25f;
+                if (!(inTurn && !turned || before && !near || s.time - last > 25f && !inTurn && s.ego.v > 5f)) continue;
+                turned = inTurn; near = before; last = s.time;
+                sim.Sync(true); sim.display.camera.Render();
+                var rt = sim.display.texture; RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); tex.Apply(); RenderTexture.active = null;
+                File.WriteAllBytes(Path.Combine("Captures", $"display-{++n}.png"), tex.EncodeToPNG()); Object.DestroyImmediate(tex);
+                Debug.Log($"OctoDrive display {n}: t {s.time:0.0} turn {s.plan.turn} active {s.plan.active} stop {st.dist:0} | {sim.display.Status} | {sim.display.SeenLine}");
+            }
         }
 
         /// <summary>The roundabout: coming up to it on the car's screen (its sign, the inner lane ending), from

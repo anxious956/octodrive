@@ -65,9 +65,20 @@ olur; ölçüsü aşağıdaki "ağ yok" satırı: aynı girdilerle bir saatte el
 - **Sınav, tek başına** (form 20–29): 10'da 10, ortalama 99,8; güvenlik şoförüyle ortalama 94,7.
 - **Asıl kazanç sahnelenmiş denemelerde** (tur 12 → 13h, 104'er vaka): yandan kırmızıda geçenle değme 44 → 0, öğretilmeyen türünde 28 → 5;
   sola dönerken karşıdan kırmızıda geçenle 46 → 14 (çarpma 22 → 1). Tur 12 karşıdan geleni girdi olarak almıyordu: farkın bir kısmı girdinindir.
-- **Boşuna sert fren** değişmedi: aynı 80 sürüşte 16 → 19, çoğu dönüşte (seçimde 3 → 9, bakılmamışta 12 → 8, testte 1 → 2).
+- **Boşuna sert fren**: eski sayılar (16 → 19) sayacın hatasıydı; sayaç frenin sebebine karar verildikten sonra bakıyordu. Düzeltince
+  9701–9732'de tur 12 ve 13h 0, otopilotun kendi cevabı 1.
+- **Karar sıklığı** (28 Aralık): yukarıdaki sayılar saniyede 5 kararla. Oyunda artık saniyede 20, 1,5 m/s'nin altında 5 (`PlannerNet.Every`, `WALK`):
+  durmaya yer varken çocuğa değme 272'de 4 → 273'te 0; güvenlik şoförüyle sınav 94,7 → 94,8, tek başına 10'da 10; 9701–9732'de müdahale 32 → 35 (şans payı içinde).
+  Hiç bakılmamış 9901–9932'de 45,8 km'de 25 müdahale, kaza 0. Tek başına 48 uzun sürüşte ise 3 ciddi hata (2 çarpma, 1 kilitlenme; saniyede 5 kararla 1 idi, çarpma 0):
+  şans mı, yeni sürüşlerde iki sıklık yan yana ölçülüyor.
+- **Uzun sürüşlerin gösterdiği, sıradaki işler**: karşılıklı sola dönen iki araç arasında pay çok az (9612'de değdi, 9629'da burun buruna kaldı; model tek başınayken geri çekilmeyi bilmiyor);
+  karşı yöndeki bir otobüs 8 m kala önüne kırıyor (9611).
+  Her hızda 20 olunca geçide son santimlerde gaz-fren arasında gidip geliyordu (sınav 92,0). Denemelerde `PEVERY=12` eski hızdır.
+  Kararsızlık bununla gizlendi, düzelmedi: 14. turun dersleri, durmanın son anını daha sık kaydeder.
+- **Girdilerin hesabı** (29 Aralık): her cevapta yaklaşık 350 kişinin her biri için 50 noktada "görülüyor mu" diye bakılıyordu; önce uzaklığa bakılınca aynı girdiler
+  (üç kayıt bayt bayt aynı) çok daha ucuza çıkıyor ve denemelerde bir adım yaklaşık 25 ms'den 1,5 ms'ye indi. Oyunda da aynı kod çalışır.
 - **14. turun işleri**: duran aracın yanından geçerken direksiyonu az kırıp köşesine yavaşça değmek (208'de 2), ışıkta sola dönerken bekleme yerine kadar ilerlemeyip çizginin gerisinde kalmak (9627. sürüş),
-  dönüşte boşuna fren, dönüşün içindeyken yandan gelen araç (ne otopilot ne model görüyor), siren.
+  dönüşün içindeyken yandan gelen araç (ne otopilot ne model görüyor), siren.
 
 Eski ölçüm, tur 0–8 (27 Aralık 2026, eski derleme ve kısa araba; `plan_loop.sh` 9 tur; 16 test sürüşü × 5 dk, trafiği ve rotaları eğitimde yok; sürüşlerde
 dakikada yaklaşık bir kez "dur" komutu verilir; göbek de modele bırakılır, ilk beş tur onu hiç görmemişken bile;

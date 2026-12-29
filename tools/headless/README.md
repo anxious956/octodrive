@@ -88,6 +88,12 @@ PLAN=formula ./out1/h.exe 5 9001    # ağ yok: aynı girdilerle elle yazılmış
 PLAN=record PWHY=1 ./out1/h.exe 8 1003     # otopilot dururken girdilerin hiçbiri "dur" demiyorsa say ve göster (eksik girdi avı)
 EDBG=1 EMODEL=planner EALONE=1 PNET=w.bytes EXAM=3 EFORM=2 ESTATION=8 ./out1/h.exe   # sınavda saniyede bir: model ne görüyor, ne diyor
 EMODEL=planner PNET=w.bytes EXAM=3 ./out1/h.exe     # model ehliyet sınavında (EALONE=1: güvenlik şoförsüz)
+PEVERY=12 ...    # her denemede: modelin iki cevabı arasındaki adım (varsayılan 3 = saniyede 20, 1,5 m/s altında hep 5; 28 Aralık 2026'dan önceki sayılar 12 ile)
+COSTTEST=w.bytes ./out1/h.exe    # bir cevabın süresi: girdiler, ağ, yanında simülasyonun bir adımı
+PWALK=0 ...       # yavaşken de aynı sıklık (varsayılan 1.5: bu hızın altında, m/s, saniyede 5 cevap)
+GLOOK=12 ...      # sınavda güvenlik şoförü modele her kaç adımda bir bakar (seyrek ve sık soran iki model aynı gözle ölçülsün diye)
+PEMPTY=1 PLAN=drive ...    # "boşuna fren" sayacının kendi denemesi: araya sebepsiz frenler konur, kaçının sayıldığı yazılır
+WAYTEST=9101,9102 ./out1/h.exe    # panelde çizilen yol, sonradan gidilen yolla karşılaştırılır (TDBG=1: tek tek)
 EXAM=30 EFORM=16 ESTATION=5 ENEAR=30 ./out1/h.exe   # sınavın bir istasyonunda arabanın 30 m çevresindeki araçlar (burada "left" artı ise SAĞDA)
 python ../../train/train_planner.py --data "d/r*.bin" "d/d*.bin" --old "d/r[0-2]_*.bin" --out w.bytes   # --old: otopilotun
                                     # cevabı sonradan değişen anlar (dönüşte, 28 m içinde araç varken) eski kayıtlardan çıkarılır

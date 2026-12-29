@@ -710,5 +710,147 @@
    68,
    104.98
   ]
+ },
+ "misses": {
+  "13h": {
+   "ara\u00e7, duran": [
+    8,
+    7,
+    -3.7,
+    -0.7
+   ],
+   "ara\u00e7, giden": [
+    24,
+    12,
+    -4.7,
+    -1.0
+   ],
+   "yaya ya da hayvan": [
+    5,
+    1,
+    -3.6,
+    -0.4
+   ],
+   "\u00e7izgi, \u0131\u015f\u0131k, d\u00f6n\u00fc\u015f h\u0131z\u0131": [
+    6,
+    0,
+    -2.6,
+    -0.4
+   ]
+  },
+  "12": {
+   "ara\u00e7, duran": [
+    5,
+    3,
+    -4.9,
+    -1.6
+   ],
+   "ara\u00e7, giden": [
+    24,
+    13,
+    -4.0,
+    -0.9
+   ],
+   "yaya ya da hayvan": [
+    8,
+    7,
+    -5.0,
+    -1.1
+   ],
+   "\u00e7izgi, \u0131\u015f\u0131k, d\u00f6n\u00fc\u015f h\u0131z\u0131": [
+    4,
+    0,
+    -2.8,
+    -0.5
+   ]
+  }
+ },
+ "rate": {
+  "cols": [
+   "hep 5",
+   "hep 20",
+   "hep 60",
+   "20, yava\u015fken 5 (oyunda)"
+  ],
+  "rows": [
+   [
+    "Ko\u015fan \u00e7ocuk, durmaya yer var (yakla\u015f\u0131k 273)",
+    "4",
+    "0",
+    "0",
+    "0"
+   ],
+   [
+    "Ko\u015fan \u00e7ocuk, yer yar\u0131m metreden az fazla",
+    "19'da 5",
+    "17'de 4",
+    "15'te 0",
+    "17'de 4"
+   ],
+   [
+    "Ko\u015fan \u00e7ocuk, durulamayacak kadar yak\u0131n",
+    "109'da 5",
+    "110'da 8",
+    "112'de 11",
+    "110'da 8"
+   ],
+   [
+    "Yandan k\u0131rm\u0131z\u0131da ge\u00e7en (104), \u00f6\u011fretilen / \u00f6\u011fretilmeyen t\u00fcr",
+    "0 / 5",
+    "0 / 2",
+    "0 / 4",
+    "0 / 2"
+   ],
+   [
+    "Sola d\u00f6nerken kar\u015f\u0131dan k\u0131rm\u0131z\u0131da ge\u00e7en (208), ayra\u00e7ta \u00e7arpma",
+    "14 (1)",
+    "15 (3)",
+    "14 (4)",
+    "15 (4)"
+   ],
+   [
+    "S\u0131nav, form 20\u201329, g\u00fcvenlik \u015fof\u00f6r\u00fcyle, 15 istasyonun ortalamas\u0131",
+    "94,7",
+    "92,0",
+    "\u00f6l\u00e7\u00fclmedi",
+    "94,8"
+   ],
+   [
+    "S\u0131nav, form 20\u201329, tek ba\u015f\u0131na",
+    "10/10",
+    "10/10",
+    "\u00f6l\u00e7\u00fclmedi",
+    "10/10"
+   ],
+   [
+    "G\u00fcvenlik \u015fof\u00f6r\u00fcyle 9701\u20139732, m\u00fcdahale (km)",
+    "32 (42,2)",
+    "yar\u0131da kesildi",
+    "\u00f6l\u00e7\u00fclmedi",
+    "35 (42,4)"
+   ],
+   [
+    "D\u00f6n\u00fc\u015f\u00fcn\u00fcn bitti\u011fi ge\u00e7itte yaya (624), de\u011fme",
+    "0",
+    "0",
+    "0",
+    "0"
+   ],
+   [
+    "Tek ba\u015f\u0131na 30'ar dakika, 9601\u20139648: ciddi hata",
+    "1 (\u00e7arpma 0)",
+    "\u00f6l\u00e7\u00fclmedi",
+    "\u00f6l\u00e7\u00fclmedi",
+    "3 (\u00e7arpma 2)"
+   ],
+   [
+    "G\u00fcvenlik \u015fof\u00f6r\u00fcyle, hi\u00e7 bak\u0131lmam\u0131\u015f 9901\u20139932, m\u00fcdahale (km)",
+    "\u00f6l\u00e7\u00fclmedi",
+    "\u00f6l\u00e7\u00fclmedi",
+    "\u00f6l\u00e7\u00fclmedi",
+    "25 (45,8)"
+   ]
+  ],
+  "note": "9901\u20139932'ye bir kez bak\u0131ld\u0131; beklenti \u00f6nceden yaz\u0131lm\u0131\u015ft\u0131: m\u00fcdahale 25\u201345, kaza 0. Tek ba\u015f\u0131na s\u00fcr\u00fc\u015flerdeki iki \u00e7arpma: kar\u015f\u0131 y\u00f6nden gelen bir otob\u00fcs\u00fcn arabaya 8 metre kala \u00f6n\u00fcne k\u0131rmas\u0131 ve kar\u015f\u0131l\u0131kl\u0131 sola d\u00f6nen iki arac\u0131n de\u011fmesi (14 km/s). \u0130kisinde de otopilot ayn\u0131 anda fren istiyordu. \u00dc\u00e7\u00fcnc\u00fcs\u00fc yine kar\u015f\u0131l\u0131kl\u0131 sola d\u00f6n\u00fc\u015f: iki ara\u00e7 burun buruna kald\u0131, model geri gitmeyi bilmedi\u011fi i\u00e7in kalkamad\u0131. 1'e kar\u015f\u0131 3 hata \u015fans olabilir; iki s\u0131kl\u0131k yeni s\u00fcr\u00fc\u015flerde yan yana \u00f6l\u00e7\u00fcl\u00fcyor."
  }
 }

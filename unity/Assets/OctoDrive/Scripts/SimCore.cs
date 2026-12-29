@@ -831,6 +831,19 @@ namespace OctoDrive
             return nose ? Mathf.Min(accel, -EMERGENCY_BRAKE) : Mathf.Max(accel, quick);
         }
 
+        /// <summary>In a turn: where its middle will be a moment on along the curve, and its heading there. The planner model's input
+        /// asks here too: it had its own sum, which came out up to a metre further on when the car was off the curve, and the
+        /// autopilot then braked for a car beside it that the model was not told of.</summary>
+        public static void BodySoon(TurnPlan plan, Vector2 pos, float v, out Vector2 at, out float h)
+        {
+            int i = 0; float bestD = float.MaxValue;
+            for (int k = 0; k <= 64; k++) { float d = (Bez(plan, k / 64f) - pos).sqrMagnitude; if (d < bestD) { bestD = d; i = k; } }
+            float want = Mathf.Max(0.6f, v * 0.6f), went = 0f; at = pos;
+            while (i < 64 && went < want) { i++; var q = Bez(plan, i / 64f); went += (q - at).magnitude; at = q; }
+            var tan = Bez(plan, Mathf.Min(1f, (i + 1) / 64f)) - Bez(plan, Mathf.Max(0f, (i - 1) / 64f));
+            h = Mathf.Atan2(tan.x, tan.y);
+        }
+
         /// <summary>In a turn: metres from the front bumper along its way to where it stops for people on the crossing the
         /// turn ends over (it stands from 3 m of that place on: StopBrake).</summary>
         public static float ToExitCrossing(TurnPlan q, float x, float z)
@@ -950,10 +963,7 @@ namespace OctoDrive
                 // Where its body will be a moment on along the curve: not into the side of a car beside it (turning, its
                 // front swung into one creeping up the next lane). Only if not already that close (else it could not move off).
                 {
-                    float want = Mathf.Max(0.6f, v * 0.6f), went = 0f; var prev = pos; int i = best;
-                    while (i < 64 && went < want) { i++; var q = Bez(plan, i / 64f); went += (q - prev).magnitude; prev = q; }
-                    var tan = Bez(plan, Mathf.Min(1f, (i + 1) / 64f)) - Bez(plan, Mathf.Max(0f, (i - 1) / 64f));
-                    float h = Mathf.Atan2(tan.x, tan.y);
+                    BodySoon(plan, pos, v, out var prev, out float h);
                     foreach (var n in npcs)
                     {
                         if (Mathf.Abs(n.x - p.X) > 12f || Mathf.Abs(n.z - p.Z) > 12f) continue;
@@ -3859,6 +3869,45 @@ namespace OctoDrive
                 turn = BestTurn(J, f);
             }
             return pts;
+        }
+
+        readonly TurnPlan wayTurn = new TurnPlan();
+        /// <summary>The way ahead as the car will drive it, from its nose: along its lane (a lane change with it), round
+        /// each turn, to the destination, or 60 m on without one. For the screen: NavPath runs down the middle of the
+        /// roads, and drawn beside the car's own lane it looked like a second way, off to the left.</summary>
+        public List<Vector2> WayAhead()
+        {
+            var way = new List<Vector2>();
+            void Add(Vector2 q) { if (way.Count == 0 || (way[way.Count - 1] - q).sqrMagnitude > 0.04f) way.Add(q); }
+            void Curve(TurnPlan q, float from) { for (int i = 0; i <= 16; i++) { float u = Mathf.Lerp(from, 1f, i / 16f); Add((1 - u) * (1 - u) * q.p0 + 2 * u * (1 - u) * q.pc + u * u * q.p2); } }
+            // (Along route r from `a` to `b`: every 2 m, for a lane change's S.)
+            void Lane(Route q, float a, float b) { float d = (b - a) * q.dir; if (d <= 0f) return; int n = Mathf.Max(1, Mathf.CeilToInt(d / 2f)); for (int i = 0; i <= n; i++) Add(q.Point(Mathf.Lerp(a, b, i / (float)n))); }
+            var r = route; float s;
+            if (plan.active)
+            {
+                var me = new Vector2(ego.x, ego.z); float best = float.MaxValue, at = 0f;
+                for (int i = 0; i <= 32; i++) { float u = i / 32f, d = ((1 - u) * (1 - u) * plan.p0 + 2 * u * (1 - u) * plan.pc + u * u * plan.p2 - me).sqrMagnitude; if (d < best) { best = d; at = u; } }
+                Curve(plan, at); r = plan.next; s = r.Along(plan.p2.x, plan.p2.y);
+            }
+            else s = r.Along(ego.x, ego.z) + r.dir * World.CAR_HALF_L;
+            var nav = NavPath(); int first = plan.active ? 2 : 1;
+            // (No destination, or on its way out of town with no junction ahead: just the lane.)
+            if (!hasDest || nav.Count <= first) { Lane(r, s, s + r.dir * 60f); return way; }
+            for (int i = first; i < nav.Count; i++)
+            {
+                float to = r.Along(nav[i].x, nav[i].y);
+                if (i == nav.Count - 1) { Lane(r, s, (nav[i] - Dest).sqrMagnitude < 1f || (to - s) * r.dir > 60f ? to : s + r.dir * 60f); break; }
+                var on = nav[i + 1] - nav[i]; var f = Fwd(r);
+                if (on.sqrMagnitude < 0.01f || Vector2.Dot(on.normalized, f) > 0.5f) continue; // (straight on)
+                int turn = Vector2.Dot(on, new Vector2(-f.y, f.x)) > 0f ? 1 : -1, k = 0;
+                for (int q = 1; q < World.N_ROADS; q++) if (Mathf.Abs(World.RoadPos(q) - to) < Mathf.Abs(World.RoadPos(k) - to)) k = q;
+                var t = wayTurn;
+                if (!plan.active && plan.at == k && plan.turn == turn && i == first) t = plan; else Autopilot.PlanTurn(t, r, k, turn);
+                float start = r.Along(t.p0.x, t.p0.y);
+                Lane(r, s, start); Curve(t, 0f);
+                r = t.next; s = r.Along(t.p2.x, t.p2.y);
+            }
+            return way;
         }
 
         /// <summary>Road left to the destination along the way NavPath gives.</summary>

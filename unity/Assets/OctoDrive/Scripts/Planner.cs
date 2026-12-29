@@ -167,9 +167,11 @@ namespace OctoDrive
                 if (people != null && d < 40f && float.IsInfinity(manGap))
                     foreach (var w in people.all)
                     {
-                        if (!w.active || Autopilot.Seen != null && !Autopilot.Seen(w)) continue;
+                        // (How far first, and only then whether it can be seen: that is a look past every wall in town, and asked for all
+                        // 350 people at each of 50 places it took nine tenths of the time of a whole step.)
                         float q = (w.x - px) * (w.x - px) + (w.z - pz) * (w.z - pz);
-                        if (q < 9f && float.IsInfinity(nearGap)) nearGap = d;
+                        if (q >= 9f || !w.active || Autopilot.Seen != null && !Autopilot.Seen(w)) continue;
+                        if (float.IsInfinity(nearGap)) nearGap = d;
                         float half = World.CAR_HALF_W + (w.stopped ? 0.4f : 0.9f);
                         if (q < half * half && float.IsInfinity(manGap)) manGap = d;
                     }
@@ -426,7 +428,7 @@ namespace OctoDrive
             else
             {
                 // In a turn: where its body will be a moment on along the curve, not into the side of a car beside it.
-                Way(s, Mathf.Max(0.6f, v * 0.6f), out float px, out float pz, out float ph);
+                Autopilot.BodySoon(plan, new Vector2(e.x, e.z), v, out var soon, out float ph); float px = soon.x, pz = soon.y;
                 foreach (var n in all)
                 {
                     if (Mathf.Abs(n.x - e.x) > 12f || Mathf.Abs(n.z - e.z) > 12f) continue;
@@ -492,17 +494,23 @@ namespace OctoDrive
         /// <summary>The model's answer for the car as it is now.</summary>
         public Command Drive(Simulation s) { Scene.Features(s, feat); return Run(feat); }
 
+        /// <summary>Seconds between two answers, and under what speed it is a fifth of a second again: at 20 a second the
+        /// model went back and forth between gas and brake at 0.3 m/s, twenty times a second, in the last centimetres
+        /// before a crossing, and never quite stood.</summary>
+        public static float Every = 0.05f;
+        public static float WALK = 1.5f;
+        public static float EveryAt(float v) => Mathf.Abs(v) < WALK ? Mathf.Max(Every, Scene.EVERY) : Every;
         float nextAt = -1f; bool wasTurning, wasTold;
-        /// <summary>Is it time for another answer? Five a second, as it was taught, and at once when its turn
+        /// <summary>Is it time for another answer? Twenty a second, five at walking pace, and at once when its turn
         /// begins: a right turn is driven at full lock, and a fifth of a second late into one is a metre and a half
         /// wide of it by its end, with the model steering exactly as the autopilot would. And at once when it is
         /// told to stop.</summary>
-        public bool Due(Simulation s) => Due(s.time, s.plan != null && s.plan.active, s.stopNow);
-        public bool Due(float time, bool turning, bool told = false)
+        public bool Due(Simulation s) => Due(s.time, s.plan != null && s.plan.active, s.stopNow, s.ego.v);
+        public bool Due(float time, bool turning, bool told, float v)
         {
             bool due = time >= nextAt - 1e-4f || time < nextAt - 1f || (turning && !wasTurning) || (told && !wasTold);
             wasTurning = turning; wasTold = told;
-            if (due) nextAt = time + Scene.EVERY;
+            if (due) nextAt = time + EveryAt(v);
             return due;
         }
     }

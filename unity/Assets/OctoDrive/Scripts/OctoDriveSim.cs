@@ -177,7 +177,7 @@ namespace OctoDrive
                 if (model != null) model.Tick(sim, mainCamera);
                 else if (planner != null)
                 {
-                    // (Five answers a second, as it was taught, and at once when its turn begins or in a new simulation.)
+                    // (Twenty answers a second, five at walking pace, and at once when its turn begins or in a new simulation.)
                     if (planner.Due(sim)) { sim.modelCommand = planner.Drive(sim); sim.modelStamp = sim.time; }
                 }
             }
