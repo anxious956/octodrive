@@ -129,3 +129,8 @@ açmadan sınar: `cd compile && dotnet build -c Release`. (Unity'nin `Library/Sc
 proje en az bir kez Unity'de açılmış olmalı.)
 
 Unity başka yerde kuruluysa: `dotnet build -p:UnityManaged="...\\Editor\\Data\\Managed\\UnityEngine"`.
+
+- `beside.sh <build> <auto|echo|model> [weights]`: `QUEUETEST` (a queue standing in the other lane of the road turned into) and `TAILTEST` (a long
+  vehicle turning right beside the car). `SWEEPTURN=0`, `TAILLOOK=0`: as it was before either was looked at.
+- `jolts.sh <build> [weights]`: gas and brake by turns, a kilometre; `JWHY=1` with `KEEP=<file>`: what was asked of the pedal before each.
+- `SIDETEST` with `SWIDER=lesson` (any speed and timing but a slice kept out of the lessons) or `SWIDER=slice` (only that slice, to measure).

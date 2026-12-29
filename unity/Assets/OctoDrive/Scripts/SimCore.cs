@@ -907,6 +907,63 @@ namespace OctoDrive
             h = Mathf.Atan2(tan.x, tan.y);
         }
 
+        /// <summary>A long vehicle turning beside the car, `d` metres of the car's way on: does its tail, swinging out, meet it there?</summary>
+        public static bool TailIn(Npc n, float x, float z, float h, float d, float v)
+        {
+            if (!Traffic.TAIL_LOOK || !n.turning || n.halfL <= 2.6f || d < 0.01f) return false;
+            Traffic.FurtherOn(n, d * n.v / Mathf.Max(v, 1f), out float nx, out float nz, out float nh);
+            return World.Overlap(x, z, h, World.CAR_HALF_L + 0.1f, World.CAR_HALF_W + 0.2f, nx, nz, nh, n.halfL, n.halfW);
+        }
+
+        public static bool SWEEP_TURNS = System.Environment.GetEnvironmentVariable("SWEEPTURN") != "0";
+        /// <summary>In a turn: metres it can still drive before its body, going where the car really goes, meets something standing
+        /// or creeping (infinity: nothing). At full lock it runs up to a metre wide of the curve: turning right it went half into
+        /// the inner lane, and into the last car of the queue standing there, which was on nobody's path until it was 5 m off.</summary>
+        public static float TurnSweep(IPose p, TurnPlan plan, float v, List<Npc> npcs) => Sweep(p, plan, plan.next, v, npcs);
+
+        /// <summary>The same out of a turn, or pushed off its lane: on a straight road, its middle or its nose not yet where its lane
+        /// goes (the arc of the moment bends away from what it will come back beside). Infinity when it is on its lane, or changing.</summary>
+        public static float BackSweep(IPose p, Route r, float v, List<Npc> npcs)
+        {
+            if (r.Changing || Mathf.Abs(r.Across(p.X, p.Z) - r.LaneCentre()) < 0.4f && Mathf.Abs(Mathf.DeltaAngle(p.Heading * Mathf.Rad2Deg, r.Heading() * Mathf.Rad2Deg)) < 4f) return float.PositiveInfinity;
+            return Sweep(p, null, r, v, npcs);
+        }
+
+        static float Sweep(IPose p, TurnPlan plan, Route to, float v, List<Npc> npcs)
+        {
+            float room = float.PositiveInfinity; if (!SWEEP_TURNS) return room;
+            float sweep = Mathf.Min(14f, v * v / 4f + 4f); List<Npc> near = null;
+            foreach (var n in npcs)
+            {
+                float ox = n.x - p.X, oz = n.z - p.Z;
+                if (n.v > 2f || ox * ox + oz * oz > (sweep + 9f) * (sweep + 9f)) continue;
+                if (World.Overlap(p.X, p.Z, p.Heading, World.CAR_HALF_L + 0.1f, World.CAR_HALF_W + 0.12f, n.x, n.z, n.heading, n.halfL, n.halfW)) continue; // (that close already: else it could not move off)
+                (near ??= new List<Npc>()).Add(n);
+            }
+            if (near == null) return room;
+            const float STEP = 0.25f; float x = p.X, z = p.Z, h = p.Heading, pace = Mathf.Max(v, 1.5f), rch = Mathf.Clamp(4f + 0.5f * v, 5f, 9f);
+            float endAt = plan != null ? to.Along(plan.p2.x, plan.p2.y) : 0f; int best = 0; float bestD = float.MaxValue; var pos = new Vector2(x, z);
+            for (int i = 0; i <= 64 && plan != null; i++) { float d = (Bez(plan, i / 64f) - pos).sqrMagnitude; if (d < bestD) { bestD = d; best = i; } }
+            float st = p is Ego e ? e.steer : float.NaN;
+            for (float went = 0f; went <= sweep; went += STEP)
+            {
+                // The way it steers (as Expert), the wheel turning no faster than it does.
+                pos = new Vector2(x, z);
+                while (plan != null && best < 64 && (Bez(plan, (best + 1) / 64f) - pos).sqrMagnitude <= (Bez(plan, best / 64f) - pos).sqrMagnitude) best++;
+                Vector2 aim = Vector2.zero; bool found = false, past = plan == null || (to.Along(x, z) - endAt) * to.dir > 0f;
+                // (Past the curve's end it steers as on a straight road, looking further on: slower back into the middle of its lane.)
+                if (past) rch = Mathf.Clamp(5f + 0.7f * v, 6f, 16f);
+                for (int i = best; i <= 64 && !found && !past; i++) { var q = Bez(plan, i / 64f); if ((q - pos).magnitude >= rch) { aim = q; found = true; } }
+                if (!found) aim = to.Point(past ? to.Along(x, z) + to.dir * rch : endAt + to.dir * (rch - (plan.p2 - pos).magnitude));
+                float dx = aim.x - x, dz = aim.y - z, sin = Mathf.Sin(h), cos = Mathf.Cos(h);
+                float want = Mathf.Clamp(Mathf.Atan(2f * WHEELBASE * Mathf.Sin(Mathf.Atan2(dx * cos - dz * sin, dx * sin + dz * cos)) / rch), -0.5f, 0.5f);
+                st = float.IsNaN(st) ? want : st + Mathf.Clamp(want - st, -1.8f * STEP / pace, 1.8f * STEP / pace);
+                h += STEP / WHEELBASE * Mathf.Tan(st); x += Mathf.Sin(h) * STEP; z += Mathf.Cos(h) * STEP;
+                foreach (var n in near) if (World.Overlap(x, z, h, World.CAR_HALF_L + 0.1f, World.CAR_HALF_W + 0.12f, n.x, n.z, n.heading, n.halfL, n.halfW)) return went;
+            }
+            return room;
+        }
+
         /// <summary>In a turn: metres from the front bumper along its way to where it stops for people on the crossing the
         /// turn ends over (it stands from 3 m of that place on: StopBrake).</summary>
         public static float ToExitCrossing(TurnPlan q, float x, float z)
@@ -1073,6 +1130,10 @@ namespace OctoDrive
                         }
                     }
                 }
+                {
+                    float room = TurnSweep(p, plan, v, npcs);
+                    if (!float.IsInfinity(room)) acc = Mathf.Min(acc, StopBrake(v, room + 1.1f).accel);
+                }
                 // (In a turn it brakes at 6 m/s² at most, whatever was worked out above with 9: tried with 9, 416 staged turns came out the same.)
                 return new Command { steer = Mathf.Clamp(Steer(p, aim, rch), -0.5f, 0.5f), accel = Mathf.Clamp(Mathf.Min(acc, must), -6f, 2.5f) };
             }
@@ -1150,7 +1211,7 @@ namespace OctoDrive
                     float hx = p.X, hz = p.Z, hh = p.Heading;
                     for (float d = 0f; d <= reachSweep; d += 0.75f)
                     {
-                        if (World.Overlap(hx, hz, hh, 2.5f + 0.1f, World.CAR_HALF_W + 0.12f, n.X, n.Z, n.Heading, n.halfL, n.halfW))
+                        if (World.Overlap(hx, hz, hh, 2.5f + 0.1f, World.CAR_HALF_W + 0.12f, n.X, n.Z, n.Heading, n.halfL, n.halfW) || TailIn(n, hx, hz, hh, d, v))
                         {
                             // Within a hand's breadth of it already: hold still (a stall part way across is backed out
                             // of); before, this was left to rules that did not see it, and the corner went in.
@@ -1162,6 +1223,8 @@ namespace OctoDrive
                     }
                 }
             }
+            float backTo = BackSweep(p, r, v, npcs);
+            if (!float.IsInfinity(backTo)) accel = Mathf.Min(accel, StopBrake(v, backTo + 1.1f).accel);
             if (LookAcross && v > 0.5f)
             {
                 float outA = WayOut(p, r, steer, v, accel, npcs, out var across);
@@ -2177,6 +2240,26 @@ namespace OctoDrive
             return false;
         }
 
+        /// <summary>A long vehicle about to turn right looks in its mirrors: its tail swings out over the lane beside it. Not while the ego
+        /// is there, or will be while it turns (as far as `entry` metres on, at the paces they have).</summary>
+        static bool MirrorClear(Npc n, float entry, IPose ego)
+        {
+            if (!TAIL_LOOK || n.halfL <= 2.6f || n.turn <= 0) return true;
+            float r = n.axis == Axis.NS ? n.dir > 0 ? 0f : Mathf.PI : n.dir > 0 ? Mathf.PI / 2f : -Mathf.PI / 2f;
+            float dx = ego.X - n.x, dz = ego.Z - n.z, sin = Mathf.Sin(r), cos = Mathf.Cos(r), ahead = dx * sin + dz * cos, left = dx * cos - dz * sin;
+            if (left < 1.5f || left > 5.5f || Mathf.Cos(ego.Heading - r) < 0.7f) return true;
+            float from = entry / Mathf.Max(n.v, 1.5f), v = Mathf.Max(0f, ego.V), a = ahead - entry + v * from, b = a + v * 1.8f; // (from where the turn begins, metres on)
+            return b + World.CAR_HALF_L < -n.halfL - 0.5f || a - World.CAR_HALF_L > 3.5f;
+        }
+
+        /// <summary>A vehicle in its turn, `on` metres further: its middle and heading. (A long one about to turn too: from where its turn begins.)</summary>
+        public static void FurtherOn(Npc n, float on, out float x, out float z, out float h)
+        {
+            float u = Mathf.Min(1f, n.u + on / Mathf.Max(1f, n.turnLen)); var at = Bezier(n, u); var way = 2f * (1f - u) * (n.pc - n.p0) + 2f * u * (n.p2 - n.pc);
+            x = at.x; z = at.y; h = Mathf.Atan2(way.x, way.y);
+        }
+
+        public static bool TAIL_LOOK = System.Environment.GetEnvironmentVariable("TAILLOOK") != "0";
         void StepTurn(Npc n, float dt, IPose ego)
         {
             float acc = Idm.Follow(n.v, n.turn > 0 ? 5f : 6.5f, float.PositiveInfinity, 0f);
@@ -2195,6 +2278,13 @@ namespace OctoDrive
             for (float look = 0.5f; look <= 1.5f + n.v; look += 0.5f)
                 if (World.Overlap(n.x + sin * look, n.z + cos * look, n.heading, n.halfL + 0.2f, n.halfW + 0.15f, ego.X, ego.Z, ego.Heading, World.CAR_HALF_L, World.CAR_HALF_W))
                 { acc = Mathf.Min(acc, Autopilot.StopBrake(n.v, Mathf.Max(0f, look - 0.5f)).accel); n.heldByEgo = true; break; }
+            // (A long one that has begun goes on: it looked before, MirrorClear. Only not into the ego standing beside it.)
+            if (TAIL_LOOK && n.halfL > 2.6f && Mathf.Abs(ego.V) < 0.3f && !World.Overlap(n.x, n.z, n.heading, n.halfL, n.halfW, ego.X, ego.Z, ego.Heading, World.CAR_HALF_L, World.CAR_HALF_W))
+                for (float on = 0.25f; on <= n.v * n.v / 10f + 0.5f; on += 0.25f)
+                {
+                    FurtherOn(n, on, out float fx, out float fz, out float fh);
+                    if (World.Overlap(fx, fz, fh, n.halfL, n.halfW + 0.05f, ego.X, ego.Z, ego.Heading, World.CAR_HALF_L, World.CAR_HALF_W)) { acc = -6f; break; }
+                }
             bool held = false;
             foreach (var o in npcs)
                 if (o != n && Blocks(o))
@@ -2511,7 +2601,7 @@ namespace OctoDrive
                     else
                     {
                         if (entry < 30f) acc = Mathf.Min(acc, Idm.Follow(n.v, n.turn > 0 ? 5f : 6.5f, float.PositiveInfinity, 0f));
-                        bool clear = (n.turn > 0 || rnd || LeftClear(n, n.plannedFor, ego)) && ExitFree(n);
+                        bool clear = (n.turn > 0 || rnd || LeftClear(n, n.plannedFor, ego)) && ExitFree(n) && (rnd || MirrorClear(n, entry, ego));
                         if (!clear && entry < 25f)
                         {
                             acc = Mathf.Min(acc, Idm.Follow(n.v, n.Vcap, entry + 2f, n.v));
@@ -3859,7 +3949,8 @@ namespace OctoDrive
                 float toJ = (World.RoadPos(k) - s) * route.dir;
                 if (toJ < World.HALF + 6f || toJ > 70f || k == plan.at) continue;
                 int turn;
-                if (hasDest) turn = BestTurn(JunctionAt(route, k), Fwd(route));
+                // (Set off so near the junction that there is no changing lanes any more: a way that this lane has.)
+                if (hasDest) turn = BestTurn(JunctionAt(route, k), Fwd(route), NEAR_ON && toJ < World.STOP_DIST + egoHalfL + 15f ? route.lane : -1, Round.On(route.axis, route.road, k));
                 else { float pick = turnRnd.Next(); turn = pick < 0.3f ? 1 : pick < 0.6f ? -1 : 0; if (!StaysIn(route, k, turn)) turn = Instead(k, route.lane); }
                 Autopilot.PlanTurn(plan, route, k, turn);
                 if (turn != 0) turnsPlanned++;
@@ -3926,21 +4017,25 @@ namespace OctoDrive
 
         /// <summary>Counted only: turns planned, and those given up before the junction by what stood in the way of the lane for them.</summary>
         public int turnsPlanned; public readonly Dictionary<string, int> turnsGivenUp = new Dictionary<string, int>(); string noChange = "";
-        void GaveUp(string why) { turnsGivenUp.TryGetValue(why, out int n); turnsGivenUp[why] = n + 1; }
+        string cameBy = "start"; float cameAt;
+        void GaveUp(string why) { if (System.Environment.GetEnvironmentVariable("GAVE") != null) { float al = route.Along(ego.x, ego.z); System.Console.WriteLine(System.FormattableString.Invariant($"GAVE t={time:0} turn {plan.turn} at {plan.at}, {(World.RoadPos(plan.at) - al) * route.dir:0} m before it, lane {route.lane} v {ego.v:0.0}, {why}; came by {cameBy} {time - cameAt:0} s ago; hold {laneHold:0.0} stuck {stuckFor:0.0} lead {(leadCar != null ? 1 : 0)}")); } turnsGivenUp.TryGetValue(why, out int n); turnsGivenUp[why] = n + 1; }
 
         /// <summary>The turn at junction k given up: straight on, or where that leaves the city the turn that lane `lane` allows.</summary>
         int Instead(int k, int lane)
         {
-            if (k < 0 || !egoTurns || StaysIn(route, k, 0)) return 0;
+            if (k < 0 || !egoTurns) return 0;
+            if (NEAR_ON && hasDest) { int t = BestTurn(JunctionAt(route, k), Fwd(route), lane, Round.On(route.axis, route.road, k)); if (StaysIn(route, k, t)) return t; }
+            if (StaysIn(route, k, 0)) return 0;
             if (lane == 1 && StaysIn(route, k, 1)) return 1;
             return (lane == 0 || Round.On(route.axis, route.road, k)) && StaysIn(route, k, -1) ? -1 : 0;
         }
 
-        int BestTurn(Vector2 J, Vector2 f)
+        int BestTurn(Vector2 J, Vector2 f, int lane = -1, bool round = false)
         {
             int best = 0; float bestCost = float.MaxValue;
             foreach (int t in new[] { 0, 1, -1 })
             {
+                if (lane >= 0 && (t > 0 && lane != 1 || t < 0 && lane != (round ? 1 : 0))) continue; // not from this lane
                 float c = CostFrom(J, TurnDir(f, t)) + (t == 0 ? 0f : 12f);
                 // Out of a turn into the lane from which the next junction, a corner of the city, has no way on: 60 m to change lanes in,
                 // and with cars beside it the car went straight on, out of the city. (Unless the destination is on that stretch.)
@@ -4246,7 +4341,7 @@ namespace OctoDrive
             // Done once past the end of the curve along the new road.
             if ((plan.next.Along(ego.x, ego.z) - plan.next.Along(plan.p2.x, plan.p2.y)) * plan.next.dir > 0f)
             {
-                route = plan.next; plan.active = false; plan.turn = 0; plan.go = false; plan.at = -1; turnsTaken++; rerouteAt = -1;
+                cameBy = (plan.turn > 0 ? "right" : "left") + " into lane " + plan.next.lane; cameAt = time; route = plan.next; plan.active = false; plan.turn = 0; plan.go = false; plan.at = -1; turnsTaken++; rerouteAt = -1;
                 laneHold = 1.5f; // settle out of the turn before moving across
             }
         }
@@ -4529,6 +4624,9 @@ namespace OctoDrive
             else if (hasDest && route.axis == destAxis && route.road == destRoad && (destS - s) * route.dir > 0f && (destS - s) * route.dir < 80f) want = 1; // pull in to stop
             else if (plan.turn < 0 && plan.at >= 0) want = 0;
             else if (plan.turn > 0) want = 1;
+            // Straight on at the next junction and off at the one after it: into the lane for that now. (Begun only in the last block, one turn
+            // in five was given up: the lane beside was full, or the line too near.)
+            else if (LOOK_ON && NextLane() is int ahead && ahead >= 0 && !(ahead == 1 && (SlowAhead(1, s) || StillAhead(1, s))) && !(ahead == 0 && StillAhead(0, s))) want = ahead;
             else if (route.lane == 0 && SlowAhead(1, s)) want = 0; // the right lane is held up ahead: stay out
             else if (route.lane == 0 && StillAhead(1, s)) want = 0; // roadworks or a van in the right lane ahead
             if (want == route.lane) return;
@@ -4542,11 +4640,24 @@ namespace OctoDrive
                 if (stop.cross >= 0 && stop.dist < len + 8f && !blocked && !(roundLane && route.lane == 0))
                 {
                     // Too late to get into the lane for the turn: straight on instead.
+                    // (Not yet while there is still room for it at a walk: it is slowing down for the turn, or for the light.)
+                    if (NEAR_ON && plan.turn != 0 && plan.at == stop.cross && stop.dist > 15f)
+                    {
+                        if (noChange == "") noChange = "waiting to slow";
+                        if (ASK_IN) { traffic.mergeLane = want; traffic.mergeRoute = route; traffic.mergeAt = s; }
+                        return;
+                    }
                     if (plan.turn != 0 && plan.at == stop.cross) { GaveUp("too near, " + (noChange == "" ? "never tried" : noChange)); Autopilot.PlanTurn(plan, route, plan.at, Instead(plan.at, route.lane)); }
                     return;
                 }
             }
-            if (!LaneFree(want, s, len, mergeAskT > 6f && blocked || roundEnd)) { noChange = "the lane was full"; return; }
+            if (!LaneFree(want, s, len, mergeAskT > 6f && blocked || roundEnd))
+            {
+                noChange = "the lane was full";
+                // Its indicator on for a turn: whoever comes up behind in that lane leaves it room, as drivers do.
+                if (ASK_IN && !overtake && plan.turn != 0 && want == (plan.turn < 0 && !plan.round ? 0 : 1)) { traffic.mergeLane = want; traffic.mergeRoute = route; traffic.mergeAt = s; }
+                return;
+            }
             // Pulling out from behind a car that is not getting away: room to swing out past its tail first.
             // Pulling out from behind something not getting away: by the time the nose reaches its tail the car must be
             // most of the way across (70% along the S is 78% across: 2.7 m, a car's half width and the other's clear).
@@ -4565,6 +4676,20 @@ namespace OctoDrive
             laneHold = 4f; stuckFor = 0f; laneChanges++;
             if (overtake) overtakes++;
             if (plan.at >= 0) Autopilot.PlanTurn(plan, route, plan.at, plan.turn);
+        }
+
+        public static bool NEAR_ON = System.Environment.GetEnvironmentVariable("NEARON") != "0", LOOK_ON = System.Environment.GetEnvironmentVariable("LOOKON") != "0", ASK_IN = System.Environment.GetEnvironmentVariable("ASKIN") != "0";
+        /// <summary>The lane for the turn at the junction after the next one, when the way goes straight on at the next: -1 none.</summary>
+        int NextLane()
+        {
+            if (!hasDest || !egoTurns || plan.turn != 0 || plan.at < 0 || plan.active) return -1;
+            Vector2 f = Fwd(route), J = JunctionAt(route, plan.at), n = J + f * World.PITCH;
+            if (!StaysIn(route, plan.at, 0)) return -1;
+            // (The destination on the stretch between: pulls in for it by itself.)
+            if (CostFrom(J, f) < World.PITCH) return -1;
+            int t = BestTurn(n, f);
+            int k = route.axis == Axis.NS ? Mathf.RoundToInt(n.y / World.PITCH) : Mathf.RoundToInt(n.x / World.PITCH);
+            return t == 0 ? -1 : t > 0 || Round.On(route.axis, route.road, k) ? 1 : 0;
         }
 
         /// <summary>Would the tail be over the kerb of the road it is on?</summary>

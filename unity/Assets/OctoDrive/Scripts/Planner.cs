@@ -427,7 +427,7 @@ namespace OctoDrive
                     float hx = e.x, hz = e.z, hh = e.heading;
                     for (float d = 0f; d <= sweep; d += 0.75f)
                     {
-                        if (World.Overlap(hx, hz, hh, 2.5f + 0.1f, World.CAR_HALF_W + 0.12f, n.X, n.Z, n.Heading, n.halfL, n.halfW))
+                        if (World.Overlap(hx, hz, hh, 2.5f + 0.1f, World.CAR_HALF_W + 0.12f, n.X, n.Z, n.Heading, n.halfL, n.halfW) || Autopilot.TailIn(n, hx, hz, hh, d, v))
                         {
                             if (d < 0.01f) f[71] = 1f; else least = Mathf.Min(least, d);
                             break;
@@ -435,11 +435,15 @@ namespace OctoDrive
                         hh += k * 0.75f; hx += Mathf.Sin(hh) * 0.75f; hz += Mathf.Cos(hh) * 0.75f;
                     }
                 }
+                least = Mathf.Min(least, Autopilot.BackSweep(e, r, v, all));
                 if (!float.IsInfinity(least)) { f[69] = Need(v, least + 1.1f); f[70] = At(least + 1.1f); }
             }
             else
             {
-                // In a turn: where its body will be a moment on along the curve, not into the side of a car beside it.
+                // In a turn too, along the arc it really drives there: right it swings half into the inner lane, where a queue may stand.
+                float least = Autopilot.TurnSweep(e, plan, v, all);
+                if (!float.IsInfinity(least)) { f[69] = Need(v, least + 1.1f); f[70] = At(least + 1.1f); }
+                // Where its body will be a moment on along the curve, not into the side of a car beside it.
                 Autopilot.BodySoon(plan, new Vector2(e.x, e.z), v, out var soon, out float ph); float px = soon.x, pz = soon.y;
                 foreach (var n in all)
                 {
