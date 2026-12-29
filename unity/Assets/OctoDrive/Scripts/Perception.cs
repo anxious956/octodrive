@@ -40,6 +40,10 @@ namespace OctoDrive
         /// <summary>How far cars are made out, as a share of the reach: their lights show at night, so only rain
         /// shortens it (cars waiting at a side road's line look 70 m along the main road).</summary>
         public float carVisibility = 1f;
+        /// <summary>How far off a motorcycle is made out in clear weather (m; 0: as far as a car, its light is on). It was 60, a bicycle's: at night
+        /// 42 and in rain 36 m, 3 and 2.6 s at 14 m/s, while the ego waits for a gap of 5.5 s at a main road: it pulled out in front of ones it could
+        /// not know of (235 staged a weather: touched 4 at night and 4 in rain, one crash each; now 1 and 1, as with a car, no crash).</summary>
+        public static float MotoReach = 0f;
         /// <summary>A parked saloon's footprint (the cameras, high on the windscreen, see over one to a car beyond).</summary>
         static bool CarSized(Rect o)
         {
@@ -112,7 +116,7 @@ namespace OctoDrive
                     if (sim.BehindBus(ax, az, n.x, n.z, n) && sim.BehindBus(ax, az, n.x + ns, n.z + nc, n) && sim.BehindBus(ax, az, n.x - ns, n.z - nc, n)) continue;
                 }
                 var kind = n.Ems ? (n.ev == 2 ? Kind.FireEngine : Kind.Ambulance) : n.Bus ? Kind.Bus : n.Bike ? Kind.Bike : n.Moto ? Kind.Moto : isTaxi != null && isTaxi(n) ? Kind.Taxi : Kind.Car;
-                if ((n.Bike || n.Moto) && d > 60f * visibility) continue; // small: seen nearer than a car
+                if (n.Bike && d > 60f * visibility || n.Moto && MotoReach > 0f && d > MotoReach * visibility) continue; // small: seen nearer than a car
                 See(n, kind, n.x, n.z, n.heading, n.v, d, sim.time, false).siren = n.siren;
             }
             // Things standing in the road: a double-parked van, roadworks behind cones.

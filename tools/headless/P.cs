@@ -50,7 +50,7 @@ class P {
     foreach (int lane in new[] { 0, 1 })
       foreach (uint seed in new uint[] { 3, 17, 29, 41, 53, 67, 71, 83, 97, 101 }) {
         var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
         Axis ax = seed % 2 == 0 ? Axis.NS : Axis.EW; int road = 1 + (int)(seed % 4), dir = seed % 3 == 0 ? -1 : 1;
         int span = 1 + (int)(seed % 3);
         // The ego 36 m into a block at 7 m/s, the ambulance just out of the junction behind it.
@@ -170,6 +170,7 @@ class P {
     for (int w = 0; w < 2; w++) if (w == 0 || kerbs[w] > 0) Console.WriteLine(FormattableString.Invariant($"KERB {(w == 0 ? "auto" : "model")} {kerbs[w]} {kerbs10[w]} {kerbMost[w]:0.00} | times a corner of the body was over the kerb, over 10 cm, furthest (m) {kerbWhere[w]}"));
   }
   static void SayLines() {
+    if (kerbSim != null && kerbSim.looksAgain > 0) Console.WriteLine($"LOOKSAGAIN {kerbSim.looksAgain}");
     Console.WriteLine($"HELPS {helps} stuck {helpStuck}");
     Console.WriteLine($"EMPTYBRAKE {emptyBrakes.Sum()} turn {emptyBrakes[0]} side {emptyBrakes[1]} straight {emptyBrakes[2]}");
     if (emptyTest) Console.WriteLine($"EMPTYTEST put in {emptyPut}, counted {emptyBrakes.Sum()}");
@@ -185,7 +186,7 @@ class P {
     var ran = new int[4]; var thr = new int[4]; var tch = new int[4]; var crs = new int[4]; var kicked = new int[4]; float most = 0f; int locks = 0;
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
       var rnd = new System.Random(c); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
       int kind = c % 4; bool egoEnds = kind < 2, motos = kind % 2 == 1; int lane = egoEnds ? 1 : 0;
       Axis axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; int road = axis == Axis.NS ? Round.I : Round.J, k = Round.CrossOf(axis, road), dir = rnd.Next(2) * 2 - 1; float J = World.RoadPos(k);
@@ -229,7 +230,7 @@ class P {
     int past = 0, hard = 0, very = 0, tch = 0, crs = 0, dropped = 0; float took = 0f, worstAll = 0f;
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
       var rnd = new System.Random(c); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
       var b0 = s.traffic.blockers.First(); Axis axis; int road, k, dir, tries = 0;
       do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
@@ -276,7 +277,7 @@ class P {
     int backed = 0, tch = 0, crs = 0, kerb = 0, past = 0; float far = 0f, overMost = 0f;
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
       var rnd = new System.Random(c); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble(); var b0 = s.traffic.blockers.First(); Axis axis; int road, k, dir, tries = 0;
       do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
       while (tries++ < 500 && (Round.CrossOf(axis, road) >= 0 || s.traffic.everything.Any(o => o.still && o != b0 && o.axis == axis && o.road == road && Math.Abs(o.s - World.RoadPos(k)) < 100f)));
@@ -318,7 +319,7 @@ class P {
     var seen = Environment.GetEnvironmentVariable("OVERTOLD") != null ? new float[Scene.N] : null; int both = 0, autoOnly = 0, toldOnly = 0, neither = 0, bodyTold = 0, bodyNot = 0; // OVERTOLD=1: what the model is told, beside what the autopilot does
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
       bool Shut(Axis ax, int rd, float mid, float m) => s.traffic.everything.Any(b => b.still && b.axis == ax && b.road == rd && Math.Abs(b.s - mid) < m);
       var rnd = new System.Random(c); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble(); Axis axis, other; int road, k, dir, tries = 0;
       do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; other = axis == Axis.NS ? Axis.EW : Axis.NS; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
@@ -331,7 +332,8 @@ class P {
       if (turnsGreen && found) for (float t = s.time + 3f; t < s.time + 90f; t += 0.1f) if (s.route.LightAt(k, t) == OctoDrive.Light.Green) { s.time = t - 1.5f - wait1; break; }
       if (!found) continue; ran++;
       void Put(Npc o, Axis ax, int rd, int dr, int lane, float at) { o.axis = ax; o.road = rd; o.dir = dr; o.lane = lane; o.laneFrom = -1; o.laneT = 1f; o.turn = 0; o.turning = false; o.plannedFor = -1; o.goAt = -1; o.arriveT = -1f; o.waited = 0f; o.pull = 0f; o.split = 0f; o.v = 0f; o.s = at; o.Place(); }
-      float over = R(0.5f, 5f); Put(cars[0], axis, road, -dir, rnd.Next(2), J + dir * (World.STOP_DIST + cars[0].halfL - over)); if (lefts) { Put(cars[0], axis, road, -dir, 0, J + dir * R(30f, 55f)); cars[0].v = R(7f, 12f); cars[0].turn = -1; cars[0].plannedFor = k; } float runS = cars[0].s, leftV = cars[0].v, leftS = cars[0].s;
+      float over = R(0.5f, 5f); Put(cars[0], axis, road, -dir, rnd.Next(2), J + dir * (World.STOP_DIST + cars[0].halfL - over)); if (lefts) { Put(cars[0], axis, road, -dir, 0, J + dir * R(30f, 55f)); cars[0].v = R(7f, 12f); cars[0].turn = -1; cars[0].plannedFor = k; } bool stands = Environment.GetEnvironmentVariable("OVERSTAND") != null; // (with OVERLEFT: it stands in its waiting place, and stays there)
+      if (stands) { Put(cars[0], axis, road, -dir, 0, J + dir * (World.LEFT_WAIT + R(-0.1f, 0.6f))); cars[0].turn = -1; cars[0].plannedFor = k; } float runS = cars[0].s, leftV = cars[0].v, leftS = cars[0].s;
       for (int i = 1; i < 3; i++) { int dr = i == 1 ? 1 : -1; Put(cars[i], other, k, dr, rnd.Next(2), J2 - dr * (World.STOP_DIST + cars[i].halfL + R(0.3f, 1f))); }
       var at0 = s.route.Point(J - dir * World.LEFT_WAIT); s.PlaceEgo(at0.x, at0.y, s.route.Heading(), 0f); Autopilot.PlanTurn(s.plan, s.route, k, -1);
       float after = R(0f, 1f), walk = R(1f, 1.6f), part = R(0f, 0.6f), began = -1f; int way = rnd.Next(2) * 2 + 1; Walkers.Walker man = null; bool manTouched = false, carTouched = false;
@@ -361,6 +363,7 @@ class P {
           float px = man.x - s.ego.x, pz = man.z - s.ego.z, sh = Mathf.Sin(s.ego.heading), ch = Mathf.Cos(s.ego.heading), f1 = Mathf.Max(0f, Mathf.Abs(px * sh + pz * ch) - World.CAR_HALF_L), s1 = Mathf.Max(0f, Mathf.Abs(px * ch - pz * sh) - World.CAR_HALF_W);
           manNear = Mathf.Min(manNear, Mathf.Sqrt(f1 * f1 + s1 * s1));
         }
+        if (stands) { cars[0].s = leftS; cars[0].v = 0f; cars[0].turning = false; cars[0].axis = axis; cars[0].road = road; cars[0].dir = -dir; cars[0].lane = 0; cars[0].Place(); }
         if (runs) {
           if (goAt < 0f && s.plan.active && s.time >= t0 + 1.5f) goAt = s.time + wait0;
           if (goAt >= 0f && s.time >= goAt) gv = Mathf.Min(gv + 2.2f / 60f, 11f);
@@ -373,7 +376,7 @@ class P {
       if (outAt < 0f) { never++; outAt = 50f; } if (outAt > 12f) slow++; sum += outAt; most = Mathf.Max(most, outAt); tch += s.touches - tc; crs += s.crashes - cc;
       if (near < 3f) met++; if (manTouched) manHit++; if (carTouched) { carHit++; if (s.crashes > cc) { carCrash++; hardestHit = Mathf.Max(hardestHit, s.lastCrashSpeed); } }
       if (manTouched) Console.WriteLine($"OVERMAN case {c}: touched the person");
-      if (outAt > 12f || s.touches > tc || s.crashes > cc || goes && near < 0.5f) Console.WriteLine(FormattableString.Invariant($"OVER case {c}{(runs ? " (it runs its red)" : turnsGreen ? " (its light goes green)" : "")}: other {over:0.0} m over its line, {near:0.0} m apart, last hit at {s.lastCrashSpeed:0.0} m/s, ego out after {outAt:0.0} s, touches {s.touches - tc} crashes {s.crashes - cc}"));
+      if (outAt > 12f || s.touches > tc || s.crashes > cc || goes && near < 0.5f) Console.WriteLine(FormattableString.Invariant($"OVER case {c}{(runs ? " (it runs its red)" : turnsGreen ? " (its light goes green)" : "")}: other {over:0.0} m over its line, {near:0.0} m apart, last hit at {s.lastCrashSpeed:0.0} m/s, ego out after {outAt:0.0} s, touches {s.touches - tc} crashes {s.crashes - cc}, turning into its {(s.plan.next.lane == 0 ? "inner" : "OUTER")} lane"));
     }
     Console.WriteLine(FormattableString.Invariant($"OVERTEST {ran} {slow} {never} {tch} {crs} {sum:0.0} {most:0.0} {met} | cases, over 12 s in the junction, never out, touches, crashes, seconds in all, longest, came within 3 m of each other"));
     if (bw != null) Console.WriteLine($"TREC {rows} rows of {Scene.N}+3 to {rec}");
@@ -393,7 +396,7 @@ class P {
     int allBacks = 0; int[] ran = new int[2], both = new int[2], touch = new int[2], crash = new int[2]; float least = 99f; int skipped = 0;
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
       bool Shut(Axis ax, int rd, float mid, float m) => s.traffic.everything.Any(b => b.still && b.axis == ax && b.road == rd && Math.Abs(b.s - mid) < m);
       var rnd = new System.Random(c); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble(); Axis axis, other; int road, k, dir, tries = 0;
       do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; other = axis == Axis.NS ? Axis.EW : Axis.NS; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
@@ -474,7 +477,7 @@ class P {
     foreach (float trig in new[] { 30f, 22f, 16f, 12f, 10f, 9f, 8f, 7f, 6f, 4f, 2f })
       foreach (uint seed in Seeds3()) {
         var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
         int si = -1; for (int i = 0; i < s.traffic.busStops.Count; i++) { var c = s.traffic.busStops[i]; if (c.s > 120f && c.s < World.CITY - 120f) { si = i; break; } }
         var st = s.traffic.busStops[si];
         var bus = s.traffic.npcs.Find(n => n.Bus);
@@ -499,7 +502,7 @@ class P {
     foreach (float trig in new[] { 40f, 30f, 24f, 18f, 14f, 10f })
       foreach (uint seed in Seeds3()) {
         var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
         s.SetSight(Environment.GetEnvironmentVariable("NIGHT") != null, Environment.GetEnvironmentVariable("RAIN") != null);
         var w = s.people.crossers.Find(x => x.animal == kind && x.road > 0 && x.road < World.N_ROADS - 1);
         if (w == null) { Console.WriteLine("no animal"); continue; }
@@ -548,7 +551,7 @@ class P {
     int hits = 0, noWay = 0, hitsNo = 0, ran = 0, tight = 0, hitsTight = 0; var at = new List<float>(); var rooms = new List<float>();
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
       foreach (var w in s.people.crossers) w.active = false;
       var rnd = new System.Random(c); Axis axis = Axis.NS; int road = 0, dir = 1; float zp = 0f; bool ok = false; float edge = 0f;
       for (int t = 0; t < 4000 && !ok; t++) {
@@ -599,6 +602,50 @@ class P {
     Console.WriteLine(FormattableString.Invariant($"DARTTEST {drv}: cases {ran} hit {hits} (no way to stop {hitsNo} of {noWay}, tight {hitsTight} of {tight}) | at {(at.Count > 0 ? at.Average() : 0f):0.0} m/s, most {(at.Count > 0 ? at[at.Count - 1] : 0f):0.0}; room least {(rooms.Count > 0 ? rooms[0] : 0f):0.0}, tenth {(rooms.Count > 0 ? rooms[rooms.Count / 10] : 0f):0.0} m"));
   }
 
+  // The light turns yellow in front of the ego going straight on, 0.3 to 3.4 s from its line at its speed, with a car or a bus of the
+  // traffic (driving itself) 1 to 2 s behind it where there is room for one:
+  //   YELLOWTEST=<n>[,<first>] TDRV=auto|echo|weak|model [PNET=] [TREC=] [REDOFF=1: the autopilot before YellowLate] [RAIN=1] ./h.exe   (alone)
+  // weak: the autopilot's answers, but for the first 1 to 2.4 s of yellow never more than 0.8 to 2 m/s2 of brake (what the model did).
+  static void YellowTest() {
+    Traffic.WithBuses = true; Walkers.WithAnimals = false; Traffic.WithEmergency = false;
+    var q = Environment.GetEnvironmentVariable("YELLOWTEST").Split(','); int n = int.Parse(q[0]), first = q.Length > 1 ? int.Parse(q[1]) : 15000;
+    string drv = Environment.GetEnvironmentVariable("TDRV") ?? "auto"; var net = drv == "model" ? LoadPlanner() : new PlannerNet(); bool dbg = Environment.GetEnvironmentVariable("TDBG") != null, rain = Environment.GetEnvironmentVariable("RAIN") != null;
+    string rec = Environment.GetEnvironmentVariable("TREC"); using var bw = rec != null ? new System.IO.BinaryWriter(System.IO.File.Create(rec)) : null; var feats = new float[Scene.N];
+    int reds = 0, stopped = 0, went = 0, over = 0, rear = 0, rearCrash = 0, tails = 0, hard = 0, neither = 0; float overMost = 0f, brakeMost = 0f, rearV = 0f;
+    for (int c = first; c < first + n; c++) {
+      uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+      foreach (var w in s.people.crossers) w.active = false;
+      s.SetSight(false, rain);
+      var rnd = new System.Random(c); Axis axis; int road, k, dir, tries = 0; float R(float lo, float hi) => lo + (hi - lo) * (float)rnd.NextDouble();
+      do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
+      while (tries++ < 500 && (Round.CrossOf(axis, road) >= 0 || Signals.Unlit(axis == Axis.NS ? road : k, axis == Axis.NS ? k : road) || s.traffic.everything.Any(b => b.still && b.axis == axis && b.road == road && Math.Abs(b.s - World.RoadPos(k)) < 90f)));
+      float J = World.RoadPos(k), V = R(5f, 13.5f), lead = 0.7f, away = Mathf.Min(V * R(0.3f, 3.4f), 44f - V * lead), gapT = R(1f, 2f), weak = R(1f, 2.4f), least = R(0.8f, 2f); bool bus = c % 2 == 0;
+      s.route = new Route { axis = axis, road = road, dir = dir, lane = rnd.Next(2) }; s.plan.at = -1; s.plan.turn = 0; s.ClearDestination(); s.autoDest = false; s.egoTurns = false;
+      var tail = s.traffic.npcs.First(o => !o.still && (bus ? o.Bus : o.kind == 0)); s.traffic.npcs.RemoveAll(o => !o.still && o != tail); s.traffic.everything.RemoveAll(o => !o.still && o != tail);
+      for (float t = s.time; t < s.time + 120f; t += 1f / 60f) if (s.route.LightAt(k, t) == OctoDrive.Light.Green && s.route.LightAt(k, t + 1f / 60f) == OctoDrive.Light.Yellow) { s.time = t - lead; break; }
+      float start = J - dir * (World.STOP_DIST + World.CAR_HALF_L + away + V * lead); var p = s.route.Point(start); s.PlaceEgo(p.x, p.y, s.route.Heading(), V); Autopilot.PlanTurn(s.plan, s.route, k, 0);
+      float back = V * gapT + World.CAR_HALF_L + tail.halfL; bool with = Math.Abs(J - start) + back < Math.Abs(World.RoadPos(1) - World.RoadPos(0)) - World.CAR_HALF_L; // (behind the last junction's line it would mind that one's light)
+      if (with) { var o = tail; tails++; o.axis = axis; o.road = road; o.dir = dir; o.lane = s.route.lane; o.laneFrom = -1; o.laneT = 1f; o.turn = 0; o.turning = false; o.plannedFor = -1; o.goAt = -1; o.arriveT = -1f; o.waited = 0f; o.standT = 0f; o.split = 0f; o.pull = 0f; o.s = start - dir * back; o.v = V; o.Place(); }
+      else { s.traffic.npcs.Remove(tail); s.traffic.everything.Remove(tail); }
+      s.modelStops = s.modelSigns = s.modelRound = true; s.modelDrives = drv != "auto"; s.modelAlone = drv != "auto";
+      int rr = s.redRuns, tc = s.touches, cc = s.crashes; float t0 = s.time, most = 0f, past = 0f, hitAt = 0f; bool crossed = false, stood = false;
+      for (int f = 0; f < 60 * 9; f++) {
+        if (drv != "auto" && (drv != "model" ? f % 3 == 0 : net.Due(s))) { var cmd = drv == "model" ? net.Drive(s) : s.expertCommand; if (drv == "weak" && s.time > t0 + lead && s.time < t0 + lead + weak) cmd.accel = Mathf.Max(cmd.accel, -least); s.modelCommand = cmd; s.modelStamp = s.time; }
+        if (bw != null && f % 12 == 0 && f > 0 && !s.expertCommand.reverse) { Scene.Features(s, feats); foreach (float y in feats) bw.Write(y); bw.Write(s.expertCommand.steer); bw.Write(s.expertCommand.accel); bw.Write(s.ExpertOnly() != null ? 3f : drv == "auto" ? 0f : 1f); }
+        float vWas = s.ego.v, tailV = tail.v; int tw = s.touches; Go(s); float nose = (s.route.Along(s.ego.x, s.ego.z) - (J - dir * World.STOP_DIST)) * dir + World.CAR_HALF_L;
+        most = Mathf.Max(most, -s.lastCommand.accel); if (s.touches > tw) hitAt = Mathf.Max(hitAt, Mathf.Abs(tailV - vWas));
+        if (dbg && f % 6 == 0) Console.WriteLine(FormattableString.Invariant($"   t={s.time - t0 - lead:0.0} {s.route.LightAt(k, s.time)} nose {nose:0.0} v {s.ego.v:0.0} expert {s.expertCommand.accel:0.0} did {s.lastCommand.accel:0.0}{(with ? $"; behind {(s.route.Along(s.ego.x, s.ego.z) - tail.s) * dir - World.CAR_HALF_L - tail.halfL:0.0} v {tail.v:0.0}" : "")}"));
+        if (s.ego.v < 0.1f && s.route.LightAt(k, s.time) == OctoDrive.Light.Red) { stood = true; past = Mathf.Max(past, nose); }
+        if (nose > World.CAR_HALF_L * 2f) { crossed = true; break; }
+      }
+      bool red = s.redRuns > rr; if (red) reds++; if (crossed) went++; else if (stood) stopped++; else neither++; if (stood && past > 0f) { over++; overMost = Mathf.Max(overMost, past); }
+      if (s.touches > tc) { rear++; rearV = Mathf.Max(rearV, hitAt); } if (s.crashes > cc) rearCrash++; if (most > 6.05f) hard++; brakeMost = Mathf.Max(brakeMost, most);
+      if (red || s.touches > tc || stood && past > 0f || neither > 0 && !crossed && !stood) Console.WriteLine(FormattableString.Invariant($"YELLOW case {c}: {V:0.0} m/s, {away:0.0} m from the line at yellow, {(with ? $"{(bus ? "bus" : "car")} {gapT:0.0} s behind" : "nobody behind")}: {(red ? "over the line on red, " : "")}{(stood ? $"stood, nose {past:0.00} m past the line, " : crossed ? "went, " : "neither, ")}braked at most {most:0.0}, touches {s.touches - tc} crashes {s.crashes - cc} at {hitAt:0.0} m/s {s.lastTouchWhat}"));
+    }
+    Console.WriteLine(FormattableString.Invariant($"YELLOWTEST {drv} {n} {went} {stopped} {neither} {reds} {over} {overMost:0.00} {hard} {brakeMost:0.0} {tails} {rear} {rearCrash} {rearV:0.0} | cases, went, stopped, neither, over the line on red, stood past the line, by at most (m), braked over 6, hardest, someone behind, touched, crashed, at most (m/s)"));
+  }
+
   // The car ahead stops dead, staged:  LEADTEST=<n>[,<first>] TDRV=auto|echo|model [PNET=] ./h.exe   (alone)
   // Both at 5 to 13 m/s in one lane between junctions, 1.1 to 2.2 s apart (no less than the autopilot keeps by itself: it has
   // 2 s to settle), then the one ahead brakes at 4 to 9 m/s2 to a stand.
@@ -610,7 +657,7 @@ class P {
     int hits = 0; var at = new List<float>(); var rooms = new List<float>();
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
       foreach (var w in s.people.crossers) w.active = false;
       var rnd = new System.Random(c); Axis axis; int road, k, dir, tries = 0;
       do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
@@ -669,7 +716,7 @@ class P {
       int nose = 0, flank = 0, hard = 0; var at = new List<float>(); var rooms = new List<float>(); float took = 0f; int done = 0;
       for (int c = first; c < first + n; c++) {
         uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
         foreach (var w in s.people.crossers) w.active = false;
         var rnd = new System.Random(c); Axis axis, other; int road, k, dir, tries = 0;
         do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; other = axis == Axis.NS ? Axis.EW : Axis.NS; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
@@ -718,6 +765,105 @@ class P {
     }
   }
 
+  // EDGETEST=<n>[,<first>] TDRV=auto|echo|model ./h.exe   (alone): the ego is let go from a side road (straight on, left, right by turns), and once its
+  // nose is 0.3 to 6 m over the line a car or a motorcycle that was hidden is there on the main road, 1.5 to 5 s from the junction at 8 to 15 m/s,
+  // from either side, and does not brake. Those where the ego could still stop short of the main road at 5 m/s2 are counted apart.
+  // LOOKOFF=1: the autopilot that did not look again once over the line. TREC=<file>: for teaching.
+  // NIGHT=1, RAIN=1: the weather. EDGEKIND=moto|car: only those. MOTOREACH=<m>: how far off a motorcycle is made out (0: as a car).
+  // EDGEFAR=1: nothing hidden: it is on the main road from the start, 3 to 13 s from the junction, and the ego decides for itself when to go.
+  static void EdgeTest() {
+    Traffic.WithBuses = false; Walkers.WithAnimals = false; Traffic.WithEmergency = false; var q = Environment.GetEnvironmentVariable("EDGETEST").Split(','); int n = int.Parse(q[0]), first = q.Length > 1 ? int.Parse(q[1]) : 13000; bool dbg = Environment.GetEnvironmentVariable("TDBG") != null;
+    string drv = Environment.GetEnvironmentVariable("TDRV") ?? "auto"; var net = drv == "model" ? LoadPlanner() : new PlannerNet();
+    string rec = Environment.GetEnvironmentVariable("TREC"); using var bw = rec != null ? new System.IO.BinaryWriter(System.IO.File.Create(rec)) : null; var feats = new float[Scene.N]; int rows = 0;
+    var ran = new int[2]; var hit = new int[2]; var crash = new int[2]; var held = new int[2]; var close = new int[2]; int never = 0; var rooms = new[] { new List<float>(), new List<float>() };
+    for (int c = first; c < first + n; c++) {
+      uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
+      bool Shut(Axis ax, int rd, float mid, float m) => s.traffic.everything.Any(b => b.still && b.axis == ax && b.road == rd && Math.Abs(b.s - mid) < m);
+      var rnd = new System.Random(c); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble(); Axis axis, other; int road, k, dir, tries = 0;
+      do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; other = axis == Axis.NS ? Axis.EW : Axis.NS; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
+      while (tries++ < 2000 && (Round.On(axis, road, k) || !Signals.SideRoad(axis, road, k, out _) || Shut(axis, road, World.RoadPos(k), 45f) || Shut(other, k, World.RoadPos(road), 40f)));
+      if (tries >= 2000) continue;
+      float J = World.RoadPos(k), J2 = World.RoadPos(road), V = R(8f, 15f), T = R(1.5f, 5f), over = R(0.3f, 6f); int turn = c % 3 - 1, d2 = rnd.Next(2) * 2 - 1, l2 = rnd.Next(2); bool moto = rnd.Next(2) == 0, far = Environment.GetEnvironmentVariable("EDGEFAR") != null; if (Environment.GetEnvironmentVariable("EDGEKIND") is string ek) moto = ek == "moto";
+      s.SetSight(Environment.GetEnvironmentVariable("NIGHT") != null, Environment.GetEnvironmentVariable("RAIN") != null); if (far) T = 3f + (T - 1.5f) / 3.5f * 10f;
+      if (turn > 0) d2 = axis == Axis.NS ? -dir : dir; // (turning right it only has to do with those from the left)
+      s.route = new Route { axis = axis, road = road, dir = dir, lane = turn > 0 ? 1 : 0 }; s.ClearDestination(); s.autoDest = false; s.egoTurns = false;
+      var car = s.traffic.npcs.First(o => o.kind == (moto ? Npc.MOTO : Npc.CAR) && !o.still); s.traffic.npcs.RemoveAll(o => !o.still && o != car); s.traffic.everything.RemoveAll(o => !o.still && o != car);
+      float carS = J2 - d2 * (far ? World.HALF + 2f + V * T : 400f), carV = far ? V : 0f; void Pin() { car.axis = other; car.road = k; car.dir = d2; car.lane = l2; car.laneFrom = -1; car.laneT = 1f; car.turn = 0; car.turning = false; car.plannedFor = -1; car.goAt = -1; car.s = carS; car.v = carV; car.split = 0f; car.pull = 0f; car.Place(); }
+      Pin(); var p = s.route.Point(J - dir * (World.STOP_DIST + World.CAR_HALF_L + 12f)); s.PlaceEgo(p.x, p.y, s.route.Heading(), 3f); Autopilot.PlanTurn(s.plan, s.route, k, turn);
+      s.modelStops = s.modelSigns = s.modelRound = true; s.modelDrives = drv != "auto"; s.modelAlone = drv != "auto"; int tc = s.touches, cc = s.crashes, box = -1; float put = -1f, room = 9f, t0 = s.time, vPut = 0f, edgePut = 0f; bool stood = false, h = false, after = Environment.GetEnvironmentVariable("EDGEWAIT") != null; float through = -1f;
+      for (int f = 0; f < 60 * 60; f++) {
+        float nose = (s.route.Along(s.ego.x, s.ego.z) - J) * dir + World.STOP_DIST + World.CAR_HALF_L; // metres its nose is over the line (before it turns)
+        if (put < 0f && Signals.EgoGoI >= 0 && nose >= over && !s.plan.active) { put = s.time; if (!far) carS = J2 - d2 * (World.HALF + car.halfL + V * T); carV = V; edgePut = World.STOP_DIST - World.HALF - nose; vPut = s.ego.v; box = vPut * vPut / 10f < edgePut - 0.3f - vPut * 0.25f ? 0 : 1; }
+        if (put >= 0f || far) carS += d2 * carV / 60f; Pin();
+        if (drv != "auto" && net.Due(s)) { s.modelCommand = drv == "model" ? net.Drive(s) : s.expertCommand; s.modelStamp = s.time; }
+        if (bw != null && f % 12 == 0 && f > 0 && !s.expertCommand.reverse) { Scene.Features(s, feats); foreach (float y in feats) bw.Write(y); bw.Write(s.expertCommand.steer); bw.Write(s.expertCommand.accel); bw.Write(s.ExpertOnly() != null ? 3f : drv == "auto" ? 0f : 1f); rows++; }
+        Go(s); Pin(); if (put < 0f) continue;
+        if (s.ego.v < 0.3f && (s.ego.x - (axis == Axis.NS ? J2 : J)) * (s.ego.x - (axis == Axis.NS ? J2 : J)) + (s.ego.z - (axis == Axis.NS ? J : J2)) * (s.ego.z - (axis == Axis.NS ? J : J2)) > 64f) stood = true;
+        for (float m = 0f; m < room; m += 0.1f) if (World.Overlap(s.ego.x, s.ego.z, s.ego.heading, World.CAR_HALF_L + m, World.CAR_HALF_W + m, car.x, car.z, car.heading, car.halfL, car.halfW)) { room = m; break; }
+        if (dbg && f % 12 == 0) Console.WriteLine(FormattableString.Invariant($"   t={s.time - put:0.0} nose {nose - World.STOP_DIST + World.HALF:0.0} m from the edge, v {s.ego.v:0.0} asked {s.expertCommand.accel:0.0} let go {Signals.EgoGoI >= 0}; it {(J2 - carS) * d2:0.0} m from the middle, seen {(Autopilot.View == null || Autopilot.View(car) != null)}, room {room:0.0}"));
+        if (s.touches > tc || s.crashes > cc) { h = true; break; }
+        if ((carS - J2) * d2 > 25f && !after) break;
+        // EDGEWAIT=1: goes on until the ego is through as well, and says how long that took.
+        if (after && (s.ego.x - (axis == Axis.NS ? J2 : J)) * (s.ego.x - (axis == Axis.NS ? J2 : J)) + (s.ego.z - (axis == Axis.NS ? J : J2)) * (s.ego.z - (axis == Axis.NS ? J : J2)) > 400f && s.time - put > 2f) { through = s.time - put; break; }
+      }
+      if (put < 0f) { never++; continue; }
+      if (after && stood && !h) { if (through < 0f) Console.WriteLine($"EDGEWAIT case {c} not through"); else Console.WriteLine(FormattableString.Invariant($"EDGEWAIT through {through:0.0}")); }
+      ran[box]++; if (h) hit[box]++; if (s.crashes > cc) crash[box]++; if (stood) held[box]++; if (!h && room < 1f) close[box]++; rooms[box].Add(h ? 0f : room);
+      if (h || dbg || room < 1f) Console.WriteLine(FormattableString.Invariant($"EDGE case {c} {(turn < 0 ? "left" : turn > 0 ? "right" : "straight")}: {(moto ? "motorcycle" : "car")} {V:0.0} m/s, {T:0.0} s off, {(d2 * dir * (axis == Axis.NS ? 1 : -1) > 0 ? "one way" : "other way")} lane {l2}; ego {edgePut:0.0} m from the edge at {vPut:0.0} m/s ({(box == 0 ? "could stop" : "too late to stop")}): {(h ? "HIT" : $"room {room:0.0}")}{(stood ? ", waited" : "")}"));
+    }
+    for (int b = 0; b < 2; b++) Console.WriteLine(FormattableString.Invariant($"EDGETEST {(b == 0 ? "could_stop" : "too_late")} {ran[b]} {hit[b]} {crash[b]} {held[b]} {close[b]} {never} | cases, touched, crashed, waited for it at the edge, clean but within 1 m, (never let go)"));
+    if (bw != null) Console.WriteLine($"TREC {rows} rows of {Scene.N}+3 to {rec}");
+  }
+
+  // CROSSTEST=<n>[,<first>] TDRV=auto|echo|model ./h.exe   (alone): the ego turns at its green, by turns right and left, and a car on the
+  // road across runs its red into the turn (0.8 to 3.5 s from the middle when the turn begins, 7 to 13 m/s), or stops at its line as it should.
+  // CROSSOFF=1: the autopilot as it was, that looked only at who comes the other way. TREC=<file>: for teaching.
+  static void CrossTest() {
+    Traffic.WithBuses = false; Walkers.WithAnimals = false; Traffic.WithEmergency = false; if (Environment.GetEnvironmentVariable("CROSSOFF") != null) Autopilot.CrossInTurn = false;
+    var q = Environment.GetEnvironmentVariable("CROSSTEST").Split(','); int n = int.Parse(q[0]), first = q.Length > 1 ? int.Parse(q[1]) : 12000; bool dbg = Environment.GetEnvironmentVariable("TDBG") != null;
+    string drv = Environment.GetEnvironmentVariable("TDRV") ?? "auto"; var net = drv == "model" ? LoadPlanner() : new PlannerNet();
+    string rec = Environment.GetEnvironmentVariable("TREC"); using var bw = rec != null ? new System.IO.BinaryWriter(System.IO.File.Create(rec)) : null; var feats = new float[Scene.N]; int rows = 0;
+    foreach (bool runs in new[] { true, false }) foreach (int side in new[] { 1, -1 }) {
+      int ran = 0, hit = 0, crashed = 0, hard = 0, late = 0; float took = 0f, hitV = 0f;
+      for (int c = first; c < first + n; c++) {
+        uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; foreach (var w in s.people.crossers) w.active = false;
+        bool Shut(Axis ax, int rd, float mid, float m) => s.traffic.everything.Any(b => b.still && b.axis == ax && b.road == rd && Math.Abs(b.s - mid) < m);
+        var rnd = new System.Random(c); float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble(); Axis axis, other; int road, k, dir, tries = 0;
+        do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; other = axis == Axis.NS ? Axis.EW : Axis.NS; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; }
+        while (tries++ < 500 && (Round.On(axis, road, k) || Signals.SideRoad(axis, road, k, out _) || Signals.SideRoad(other, k, road, out _) || Shut(axis, road, World.RoadPos(k), 60f) || Shut(other, k, World.RoadPos(road), 60f)));
+        float J = World.RoadPos(k), J2 = World.RoadPos(road), V = R(7f, 13f), T = R(0.8f, 3.5f), v0 = R(5f, 9f); int d2 = rnd.Next(2) * 2 - 1, l2 = rnd.Next(2);
+        s.route = new Route { axis = axis, road = road, dir = dir, lane = side > 0 ? 1 : 0 }; s.ClearDestination(); s.autoDest = false; s.egoTurns = false;
+        var car = s.traffic.npcs.First(o => o.kind == 0 && !o.still); s.traffic.npcs.RemoveAll(o => !o.still && o != car); s.traffic.everything.RemoveAll(o => !o.still && o != car);
+        for (float t = s.time; t < s.time + 120f; t += 0.5f) { bool ok = true; for (float u = 0f; u < 9f && ok; u += 0.5f) ok = s.route.LightAt(k, t + u) == OctoDrive.Light.Green; if (ok) { s.time = t; break; } }
+        var p = s.route.Point(J - dir * 40f); s.PlaceEgo(p.x, p.y, s.route.Heading(), v0); Autopilot.PlanTurn(s.plan, s.route, k, side);
+        s.modelStops = s.modelSigns = s.modelRound = true; s.modelDrives = drv != "auto"; s.modelAlone = drv != "auto"; int tc = s.touches, cc = s.crashes; ran++;
+        float carS = J2 - d2 * 400f, carV = 0f, t0 = s.time, began = -1f, hardest = 0f, outAt = -1f, hv = 0f, lineNose = J2 - d2 * (World.STOP_DIST + 1f);
+        void Pin() { car.axis = other; car.road = k; car.dir = d2; car.lane = l2; car.laneFrom = -1; car.laneT = 1f; car.turn = 0; car.turning = false; car.plannedFor = -1; car.goAt = -1; car.s = carS; car.v = carV; car.split = 0f; car.pull = 0f; car.Place(); }
+        for (int f = 0; f < 60 * 60 && outAt < 0f; f++) {
+          if (began < 0f && s.plan.active) began = s.time;
+          float to = began >= 0f ? 0f : ((s.plan.p0 - new Vector2(s.ego.x, s.ego.z)).magnitude) / Mathf.Max(3f, s.ego.v);
+          if (began < 0f) { if (to < 3f) { carS = J2 - d2 * V * (T + to); carV = V; } }
+          else { if (!runs) { float toLine = (lineNose - carS) * d2 - car.halfL; carV = Mathf.Min(carV, Mathf.Sqrt(6f * Mathf.Max(0f, toLine))); } carS += d2 * carV / 60f; }
+          if (!runs) { float reach = lineNose - d2 * (car.halfL + V * V / 6f); if ((carS - reach) * d2 > 0f && began < 0f) carS = reach; } // (never where it could not stop any more)
+          Pin();
+          if (drv != "auto" && net.Due(s)) { s.modelCommand = drv == "model" ? net.Drive(s) : s.expertCommand; s.modelStamp = s.time; }
+          if (bw != null && f % 12 == 0 && f > 0 && !s.expertCommand.reverse) { Scene.Features(s, feats); foreach (float y in feats) bw.Write(y); bw.Write(s.expertCommand.steer); bw.Write(s.expertCommand.accel); bw.Write(s.ExpertOnly() != null ? 3f : drv == "auto" ? 0f : 1f); rows++; }
+          float was = s.ego.v; int tw = s.touches + s.crashes; Go(s); Pin();
+          if (began >= 0f) hardest = Mathf.Min(hardest, s.lastCommand.accel); if (s.touches + s.crashes > tw) hv = Mathf.Max(hv, was);
+          if (dbg && f % 12 == 0 && to < 1f) Console.WriteLine(FormattableString.Invariant($"   t={s.time - t0:0.0} ego ({(axis == Axis.NS ? s.ego.x - J2 : s.ego.x - J):0.0},{(axis == Axis.NS ? s.ego.z - J : s.ego.z - J2):0.0}) v {s.ego.v:0.0} asked {s.expertCommand.accel:0.0} by {Autopilot.AcrossBy != null}; car {(J2 - carS) * d2:0.0} m from the middle, v {carV:0.0}"));
+          if (began >= 0f && !s.plan.active) outAt = s.time - began;
+          if (s.touches > tc || s.crashes > cc) break;
+        }
+        bool h = s.touches > tc || s.crashes > cc; if (h) { hit++; hitV += hv; if (s.crashes > cc) crashed++; } else if (outAt < 0f) late++; else took += outAt; if (hardest < -2.5f) hard++;
+        if (h || dbg) Console.WriteLine(FormattableString.Invariant($"CROSS case {(runs ? "runs" : "stops")} {(side > 0 ? "right" : "left")} {c}: car {V:0.0} m/s from the {(d2 * dir * (axis == Axis.NS ? 1 : -1) > 0 ? "left" : "right")}, {T:0.0} s off, lane {l2}, {(h ? $"hit, ego at {hv:0.0} m/s" : "clear")}"));
+      }
+      Console.WriteLine(FormattableString.Invariant($"CROSSTEST {drv} {(runs ? "runs" : "stops")} {(side > 0 ? "right" : "left")} {ran} {hit} {crashed} {hard} {late} {(hit > 0 ? hitV / hit : 0f):0.0} {took:0.0} | cases, touched, crashed, braked over 2.5, not out in time, ego's speed when touched, seconds in turns"));
+    }
+    if (bw != null) Console.WriteLine($"TREC {rows} rows of {Scene.N}+3 to {rec}");
+  }
+
   // Through each junction with no lights from its side road, both ways, straight on, in normal traffic: the
   // full stop at DUR, the wait, crashes, and anything on the main road under 2 s from it as the ego went in.
   // Turns with someone put on the crossing the turn ends over, too seldom met in ordinary drives to measure:
@@ -738,7 +884,7 @@ class P {
       int through = 0, met = 0, touched = 0, crashed = 0, close = 0; var rooms = new List<float>(); var lates = new List<float>(); var hits = new List<float>(); float took = 0f;
       for (int c = first; c < first + each; c++) {
         uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
         var rnd = new System.Random(c * 2 + (side > 0 ? 1 : 0)); Axis axis; int road, k, dir, tries = 0;
         do { axis = rnd.Next(2) == 0 ? Axis.NS : Axis.EW; road = rnd.Next(1, World.N_ROADS - 1); k = rnd.Next(1, World.N_ROADS - 1); dir = rnd.Next(2) * 2 - 1; if (ring) { road = axis == Axis.NS ? Round.I : Round.J; k = Round.CrossOf(axis, road); } }
         while (ring ? tries++ < 60 && (Shut(axis, road, dir, World.RoadPos(k) - 62f * dir, 62f) || Shut(axis == Axis.NS ? Axis.EW : Axis.NS, k, 1, World.RoadPos(road) - 40f, 80f) || Shut(axis == Axis.NS ? Axis.EW : Axis.NS, k, -1, World.RoadPos(road) + 40f, 80f)) : Round.On(axis, road, k) || Signals.SideRoad(axis, road, k, out _) || Signals.SideRoad(axis == Axis.NS ? Axis.EW : Axis.NS, k, road, out _) && !wide || Shut(axis, road, dir, World.RoadPos(k) - 62f * dir, 62f) || Shut(axis == Axis.NS ? Axis.EW : Axis.NS, k, 1, World.RoadPos(road) - 40f, 80f) || Shut(axis == Axis.NS ? Axis.EW : Axis.NS, k, -1, World.RoadPos(road) + 40f, 80f));
@@ -784,6 +930,7 @@ class P {
             }
           }
           if (Environment.GetEnvironmentVariable("TDBG") != null && !s.plan.active && f % 60 == 0 && f < 1500) Console.WriteLine(FormattableString.Invariant($"   before t={s.time:0.0} {(J - s.route.Along(s.ego.x, s.ego.z)) * dir:0.0} m to the middle, v {s.ego.v:0.0} lane {s.route.lane} changing {s.route.Changing} plan {s.plan.turn} at {s.plan.at} go {s.plan.go} waited {s.plan.waited:0.0} light {s.route.LightAt(k, s.time)} expert {s.expertCommand.accel:0.0} reverse {s.expertCommand.reverse}"));
+            if (Environment.GetEnvironmentVariable("TNEAR") != null) foreach (var n in s.traffic.everything) if (Math.Abs(n.x - s.ego.x) < 18f && Math.Abs(n.z - s.ego.z) < 5f) Console.WriteLine(FormattableString.Invariant($"      beside: kind {n.kind} ({n.x:0.0},{n.z:0.00}) h {n.heading * Mathf.Rad2Deg:0} v {n.v:0.0} lane {n.lane} from {n.laneFrom} laneT {n.laneT:0.00} turn {n.turn}; ego ({s.ego.x:0.0},{s.ego.z:0.0})"));
           if (Environment.GetEnvironmentVariable("TDBG") != null && f == 0) foreach (var n in s.traffic.everything) { float on = ((s.route.axis == Axis.NS ? n.z : n.x) - s.route.Along(s.ego.x, s.ego.z)) * dir, off = Mathf.Abs((s.route.axis == Axis.NS ? n.x : n.z) - World.RoadPos(road)); if (on > 0f && on < 60f && off < World.HALF) Console.WriteLine(FormattableString.Invariant($"   on its road: kind {n.kind} still {n.still} {on:0.0} m ahead, dir {n.dir} lane {n.lane} at ({n.x:0.0},{n.z:0.0}) v {n.V:0.0}")); }
           if (Environment.GetEnvironmentVariable("TDBG") != null && s.plan.active && f % 12 == 0) {
             Console.WriteLine(FormattableString.Invariant($"   t={s.time:0.0} ego ({s.ego.x:0.0},{s.ego.z:0.0}) h {s.ego.heading * Mathf.Rad2Deg:0} v {s.ego.v:0.0} expert {s.expertCommand.accel:0.0} did {s.lastCommand.accel:0.0} touches {s.touches - t0} crashes {s.crashes - c0} man {(man == null ? "-" : $"({man.x:0.0},{man.z:0.0}) state {man.state} wait {man.carWait:0.0}")}"));
@@ -791,7 +938,7 @@ class P {
               float bd = 99f, on = 0f; for (float d = 0f; d < 15f; d += 0.25f) { Scene.Way(s, d, out float wx, out float wz, out _); float q0 = Mathf.Sqrt((wx - man.x) * (wx - man.x) + (wz - man.z) * (wz - man.z)); if (q0 < bd) { bd = q0; on = d; } }
               Console.WriteLine(FormattableString.Invariant($"      path: they are {bd:0.00} m off it, {on:0.0} m on; its end ({s.plan.p2.x:0.0},{s.plan.p2.y:0.0}); stopped {man.stopped}"));
             }
-            foreach (var n in s.traffic.everything) if (Math.Abs(n.x - s.ego.x) < 9f && Math.Abs(n.z - s.ego.z) < 9f) Console.WriteLine(FormattableString.Invariant($"      near: kind {n.kind} ({n.x:0.0},{n.z:0.0}) h {n.heading * Mathf.Rad2Deg:0} v {n.v:0.0} still {n.still} turning {n.turning}"));
+            foreach (var n in s.traffic.everything) if (Math.Abs(n.x - s.ego.x) < 5f + n.halfL * 1.6f && Math.Abs(n.z - s.ego.z) < 5f + n.halfL * 1.6f) Console.WriteLine(FormattableString.Invariant($"      near: kind {n.kind} ({n.x:0.0},{n.z:0.0}) h {n.heading * Mathf.Rad2Deg:0} v {n.v:0.0} still {n.still} turning {n.turning}"));
           }
           if (man == null) continue;
           foreach (var mn in men) if (mn.OnCrossing && s.plan.active) {
@@ -834,7 +981,7 @@ class P {
           string only = Environment.GetEnvironmentVariable("DURCASE");
           if (only != null && only != $"{u.i},{u.j},{dir},{seed}") continue;
           var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-          s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
+          s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
           if (Environment.GetEnvironmentVariable("NIGHT") != null || Environment.GetEnvironmentVariable("RAIN") != null) s.SetSight(Environment.GetEnvironmentVariable("NIGHT") != null, Environment.GetEnvironmentVariable("RAIN") != null);
           Axis minor = u.major == Axis.NS ? Axis.EW : Axis.NS;
           int road = minor == Axis.EW ? u.j : u.i, cross = minor == Axis.EW ? u.i : u.j;
@@ -895,7 +1042,7 @@ class P {
               string cc = Environment.GetEnvironmentVariable("CCASE");
               if (cc != null && cc != $"{u.i},{u.j},{sdir},{mdir},{fast},{off}") continue;
               var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-              s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+              s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
               Axis minor = u.major == Axis.NS ? Axis.EW : Axis.NS;
               int side = minor == Axis.EW ? u.j : u.i, cross = minor == Axis.EW ? u.i : u.j;
               int mroad = u.major == Axis.NS ? u.i : u.j, mcross = u.major == Axis.NS ? u.j : u.i;
@@ -940,16 +1087,22 @@ class P {
 
   // The Unity city's solid things (buildings, walls, trees, parked cars), exported by the capture run: what the
   // cameras see here is what they see there. NOOBST=1: none (the old open city). TRUTH=1: decide on true positions.
-  static List<Rect> city;
+  // (Written by Unity: -executeMethod OctoDrive.EditorTools.Capture.ExportCity, to be run again after any change to what stands in the city. The one
+  // of 21 Dec was used up to 4e8ff63: 217 parked cars where the game has 366, houses where it has car parks. keepoff: the car parks, which people keep off.)
+  static List<Rect> city, keepOff;
+  static List<Rect> KeepOff => keepOff ??= Rects("keepoff");
+  static List<Rect> Rects(string file) => System.IO.File.ReadAllLines($"D:/OctoCode/tools/headless/city_{file}.txt").Select(line => { var f = line.Split(' '); var inv = System.Globalization.CultureInfo.InvariantCulture;
+    return new Rect(float.Parse(f[0], inv), float.Parse(f[1], inv), float.Parse(f[2], inv), float.Parse(f[3], inv)); }).ToList();
+  // Lessons and long drives: of every four seeds two by day, one in rain, one at night, as in the game. (It was one in night and rain at once, which
+  // the game does not have; no lesson and no long drive had either of the game's two.) The game also has half the people out then; here all of them are.
+  static void SeedSight(Simulation s, uint seed) => s.SetSight(seed % 4 == 3, seed % 4 == 2);
   static void City(Simulation s) {
     Simulation.DriveOnPerception = Environment.GetEnvironmentVariable("TRUTH") == null;
     if (Environment.GetEnvironmentVariable("NOOBST") != null) return;
     if (city == null) {
-      city = new List<Rect>();
-      foreach (var line in System.IO.File.ReadAllLines("D:/OctoCode/unity/Captures/obstacles.txt")) {
-        var f = line.Split(' '); var inv = System.Globalization.CultureInfo.InvariantCulture;
-        city.Add(new Rect(float.Parse(f[0], inv), float.Parse(f[1], inv), float.Parse(f[2], inv), float.Parse(f[3], inv)));
-      }
+      string now = BitConverter.ToString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(System.IO.File.ReadAllText("D:/OctoCode/unity/Assets/OctoDrive/Scripts/CityBuilder.cs").Replace("\r", "")))).Replace("-", "").ToLowerInvariant();
+      if (now != System.IO.File.ReadAllText("D:/OctoCode/tools/headless/city_source.txt").Trim()) { Console.WriteLine("RED: CityBuilder.cs is not the one the city was exported from: run OctoDrive.EditorTools.Capture.ExportCity in Unity (OLDCITY=1 to go on all the same)"); if (Environment.GetEnvironmentVariable("OLDCITY") == null) Environment.Exit(3); }
+      city = Rects("obstacles");
     }
     s.obstacles.Clear(); s.obstacles.AddRange(city);
   }
@@ -1003,7 +1156,7 @@ class P {
             for (uint seed = 1; seed <= 3; seed++) {
               if (only != null && only != $"{axis},{dir},{turn},{lane},{seed}") continue;
               var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-              s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+              s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
               if (Environment.GetEnvironmentVariable("NIGHT") != null || Environment.GetEnvironmentVariable("RAIN") != null) s.SetSight(Environment.GetEnvironmentVariable("NIGHT") != null, Environment.GetEnvironmentVariable("RAIN") != null);
               for (int w = 0; w < 60 * 30; w++) Go(s); // the traffic settled in
               int road = axis == Axis.NS ? Round.I : Round.J, cross = Round.CrossOf(axis, road);
@@ -1044,7 +1197,7 @@ class P {
         Simulation s = null; uint seed = Exam.Seed(st, form); int tries = 0;
         for (; tries < 40; tries++, seed++) {
           s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-          s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
+          s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
           s.StartSomewhere(); s.modelStops = s.modelSigns = s.modelRound = Environment.GetEnvironmentVariable("EMODEL") == "planner";
           if (exam.Begin(s, st)) break;
         }
@@ -1107,7 +1260,7 @@ class P {
       var exam = bad ? whole[c.kind] : new Exam(); Simulation s = null; uint seed = Exam.Seed(c.st, 0);
       for (int tries = 0; tries < 40; tries++, seed++) {
         s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.people.AddBusRiders(s.traffic.busStops);
         s.StartSomewhere();
         if (exam.Begin(s, c.st)) break;
       }
@@ -1190,7 +1343,7 @@ class P {
       float km = 0, time = 0, guard = 0, own = 0; int takes = 0, crashes = 0; var why = new SortedDictionary<string, int>();
       foreach (uint seed in new uint[] { 301, 302, 303, 304 }) {
         var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
         s.StartSomewhere(); s.autoDest = true;
         for (int k = 0; k < 300; k++) Go(s);
         s.modelDrives = true; int seen = 0, c0 = s.crashes;
@@ -1286,8 +1439,8 @@ class P {
     float km = 0, time = 0, guard = 0, own = 0; int takes = 0, crashes = 0, noAns = 0; var why = new SortedDictionary<string, int>();
     foreach (uint seed in seeds) {
       var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-      s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
-      s.StartSomewhere(); s.SetSight(seed % 4 == 3, seed % 4 == 3);
+      s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+      s.StartSomewhere(); SeedSight(s, seed);
       s.autoDest = seed % 2 == 0; if (!s.autoDest) s.ClearDestination();
       for (int k = 0; k < 300; k++) Go(s);
       s.modelDrives = drive; int seen = 0, crashSeen = s.crashes, c0 = s.crashes, red0 = s.redRuns, dur0 = s.durRuns, pri0 = s.priorityRuns, tch0 = s.touches, rr0 = s.roundRuns, ev0 = s.evNoYield; float idle = 0f, odo = 0f, overT = 0f, wrongT = 0f, toldFor = 0f; bool faulted = false;
@@ -1534,14 +1687,35 @@ class P {
   }
   // Are two drives the same one? HASHTEST=<first>-<last>,...  A line a seed: everything's place at the start (to 10 cm) and after
   // HASHSECS (35) s with the autopilot, each as one number, and where the ego car set off. No results of the drive are looked at.
+  // PARITY=1 ./h.exe > here.txt   the same three drives (day, rain, night) as Unity's Capture.Parity writes to unity/Captures/parity_unity.txt.
+  static void Parity() {
+            foreach (uint seed in new[] { 48900u, 48902u, 48903u })
+            {
+                var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s); s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people;
+                s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt; s.StartSomewhere(); var net = LoadPlanner();
+                var log = new System.Text.StringBuilder(); var ci = System.Globalization.CultureInfo.InvariantCulture; bool rain = seed % 4 == 2, night = seed % 4 == 3;
+                s.modelDrives = s.modelStops = s.modelSigns = s.modelRound = true;
+                for (int k = 0; k < 60 * 180; k++)
+                {
+                    s.Step(1f / 60f);
+                    s.people.SetMood(rain ? 2 : night ? 3 : 0, rain || night); s.SetSight(night, rain); s.people.Update(s.time);
+                    if (net.Due(s)) { s.modelCommand = net.Drive(s); s.modelStamp = s.time; }
+                    if (k % 30 != 29) continue;
+                    double cars = 0, folk = 0; int seen = 0; foreach (var o in s.traffic.npcs) cars += o.x + o.z; foreach (var w in s.people.all) if (w.active) folk += w.x + w.z; foreach (var t in s.perception.tracks) if (t.seen) seen++;
+                    log.AppendLine(string.Format(ci, "{0} {1:0.00} {2:0.000} {3:0.000} {4:0.0000} {5:0.000} {6:0.000} {7:0.000} {8} {9:0.00} {10:0.00} {11} {12}", seed, s.time, s.ego.x, s.ego.z, s.ego.heading, s.ego.v, s.modelCommand.accel, s.modelCommand.steer, seen, cars, folk, s.takeovers, s.crashes));
+                }
+                Console.Write(log);
+            }
+  }
+
   static void HashTest() {
     static ulong H(Simulation s) { ulong h = 14695981039346656037UL; void Add(float v) { h ^= (ulong)(long)Mathf.RoundToInt(v * 10f); h *= 1099511628211UL; } Add(s.ego.x); Add(s.ego.z); foreach (var o in s.traffic.npcs) { Add(o.x); Add(o.z); } return h; }
     int secs = int.Parse(Environment.GetEnvironmentVariable("HASHSECS") ?? "35");
     foreach (var part in Environment.GetEnvironmentVariable("HASHTEST").Split(',')) { var ends = part.Split('-');
       for (uint seed = uint.Parse(ends[0]); seed <= uint.Parse(ends[ends.Length - 1]); seed++) {
         var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-        s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
-        s.StartSomewhere(); s.SetSight(seed % 4 == 3, seed % 4 == 3); s.autoDest = seed % 2 == 0; if (!s.autoDest) s.ClearDestination();
+        s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+        s.StartSomewhere(); SeedSight(s, seed); s.autoDest = seed % 2 == 0; if (!s.autoDest) s.ClearDestination();
         ulong h0 = H(s); float x = s.ego.x, z = s.ego.z; int d = s.route.dir; var ax = s.route.axis; for (int k = 0; k < 60 * secs; k++) Go(s);
         Console.WriteLine(FormattableString.Invariant($"HASH {seed} {h0:x} {H(s):x} {x:0.0} {z:0.0} {ax}{d} {s.ego.x:0.0} {s.ego.z:0.0}"));
       } }
@@ -1552,6 +1726,10 @@ class P {
   static readonly int examEvery = int.Parse(Environment.GetEnvironmentVariable("PEVERY") ?? "3");
   static void Main(string[] a) { Run(a); SayKerbs(); }
   static void Run(string[] a) {
+  if (Environment.GetEnvironmentVariable("LOOKSET") is string lk) { Simulation.LookGap = float.Parse(lk.Split(',')[0], System.Globalization.CultureInfo.InvariantCulture); Simulation.LookBrake = float.Parse(lk.Split(',')[1], System.Globalization.CultureInfo.InvariantCulture); }
+  if (Environment.GetEnvironmentVariable("MOTOREACH") is string mr) Perception.MotoReach = float.Parse(mr, System.Globalization.CultureInfo.InvariantCulture);
+  if (Environment.GetEnvironmentVariable("REDOFF") != null) Autopilot.LookAtRed = false; // the autopilot that drove on in a late yellow, without asking whether it would still be yellow at the line
+  if (Environment.GetEnvironmentVariable("LOOKOFF") != null) Simulation.LookAgain = false; // the autopilot that does not look at the main road again once over the line
   if (Environment.GetEnvironmentVariable("PEVERY") is string pe) PlannerNet.Every = int.Parse(pe) / 60f;
   if (Environment.GetEnvironmentVariable("PWALK") is string walk) PlannerNet.WALK = float.Parse(walk); // m/s: under it always five answers a second (0: the same rate at any speed) // steps between the model's answers, in every test
   // WAYTEST=<seed,seed>: the way drawn on the screen (WayAhead) against the way then driven: no jump, no kink, starts at the car, and
@@ -1605,13 +1783,17 @@ class P {
   if (Environment.GetEnvironmentVariable("PARKS") is string pks) Autopilot.CAUTION_SHIFT = float.Parse(pks, System.Globalization.CultureInfo.InvariantCulture);
   if (Environment.GetEnvironmentVariable("BUSHIDE") == "1") Perception.HideBehindBuses = true;
   if (Environment.GetEnvironmentVariable("ACROSS") == "0") Autopilot.LookAcross = false;
+  if (Environment.GetEnvironmentVariable("PARITY") != null) { Parity(); return; }
   if (Environment.GetEnvironmentVariable("HASHTEST") != null) { HashTest(); return; }
   if (Environment.GetEnvironmentVariable("SIDETEST") != null) { SideTest(); return; }
   if (Environment.GetEnvironmentVariable("MERGETEST") != null) { MergeTest(); return; }
   if (Environment.GetEnvironmentVariable("OVERTEST") != null) { OverTest(); return; }
+  if (Environment.GetEnvironmentVariable("CROSSTEST") != null) { CrossTest(); return; }
+  if (Environment.GetEnvironmentVariable("EDGETEST") != null) { EdgeTest(); return; }
   if (Environment.GetEnvironmentVariable("ANGLETEST") != null) { AngleTest(); return; }
   if (Environment.GetEnvironmentVariable("PASSTEST") != null) { PassTest(); return; }
   if (Environment.GetEnvironmentVariable("OPPTEST") != null) { OppTest(); return; }
+  if (Environment.GetEnvironmentVariable("YELLOWTEST") != null) { YellowTest(); return; }
   if (Environment.GetEnvironmentVariable("LEADTEST") != null) { LeadTest(); return; }
   if (Environment.GetEnvironmentVariable("DARTTEST") != null) { DartTest(); return; }
   if (Environment.GetEnvironmentVariable("TURNTEST") != null) { TurnTest(); return; }
@@ -1625,7 +1807,7 @@ class P {
   Walkers.WithAnimals = Environment.GetEnvironmentVariable("NOANIMALS") == null;
   foreach (uint seed in seeds) {
     var s = seed == 0 ? new Simulation() : new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
-    s.people = new Walkers(s.obstacles, null, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
+    s.people = new Walkers(s.obstacles, KeepOff, seed); s.traffic.people = s.people; s.people.AddBusRiders(s.traffic.busStops); s.people.clearToCross = s.ClearToCross; s.people.carAt = s.CarAt;
     if (seed != 0) s.StartSomewhere();
     s.SetSight(Environment.GetEnvironmentVariable("NIGHT") != null, Environment.GetEnvironmentVariable("RAIN") != null);
     var through = new Dictionary<(Axis, int, int), float>(); bool revWas = false; int backs = 0; string stoodWhy = ""; int lastC = 0, lastR = 0, lastT = 0; var sw = System.Diagnostics.Stopwatch.StartNew(); float px = s.ego.x, pz = s.ego.z, moved = 0, still = 0, worst = 0; int jumps = 0; var lanes = new int[2]; int lastLC = 0, blind = 0, riders = 0; float riderGap = 99f; var wasOn = new HashSet<Walkers.Walker>(); float splitSec = 0, dwellSec = 0, zebraStill = 0, zebraCreep = 0, creepBlock = 0, creepPass = 0, creepGap = 99f, bikeGap = 99f; float zebraAt = -1; int beasts = 0; float beastGap = 99f, beastV = 0f; float overSec = 0f, vSum = 0f, vTop = 0f; int vN = 0; var beastOn = new HashSet<Walkers.Walker>(); int rov = 0; var rseen = new HashSet<long>();
@@ -1648,7 +1830,9 @@ class P {
       // its lane) for a minute and a half, whether or not the ego has to do with it.
       // (At a side road's line and the roundabout 90 s; at lights as below.)
       // (WAITED, not LOCK: without lights, and someone on the other road drove through that junction in the last 90 s: a busy
-      // main road that never leaves a gap. After three minutes it is a LOCK whatever drove through.)
+      // main road that never leaves a gap. After three minutes STARVED, counted and bounded by itself, not a LOCK any more (29 Dec, after drive 122
+      // of the new city was the first to reach it): a lock is vehicles holding each other up, which nothing but a change ends, and this car only had no gap.
+      // Someone standing 90 s at an unlit junction nobody drives through is still a LOCK.)
       if (k % 30 == 0) foreach (var o in s.traffic.npcs) if (!o.still && o.v > 1f) for (int i = 0; i < World.N_ROADS; i++) if (Math.Abs(World.RoadPos(i) - o.s) < World.HALF) through[(o.axis, o.road, i)] = s.time;
       // At lights: the seconds of its own green it stood through with its way out free and nobody on the crossing before it. Twenty
       // are a lock (over one green: it is not going to move by itself); eight to twenty, and then on by itself, is HELD. (It was 32 s of standing: a car whose green went by behind a full road, or for someone crossing, was called one.)
@@ -1668,8 +1852,8 @@ class P {
         if (hf == null) { int hk = 0; for (int i = 0; i < World.N_ROADS; i++) if (Math.Abs(World.RoadPos(i) - hn.s) < Math.Abs(World.RoadPos(hk) - hn.s)) hk = i;
           // (And at lights, its way out full: something standing just past the junction. The one at that queue's head is the one to look at.)
           float hJ = (World.RoadPos(hk) - hn.s) * hn.dir; 
-          bool busy = hn.standT >= 90f && hn.standT < 180f && !AtLights(hn) && through.TryGetValue((hn.axis == Axis.NS ? Axis.EW : Axis.NS, hk, hn.road), out float last) && s.time - last < 90f;
-          Console.WriteLine(FormattableString.Invariant($"{(busy ? "WAITED" : "LOCK")} {seed} t={s.time:0} kind {hn.kind} at ({hn.x:0.0},{hn.z:0.0}) {hn.axis} r{hn.road} d{hn.dir} lane {hn.lane} turn {hn.turn} turning {hn.turning} goAt {hn.goAt} {(World.RoadPos(hk) - hn.s) * hn.dir:0.0} m before junction {hk}{(Round.On(hn.axis, hn.road, hk) ? " (roundabout)" : Signals.SideRoad(hn.axis, hn.road, hk, out _) ? " (side road)" : "")}, ego {Mathf.Sqrt((s.ego.x - hn.x) * (s.ego.x - hn.x) + (s.ego.z - hn.z) * (s.ego.z - hn.z)):0} m off")); }
+          bool busy = !AtLights(hn) && through.TryGetValue((hn.axis == Axis.NS ? Axis.EW : Axis.NS, hk, hn.road), out float last) && s.time - last < 90f;
+          Console.WriteLine(FormattableString.Invariant($"{(!busy ? "LOCK" : hn.standT >= 180f ? "STARVED" : "WAITED")} {seed} t={s.time:0} kind {hn.kind} at ({hn.x:0.0},{hn.z:0.0}) {hn.axis} r{hn.road} d{hn.dir} lane {hn.lane} turn {hn.turn} turning {hn.turning} goAt {hn.goAt} {(World.RoadPos(hk) - hn.s) * hn.dir:0.0} m before junction {hk}{(Round.On(hn.axis, hn.road, hk) ? " (roundabout)" : Signals.SideRoad(hn.axis, hn.road, hk, out _) ? " (side road)" : "")}, ego {Mathf.Sqrt((s.ego.x - hn.x) * (s.ego.x - hn.x) + (s.ego.z - hn.z) * (s.ego.z - hn.z)):0} m off")); }
       }
       // Every stand of over half a minute: which drive, how long, where, and what it stood for (STOODWHY=1 asks the autopilot
       // again without the cars, without the people and car by car: not in a regression, asking could change what it does next).
@@ -1734,6 +1918,10 @@ class P {
               foreach (var w in s.people.all) if (w.active && Mathf.Abs(w.x - fr.x) < 14f && Mathf.Abs(w.z - fr.z) < 14f) Console.WriteLine(FormattableString.Invariant($"      near it on foot: ({w.x:0.0},{w.z:0.0}) speed {w.speed:0.0} stopped {w.stopped} state {w.state} on the road {w.OnCrossing} animal {w.animal} crosser {w.crosser}"));
             } }
       }
+      // NEARBY=<t>: from then on, ten times a second for 14 s, every vehicle within 14 m and how much room there is to it.
+      if (Environment.GetEnvironmentVariable("NEARBY") is string nby && k % 6 == 0 && s.time > float.Parse(nby) && s.time < float.Parse(nby) + 14f) foreach (var n in s.traffic.everything) if (Math.Abs(n.x - s.ego.x) < 14f && Math.Abs(n.z - s.ego.z) < 14f) {
+        float room = 9f; for (float g = 0f; g < 9f; g += 0.05f) if (World.Overlap(s.ego.x, s.ego.z, s.ego.heading, World.CAR_HALF_L + g, World.CAR_HALF_W + g, n.x, n.z, n.heading, n.halfL, n.halfW)) { room = g; break; }
+        Console.WriteLine(FormattableString.Invariant($"   t={s.time:0.0} ego ({s.ego.x:0.00},{s.ego.z:0.00}) h {s.ego.heading:0.00} v {s.ego.v:0.0}; kind {n.kind} ({n.x:0.00},{n.z:0.00}) h {n.heading:0.00} v {n.v:0.0} lane {n.lane} from {n.laneFrom} laneT {n.laneT:0.00} pull {n.pull:0.00} dwell {n.dwell:0.0} still {n.still} room {room:0.00}")); }
       if (Environment.GetEnvironmentVariable("TRACE") is string tr && k % 30 == 0 && s.time > float.Parse(tr) && s.time < float.Parse(tr) + 14f) { var st2 = s.route.NextStop(s.route.Along(s.ego.x, s.ego.z)); Console.WriteLine($" t={s.time:0.0} ego ({s.ego.x:0.0},{s.ego.z:0.0}) h{s.ego.heading:0.00} v{s.ego.v:0.0} cmd a{s.lastCommand.accel:0.0} rev {s.lastCommand.reverse} lane {s.route.lane} chg {s.route.Changing} stop {st2.dist:0.0} {(st2.cross>=0? s.route.LightAt(st2.cross, s.time).ToString():"-")} plan {s.plan.turn}/{s.plan.active} stuck {s.stuckFor:0.0} red {s.redRuns} creep {Autopilot.SideCreep:0.0} ready {Autopilot.SideLineReady} go {Signals.EgoGoI},{Signals.EgoGoJ} held {s.traffic.WhyHeld}"); s.traffic.WhyHeld = ""; if (Environment.GetEnvironmentVariable("TNEAR") != null) Near(s); }
       if (s.touches != lastT) { lastT = s.touches; Console.WriteLine($"   TOUCH t={s.time:0.0} {s.lastTouchWhat} at {s.lastTouchSpeed:0.0} lane {s.route.lane} chg {s.route.Changing} rev {s.lastCommand.reverse} backing h{s.ego.heading:0.00}"); if (lastT == 1) Near(s); }
       if (s.redRuns != lastR) { lastR = s.redRuns; Console.WriteLine($"   RED t={s.time:0.0} v {s.ego.v:0.0} lane {s.route.lane} chg {s.route.Changing} plan {s.plan.turn}/{s.plan.active} at {s.plan.at} back {s.lastCommand.reverse}"); }

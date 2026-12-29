@@ -522,6 +522,53 @@ namespace OctoDrive.EditorTools
             Debug.Log("OctoDrive night lab done");
         }
 
+        /// <summary>The city for the headless tests: its solid things (buildings, walls, trees, parked cars, kiosks), so what the cameras see there is
+        /// what they see here, and the ground people keep off. Kept in git: run this again after any change to what stands in the city.</summary>
+        public static void ExportCity()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(11); WriteCity(sim);
+        }
+        /// <summary>The same drives as the headless tests' PARITY=1, line for line: the game's city, simulation and model as Unity runs them. Any line
+        /// that differs in the first seconds is something the tests do not have as the game does.</summary>
+        public static void Parity()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>(); sim.Init(11); WriteCity(sim);
+            var all = new System.Text.StringBuilder();
+            foreach (uint seed in new[] { 48900u, 48902u, 48903u })
+            {
+                var s = sim.MakeSim(seed); s.perception.isTaxi = sim.sim.perception.isTaxi; var net = PlannerNet.Load(Resources.Load<TextAsset>("planner").bytes);
+                var log = new System.Text.StringBuilder(); var ci = System.Globalization.CultureInfo.InvariantCulture; bool rain = seed % 4 == 2, night = seed % 4 == 3;
+                s.modelDrives = s.modelStops = s.modelSigns = s.modelRound = true;
+                var clock = System.Diagnostics.Stopwatch.StartNew(); // (40 s of each: the editor runs this many times slower than the tests)
+                for (int k = 0; k < 60 * 40; k++)
+                {
+                    s.Step(1f / 60f);
+                    s.people.SetMood(rain ? 2 : night ? 3 : 0, rain || night); s.SetSight(night, rain); s.people.Update(s.time);
+                    if (net.Due(s)) { s.modelCommand = net.Drive(s); s.modelStamp = s.time; }
+                    if (k % 30 != 29) continue;
+                    double cars = 0, folk = 0; int seen = 0; foreach (var o in s.traffic.npcs) cars += o.x + o.z; foreach (var w in s.people.all) if (w.active) folk += w.x + w.z; foreach (var t in s.perception.tracks) if (t.seen) seen++;
+                    log.AppendLine(string.Format(ci, "{0} {1:0.00} {2:0.000} {3:0.000} {4:0.0000} {5:0.000} {6:0.000} {7:0.000} {8} {9:0.00} {10:0.00} {11} {12}", seed, s.time, s.ego.x, s.ego.z, s.ego.heading, s.ego.v, s.modelCommand.accel, s.modelCommand.steer, seen, cars, folk, s.takeovers, s.crashes));
+                }
+                all.Append(log); Debug.Log($"PARITY {seed}: {clock.Elapsed.TotalMilliseconds / 2400:0.00} ms a step"); File.WriteAllText("Captures/parity_unity.txt", all.ToString());
+            }
+            File.WriteAllText("Captures/parity_unity.txt", all.ToString());
+        }
+        /// <summary>What the export was made from: the tests compare it with the code as it is now and stop when it is another (P.cs, CityHash: the same sum).</summary>
+        static string CityHash()
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return System.BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(File.ReadAllText("Assets/OctoDrive/Scripts/CityBuilder.cs").Replace("\r", "")))).Replace("-", "").ToLowerInvariant();
+        }
+        static void WriteCity(OctoDriveSim sim)
+        {
+            Directory.CreateDirectory("Captures");
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string Line(Rect r) => string.Format(inv, "{0:0.###} {1:0.###} {2:0.###} {3:0.###}", r.xMin, r.yMin, r.width, r.height);
+            File.WriteAllLines("../tools/headless/city_obstacles.txt", sim.sim.obstacles.ConvertAll(Line)); File.WriteAllText("../tools/headless/city_source.txt", CityHash() + "\n"); File.WriteAllLines("../tools/headless/city_keepoff.txt", sim.city.keepOff.ConvertAll(Line));
+        }
         public static void HazardShots()
         {
             EditorSceneManager.OpenScene(Setup.ScenePath);
@@ -530,10 +577,7 @@ namespace OctoDrive.EditorTools
             sim.Init(11);
             Directory.CreateDirectory("Captures");
             var s = sim.sim;
-            // The city's solid things (buildings, walls, trees, parked cars, kiosks) for the headless tests, so
-            // what the cameras see there is what they see here.
-            var inv = System.Globalization.CultureInfo.InvariantCulture;
-            File.WriteAllLines("Captures/obstacles.txt", s.obstacles.ConvertAll(r => string.Format(inv, "{0:0.###} {1:0.###} {2:0.###} {3:0.###}", r.xMin, r.yMin, r.width, r.height)));
+            WriteCity(sim);
             foreach (int kind in new[] { Npc.WORKS, Npc.VAN })
             {
                 var b = s.traffic.blockers.Find(x => x.kind == kind);

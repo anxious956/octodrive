@@ -169,18 +169,18 @@ namespace OctoDrive
             ReadDriver();
             accumulator += Time.deltaTime * timeScale;
             int steps = 0;
-            while (accumulator >= DT && steps < 12) { sim.Step(DT); accumulator -= DT; steps++; }
+            // (The numbers model answers inside the loop, by the simulation's own clock: asked once a frame, twenty answers a second became
+            // fifteen at 30 frames a second, and never more than the frames there were.)
+            bool numbers = aiMode != ModelDriver.Mode.Off && !sim.manual && model == null && planner != null;
+            while (accumulator >= DT && steps < 12)
+            {
+                sim.Step(DT); accumulator -= DT; steps++;
+                // (Twenty answers a second, five at walking pace, and at once when its turn begins or in a new simulation.)
+                if (numbers && planner.Due(sim)) { sim.modelCommand = planner.Drive(sim); sim.modelStamp = sim.time; }
+            }
             if (steps == 12) accumulator = 0f;
             Sync(false, Time.deltaTime);
-            if (aiMode != ModelDriver.Mode.Off && !sim.manual)
-            {
-                if (model != null) model.Tick(sim, mainCamera);
-                else if (planner != null)
-                {
-                    // (Twenty answers a second, five at walking pace, and at once when its turn begins or in a new simulation.)
-                    if (planner.Due(sim)) { sim.modelCommand = planner.Drive(sim); sim.modelStamp = sim.time; }
-                }
-            }
+            if (aiMode != ModelDriver.Mode.Off && !sim.manual && model != null) model.Tick(sim, mainCamera);
             Sounds();
             ExamTick();
         }
@@ -583,7 +583,6 @@ namespace OctoDrive
             people?.Update();
             animals?.Update(sim.time);
             syncMs[0] += clock.Elapsed.TotalMilliseconds; clock.Restart();
-            sim.perception.visibility = mood == Mood.Rain ? 0.6f : mood == Mood.Night ? 0.7f : 1f;
             display.Sync(sim);
             weather.viewCamera = mainCamera;
             weather.Apply(mood, sun);

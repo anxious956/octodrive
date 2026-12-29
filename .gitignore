@@ -18,6 +18,7 @@ tools/headless/out*/
 tools/headless/**/bin/
 tools/headless/**/obj/
 tools/headless/*.txt
+!tools/headless/city_*.txt
 tools/headless/*.log
 
 # Planner model: every round is kept locally; the last one (planner.bytes) is in the repo

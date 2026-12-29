@@ -55,6 +55,13 @@ olur; ölçüsü aşağıdaki "ağ yok" satırı: aynı girdilerle bir saatte el
 - `tools/plan_report.py` → `train/planner/report.html`.
 - Oyunda: kamera modeli yoksa `I` tuşu bu modeli kullanır (`Resources/planner.bytes`).
 
+**Buradaki sayılar eski şehirden (29 Aralık 2026).** Unity'siz deneme ortamı 21 Aralık'ta dışa aktarılmış şehri kullanıyordu: oyunda 366 park etmiş
+araç varken orada 217. Gece ve yağmurda arabanın görüşü de kısalmıyordu, uzun sürüşler gece ile yağmuru hep birlikte
+kullanıyordu (oyunda ikisi ayrı). Üçü de düzeltildi; şehir artık `tools/headless/city_*.txt` içinde ve şehrin kodu değişip dosyası
+değişmezse testler kırmızı yanıyor. Bundan önceki bütün sayılar, otopilotun 370 km'de 0 hatası da, o eski ortamındır ve yenileriyle
+karşılaştırılmaz. Unity ile aynı üç sürüş yapıldı (40'ar saniye, model sürerken): biri baştan sona aynı, ikisi 17–24 saniye aynı,
+sonra küçük farklar (en çok 9 cm).
+
 **Oyundaki model: tur 13h** (28 Aralık 2026; sayıların hepsi `train/planner/round13.json` ve `report.html`'de):
 
 - **Tek başına, ilk ciddi hataya kadar** (48 sürüş, 9601–9648, bir kez bakıldı): 359,8 km'de 1 hata (önü boşken 20 sn durma), kaza ve değme 0.
@@ -222,6 +229,22 @@ hepsi aynı son derlemeyle ölçüldü):
   hızlanacağını hesaba katıyor.
 - **Emniyet sürücüsünün kendi son savunması**: otopilotun kurallarından bağımsız; 4 m/s² fren artık yetmiyorsa tam fren.
   Otopilot tek başına sürerken yalnızca sayıyor (kör an): 80 sürüşte 0. Bütün bunların bedeli ölçüldü: yol ve ortalama hız aynı.
+- **29 Aralık, 14. turdan önce değişen kurallar**: (1) yan yoldan çıkarken çizgiyi geçtikten sonra bir daha bakıyor; ana yoldan gelen 2,8 sn içinde
+  orada olacaksa ana yolun kenarında bekliyor. En kötü durumda (gelen hiç fren yapmıyor) durmaya yer varken 535'te 0 değme, durmak için geçken 236'da 13
+  değme, 6'sı çarpma. Normal YOL VER geçişlerinde bu kuralın çalıştığı hiç görülmedi. (2) Motosiklet de araba kadar uzaktan görülüyor (120 m; 60'tı):
+  ölçüm bunu kanıtlamadı, yönü uyuyor. (3) Sarıda, kendi hızıyla kırmızıdan önce geçemeyecekse ve hâlâ durabiliyorsa duruyor; eskiden "geç kaldım" deyip gaz
+  veriyordu. (4) Otobüs şerit değiştirirken burnunun önüne de bakıyor (ışıkta bize arkadan sürtüyordu).
+  (5) Geri çıkarken burnu bir şeye sürtecekse önce düz geri gidiyor (durakta duran otobüse 15 cm'den değiyordu).
+  Sarı için ayrı deneme var (`yellow.sh`, 208 vaka, çoğunda arkada araç): bilerek az fren yaptırılınca kırmızıda geçme 12'den 6'ya indi; otopilot ve 13h
+  kendileri sürerken 0. Arkadan değen yok.
+- **Regresyon, yeni şehir** (gündüz 40, gece 20, yağmur 20 sürüş, 98,9 km): kaza, değme, kırmızı 0; sınav 30'da 29. Bir araba ışıksız kavşakta 3 dakika
+  yol bekledi (122). Eski ölçüte göre bu "kilit" sayılıyor ve kırmızı yanıyordu; ölçüt 29 Aralık'ta bu vaka görüldükten sonra değişti: birbirini tutan araçlar
+  kilit, üstünden trafik akan kavşakta 3 dakika bekleyen ayrı sayılıyor (80 sürüşte 1'den çoksa kırmızı). Eski ölçüt önceki sürümde 0, bunda 1 kez yanıyor.
+  15. turda: uzun bekleyen sağa dönsün.
+- **Karar sıklığı oyunda da aynı**: oyun modele kare başına bir kez soruyordu (30 karede saniyede 15 cevap); artık simülasyonun saatine göre soruyor. Unity'de derlendiği
+  henüz görülmedi, yalnız Unity'siz derlendi.
+- **Bilinen sınır, görüş**: araba ve motosiklet her havada 120 m'den görülüyor. Test ortamında gece ve yağmurda oyundakinden çok yaya var.
+- **Bilinen sınır, araya giren motosiklet** (açık): göbek kuyruğunda, arkada siren varken şeritlerin arasından geçen motosiklet bizim şeride kaydı, 10 km/h ile çarpıldı (11202). Trafiğin hatası; 15. turda.
 - **Oyunda henüz denenmedi**: 27 Aralık'taki otopilot ve trafik değişiklikleri yalnız Unity'siz denemelerde görüldü. Unity
   açılınca bakılacaklar: yandan gelen araca fren (9 m/s²'ye kadar) doğal mı; dönüşte yayaya sert fren; park etmiş araçların
   yanından 25 km/h; YOL VER'de durup bakma; göbekten önce sola dönüşün şeridi; trafiğin kavşakta şerit değiştirmemesi;

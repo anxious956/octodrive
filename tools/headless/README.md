@@ -94,6 +94,10 @@ PWALK=0 ...       # yavaşken de aynı sıklık (varsayılan 1.5: bu hızın alt
 GLOOK=12 ...      # sınavda güvenlik şoförü modele her kaç adımda bir bakar (seyrek ve sık soran iki model aynı gözle ölçülsün diye)
 PEMPTY=1 PLAN=drive ...    # "boşuna fren" sayacının kendi denemesi: araya sebepsiz frenler konur, kaçının sayıldığı yazılır
 WAYTEST=9101,9102 ./out1/h.exe    # panelde çizilen yol, sonradan gidilen yolla karşılaştırılır (TDBG=1: tek tek)
+./cross.sh out1 auto    # dönüşün içindeyken yandan kırmızıda geçen araç, bir de çizgisinde duran (CROSSOFF=1: ona bakmayan eski otopilot)
+./edge.sh out1 auto     # yan yoldan çıkarken, çizgiyi geçtikten sonra görünen hızlı araç; hiç fren yapmaz (LOOKOFF=1: bir daha bakmayan eski otopilot, EDGEWAIT=1: bekleyen sonra çıkıyor mu)
+./yellow.sh out1 auto   # önünde ışık sarıya dönüyor, arkasında araba ya da otobüs; weak: ilk 1-2,4 sn az fren (REDOFF=1: geç sarıda gaz veren eski otopilot)
+PARITY=1 ./out1/h.exe    # Unity'deki Capture.Parity ile aynı üç sürüş; karşılaştırma: python parity.py <bu çıktı> ../../unity/Captures/parity_unity.txt
 EXAM=30 EFORM=16 ESTATION=5 ENEAR=30 ./out1/h.exe   # sınavın bir istasyonunda arabanın 30 m çevresindeki araçlar (burada "left" artı ise SAĞDA)
 python ../../train/train_planner.py --data "d/r*.bin" "d/d*.bin" --old "d/r[0-2]_*.bin" --out w.bytes   # --old: otopilotun
                                     # cevabı sonradan değişen anlar (dönüşte, 28 m içinde araç varken) eski kayıtlardan çıkarılır

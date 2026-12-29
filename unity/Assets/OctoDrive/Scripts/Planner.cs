@@ -94,7 +94,8 @@ namespace OctoDrive
         static float At(float d) => Mathf.Clamp01(1f - (d - 1.5f) / 1.5f);
         static float Need(float v, float d) => Mathf.Clamp(v * v / (2f * Mathf.Max(d - 1.5f, 0.05f)), 0f, 9f) / 6f;
 
-        /// <summary>In a left turn: the first one coming the other way whose lane the rest of the turn crosses, as it can be seen: metres
+        /// <summary>In a turn: the first one whose lane the rest of the turn crosses, coming the other way (left turns) or along the road
+        /// the turn ends in (its light is red then, and it should be stopping), as it can be seen: metres
         /// to where they would meet, seconds until it is there (gathering speed as traffic does, unless it is seen to be slowing), and
         /// how hard it would have to brake to stop at its line (m/s²; over it, short of this car's way). No judgement of who will stop.</summary>
         static bool AcrossTheTurn(Simulation s, out float metres, out float seconds, out float itsNeed)
@@ -102,8 +103,10 @@ namespace OctoDrive
             metres = seconds = itsNeed = 0f; bool any = false; var e = s.ego; var r = s.route;
             foreach (var o in s.traffic.npcs)
             {
-                if (o.still || o.turning || o.axis != r.axis || o.road != r.road || o.dir != -r.dir || o.turn != 0 && o.plannedFor == s.plan.at) continue;
+                bool cross = o.axis != r.axis;
+                if (o.still || o.turning || !cross && (s.plan.turn > 0 || o.road != r.road || o.dir != -r.dir || o.turn != 0 && o.plannedFor == s.plan.at)) continue;
                 IPose n = o; if (Autopilot.View != null) { n = Autopilot.View(o); if (n == null) continue; }
+                if (cross && !Autopilot.OnTheRoadAcross(s.plan, o, n)) continue;
                 float nv = Mathf.Abs(n.V), ox = n.X - e.x, oz = n.Z - e.z, ns = Mathf.Sin(n.Heading), nc = Mathf.Cos(n.Heading);
                 if (nv < 0.3f || ox * ox + oz * oz > 45f * 45f) continue;
                 for (float d = 0f; d <= 16f; d += 0.75f)
@@ -113,9 +116,9 @@ namespace OctoDrive
                     if (Mathf.Abs(side) > o.halfW + 0.3f + World.CAR_HALF_L * sr + World.CAR_HALF_W * cr) continue; // clear of its lane there
                     float half = World.CAR_HALF_L * cr + World.CAR_HALF_W * sr;
                     if (on + half < -o.halfL) continue; // it has gone by
-                    float gap = Mathf.Max(0f, on - half - o.halfL), t = nv < 9f && !o.SlowingDown ? (-nv + Mathf.Sqrt(nv * nv + 4.4f * gap)) / 2.2f : gap / nv;
+                    float gap = Mathf.Max(0f, on - half - o.halfL), t = nv < 9f && !o.SlowingDown && !cross ? (-nv + Mathf.Sqrt(nv * nv + 4.4f * gap)) / 2.2f : gap / nv;
                     if (t > 3f || any && t >= seconds) break;
-                    float J = World.RoadPos(s.plan.at), toLine = (J - o.dir * World.STOP_DIST - (o.axis == Axis.NS ? n.Z : n.X)) * o.dir - o.halfL;
+                    float J = World.RoadPos(s.plan.at), toLine = cross ? Autopilot.CrossLine(s.plan, o, n) : (J - o.dir * World.STOP_DIST - (o.axis == Axis.NS ? n.Z : n.X)) * o.dir - o.halfL;
                     any = true; seconds = t; metres = d; itsNeed = nv * nv / (2f * Mathf.Max(0.3f, toLine > 0f ? toLine : gap));
                     break;
                 }
@@ -276,12 +279,20 @@ namespace OctoDrive
                 for (int k = 0; k < World.N_ROADS; k++)
                 {
                     float d = (World.RoadPos(k) - r.dir * World.STOP_DIST - along) * r.dir - World.CAR_HALF_L;
-                    if (d > -0.3f || d < -(World.STOP_DIST - World.HALF) || r.LightAt(k, s.time) == Light.Green) continue;
+                    bool atEdge = Autopilot.SideLineReady && Autopilot.SideCreep > 1.3f && d > -Autopilot.SideCreep - Autopilot.PastMark;
+                    if (d > -0.3f || d < -(World.STOP_DIST - World.HALF) && !atEdge || r.LightAt(k, s.time) == Light.Green) continue;
                     // (Rolling on past a side road's line to see round what hides the main road: to its mark, at a walk.)
-                    if (Autopilot.SideLineReady && Autopilot.SideCreep > 0f && d > -Autopilot.SideCreep - 0.3f && Signals.SideRoad(r.axis, r.road, k, out _))
+                    if (Autopilot.SideLineReady && Autopilot.SideCreep > 0f && d > -Autopilot.SideCreep - Autopilot.PastMark && Signals.SideRoad(r.axis, r.road, k, out _))
                     { Roll(f, v, d > -Autopilot.SideCreep + 0.05f ? Mathf.Min(0.8f, 0.9f * Mathf.Sqrt(d + Autopilot.SideCreep)) : 0f); continue; }
-                    if (plan != null && plan.turn != 0 && plan.at == k) continue; // turning there: the turn's own inputs
+                    if (d < -(World.STOP_DIST - World.HALF) || plan != null && plan.turn != 0 && plan.at == k) continue; // turning there: the turn's own inputs
                     f[63] = 1f;
+                }
+            float edge = 0f; // (faster than that, and held back from the main road after all: as for a red light, at the main road's edge)
+            if (v > 2f)
+                for (int k = 0; k < World.N_ROADS; k++)
+                {
+                    float d = (World.RoadPos(k) - r.dir * World.STOP_DIST - along) * r.dir - World.CAR_HALF_L;
+                    if (d <= -0.3f && Autopilot.HeldAtEdge(r, k, d, v, s.time, out float pull)) edge = -pull / 6f;
                 }
             f[35] = Mathf.Clamp((v - allowed) / 5f, -2f, 2f);
             if (!float.IsInfinity(carGap))
@@ -302,8 +313,9 @@ namespace OctoDrive
                 // On yellow the autopilot stops only if 3 m/s² will do it (a little more once it has begun to), and
                 // goes on otherwise. Without being told which side of that it is on, the model braked a little and
                 // then went, and reached the line on red.
-                if (f[17] > 0f && !Autopilot.YellowStops(need * 6f, r.IntoYellow(stop.cross, s.time))) f[73] = 1f;
+                if (f[17] > 0f && !Autopilot.YellowStops(need * 6f, r.IntoYellow(stop.cross, s.time)) && Autopilot.YellowLate(v, stop.dist, r.IntoYellow(stop.cross, s.time)) <= 0f) f[73] = 1f;
             }
+            if (edge > 0f) { f[39] = Mathf.Max(f[39], edge); f[45] = Mathf.Max(f[45], edge); }
             if (zebra < 60f) f[41] = Need(v, Mathf.Max(0f, zebra));
             if (toTurn && !turning && entry < 70f) { float turnV = plan.turn > 0 ? 4f : 6f; f[43] = Mathf.Clamp((v - Mathf.Sqrt(turnV * turnV + 3f * Mathf.Max(0f, entry - 6f))) / 5f, -2f, 2f); }
             // In the turn: over its pace (4 m/s to the right, 6 to the left, 2 with someone on the crossing it ends
@@ -328,10 +340,10 @@ namespace OctoDrive
                 f[74] = Mathf.Min(end / 45f, 2f); f[75] = Need(v, end); f[76] = At(end);
             }
             f[78] = f[79] = 2f;
-            // (In a left turn the one coming the other way, also when it should be stopping at its red: the seconds to the turn, above,
-            // leave that one out, and one that ran its red was something the model was never told.)
+            // (In a turn the one coming the other way or along the road it turns into, also when it should be stopping at its red: the
+            // seconds to the turn, above, leave that one out, and one that ran its red was something the model was never told.)
             float acrossM, acrossT, acrossNeed;
-            if (turning ? plan.turn < 0 && !plan.round && AcrossTheTurn(s, out acrossM, out acrossT, out acrossNeed) : Autopilot.FromTheSide(s.ego, r, s.traffic.everything, out acrossM, out acrossT, out acrossNeed))
+            if (turning ? !plan.round && AcrossTheTurn(s, out acrossM, out acrossT, out acrossNeed) : Autopilot.FromTheSide(s.ego, r, s.traffic.everything, out acrossM, out acrossT, out acrossNeed))
             { f[78] = Mathf.Min(acrossM / 20f, 2f); f[79] = acrossT / 1.5f; f[80] = Mathf.Min(acrossNeed / 5f, 2f); }
             if (s.StandingAhead(out float room)) f[77] = Mathf.Clamp(room / 20f, 0f, 2f);
             if (zebra < 60f) f[49] = At(zebra);
@@ -392,7 +404,7 @@ namespace OctoDrive
                     if (ah <= 0f || ah > 22f) continue;
                     float rl = n.Heading - e.heading, sd = -ox * cos + oz * sin;
                     float across = n.halfL * Mathf.Abs(Mathf.Sin(rl)) + n.halfW * Mathf.Abs(Mathf.Cos(rl));
-                    if (Mathf.Abs(sd) > World.CAR_HALF_W + across + 0.25f) continue;
+                    if (Mathf.Abs(sd) > World.CAR_HALF_W + across + 0.25f || turning && Autopilot.ComesBy(e, plan, n)) continue;
                     least = Mathf.Min(least, ah - World.CAR_HALF_L - (n.halfL * Mathf.Abs(Mathf.Cos(rl)) + n.halfW * Mathf.Abs(Mathf.Sin(rl))));
                 }
                 if (!float.IsInfinity(least)) { f[58] = Need(v, Mathf.Max(0f, least) + 0.4f); f[59] = Mathf.Clamp01(1f - least / 6f); }
