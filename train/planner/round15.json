@@ -1,0 +1,174 @@
+{
+ "note": "Round 15, written by hand from data/planner/session_2026-12-29 (r15_notes.txt, scenes_*.txt, ex_*, ways_*.txt). Lessons on builds 132 and 133, measured on 132; 15p on 134 (the same simulation).",
+ "cols": [
+  "otopilot",
+  "13h (oyunda)",
+  "15a",
+  "15b",
+  "15c",
+  "15d",
+  "15p (dördü birden)"
+ ],
+ "limits": [
+  [
+   "Dönerken yandan kırmızıda geçen araç (416): en çok 6 değme, 1 çarpma",
+   "3 (0)",
+   "<b>25 (11)</b>",
+   "5 (1)",
+   "<b>8 (5)</b>",
+   "<b>13 (3)</b>",
+   "<b>10 (1)</b>",
+   "<b>7 (5)</b>"
+  ],
+  [
+   "Yandan kırmızıda geçen, derste olmayan hız ve zaman (832): en çok 26",
+   "0",
+   "<b>52</b>",
+   "7",
+   "10",
+   "10",
+   "11",
+   "6"
+  ],
+  [
+   "Dönülen yolda duran kuyruk (208): en çok 2",
+   "0",
+   "<b>22</b>",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Yanında dönen uzun araç (208): 0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Duran aracın yanından geçiş (208): en çok 1 değme",
+   "–",
+   "<b>3</b>",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Şerit sonunda birleşme (208): geçemeyen en çok 3, çarpma en çok 2, yayaya 0",
+   "0 (0)",
+   "1 (0)",
+   "0 (0)",
+   "<b>14 (15), 2'si yayaya</b>",
+   "3 (0)",
+   "<b>5 (0)</b>",
+   "3 (0)"
+  ],
+  [
+   "Geç sağ dönüşte 1 m'den yakın (104): en çok 8",
+   "–",
+   "6",
+   "4",
+   "3",
+   "<b>9</b>",
+   "5",
+   "6"
+  ],
+  [
+   "Karşıdan kırmızıda gelen + geçitte yaya (104): yayaya 0, araca en çok 29",
+   "–",
+   "27 (3)",
+   "5 (1)",
+   "3 (0)",
+   "3 (1)",
+   "4 (3)",
+   "3 (1)"
+  ],
+  [
+   "Koşan çocuk, durmaya 0,5 m'den çok yer var (yaklaşık 243): en çok 2",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Koşan çocuk, durmaya 0,5 m'den az yer var: en çok 5, en hızlı 2,0 m/s (yalnız 15p için; 15a–15d görüldükten sonra, 15p'den önce yazıldı)",
+   "13'te 0",
+   "15'te 3",
+   "15'te 3",
+   "19'da 4",
+   "17'de 4 (2,1 m/s)",
+   "18'de 6",
+   "14'te 4"
+  ],
+  [
+   "Sınav, form 0–9, tek başına: en az 8 geçen, ortalama en az 98",
+   "–",
+   "9 (98,9)",
+   "10 (100)",
+   "10 (99,9)",
+   "10 (98,6)",
+   "8 (98,6)",
+   "10 (99,9)"
+  ],
+  [
+   "Güvenlik şoförüyle 32 sürüş (yaklaşık 35 km): müdahale en çok 35",
+   "15",
+   "27",
+   "<b>36</b>",
+   "33",
+   "29",
+   "<b>36</b>",
+   "30"
+  ],
+  [
+   "Tek başına 16 sürüş (yaklaşık 21 km): şeritten taşma en çok 1",
+   "0",
+   "0",
+   "<b>2</b>",
+   "1",
+   "0",
+   "0",
+   "0"
+  ]
+ ],
+ "side": [
+  [
+   "Gaz–fren gidip gelmesi, km'de",
+   "4,8",
+   "5,7",
+   "5,0",
+   "5,7",
+   "4,9",
+   "4,4",
+   "4,9"
+  ],
+  [
+   "Planlanan dönüşlerin yapılamayanı (yama öncesi %21)",
+   "%13",
+   "%12",
+   "%8",
+   "%10",
+   "%9",
+   "%10",
+   "%10"
+  ]
+ ],
+ "not": [
+  "Hiçbir yeni model, hiç bakılmamış sürüşlerde denenmedi. Sınırları tutan olmadığı için 48 sürüşlük küme (11500–11547) ve yeni tohumlu sahneler hiç açılmadı; 16. tura kaldı.",
+  "15p bu sahnelere üçüncü bakış: iyi sayıları biraz iyimserdir.",
+  "Dört eğitim aynı ayarla yapıldı ama 15c ve 15d'nin dersleri fazladır. Satır satır farkın ne kadarının ders, ne kadarının şans olduğu yalnız çiftlerin içinde okunur (15a ile 15b, 15c ile 15d).",
+  "Dönen uzun araç artık dönmeden önce yanına bakıyor: trafik de bir parça kolaylaştı. Bu turun tek başına sürüş sayıları 14. turunkilerle yan yana konmaz.",
+  "Pedalı yumuşatmak denendi, fark şans payı içindeydi ve yol %3–7 kısaldı; geri alındı.",
+  "Oyunla eşlik: 40 saniyelik üç sürüşün ikisi baştan sona birebir aynı, üçüncüsü 17 saniye aynı, sonra küçük farklar. Oyunda kaydedilen 95 saniyede (13h, gündüz, gece, yağmur) müdahale, kaza ve değme 0; bu bir ölçüm değil."
+ ]
+}

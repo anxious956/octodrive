@@ -62,6 +62,12 @@ değişmezse testler kırmızı yanıyor. Bundan önceki bütün sayılar, otopi
 karşılaştırılmaz. Unity ile aynı üç sürüş yapıldı (40'ar saniye, model sürerken): biri baştan sona aynı, ikisi 17–24 saniye aynı,
 sonra küçük farklar (en çok 9 cm).
 
+**15. tur (29 Aralık 2026): dört model ve dördünün ortak kararı (15p) ölçüldü, sınırların hepsini tutan yok, 13h kalıyor.** (`train/planner/round15.json`, `report.html`)
+15p tek satırda takıldı: dönerken yandan kırmızıda geçen araç, 416'da 7 değme, 5 çarpma (sınır 6 ve 1; 13h 25 ve 11, otopilot 3 ve 0). Kazanç, dört modelde de aynı yönde: derste olmayan
+hız ve zamanda yandan gelene değme 832'de 52'den 6–11'e, dönülen yoldaki kuyruğa değme 208'de 22'den 0'a. Aynı ders ve ayarla iki eğitim çok farklı çıkabiliyor (15a şerit sonunda 0 çarpma, 15b 15).
+Hiç bakılmamış sürüşlere (11500–11547) ve yeni tohumlu sahnelere (CROSS 12104–12207, MERGE 8208–8415, dilim 62532–63363, DART 64000–64399, QUEUE 16208–16415, TAIL 17208–17415) dokunulmadı.
+Birden çok modeli birlikte sürdürmek: `tools/plan_panel.py`, tek dosya (OPL2), araba cevapların ortancasını yapar; oyun da okur.
+
 **14. tur (29 Aralık 2026): dört yeni modelin hiçbiri oyuna girmedi, 13h kalıyor.** Yazılı sınırların hepsini tutan olmadı (`train/planner/round14.json`, `report.html`): 14 karşıdan gelen
 ve yaya birlikteyken araca değmede (22, sınır 5), 14b ve 14bh dönerken yandan gelene değmede (13 ve 14, sınır 6), 14h birleşmede takılmada (4, 13h 1). 13h de bu sınırları tutmuyor.
 **13h'nin değmeler de sayılınca gerçek oranı**: tek başına, görülmemiş 48 sürüşte (11400–11447, yeni şehir) 280,6 km'de 6 ciddi hata; otopilot 302,4 km'de 1. Aşağıdaki
@@ -251,6 +257,15 @@ hepsi aynı son derlemeyle ölçüldü):
   henüz görülmedi, yalnız Unity'siz derlendi.
 - **Bilinen sınır, görüş**: araba ve motosiklet her havada 120 m'den görülüyor. Test ortamında gece ve yağmurda oyundakinden çok yaya var.
 - **Bilinen sınır, araya giren motosiklet** (açık): göbek kuyruğunda, arkada siren varken şeritlerin arasından geçen motosiklet bizim şeride kaydı, 10 km/h ile çarpıldı (11202). Trafiğin hatası; 15. turda.
+- **15. turda yapılanlar** (2d86ec2 ve sonrası): kuyruğa çarpma (araba dönüşte gövdesinin gerçekten çizdiği yaya bakıyor: `QUEUETEST` 82'den 0'a), dönen uzun araç (dönmeden önce yanına
+  bakıyor: `TAILTEST` 16'dan 0'a), vazgeçilen dönüş yaması (%21'den %13'e), iki tohumla eğitim, şerit sonu dersi. Görüntü: gündüz pozlaması ve kaldırım, uzak dağ, yeşil lamba, gece arkaya vuran far.
+  Denenip geri alınan: pedalı yumuşatmak (fark yok, yol %3–7 kısa). Yeniden üretilemeyen: direğe giren kamera (10 dakikada en yakın direk 1,9 m).
+- **16. tur listesi**:
+  - Model, ilk iş: yandan kırmızıda geçen araç dönerken (`cross.sh`; dört eğitimin üçü ve 15p burada takıldı) ve durmaya yarım metreden az yer varken koşan çocuk (13h 15'te 3, otopilot 13'te 0).
+    Önce sebep: 15p'nin çarptığı vakalarda otopilotun cevabı ile modelinki yan yana.
+  - Şerit sonunda motosikletlerin arasında bekleyip kalma (15p 208'de 3).
+  - Sınırlar: her satırda paylı, seçim yeni tohumlarda; sınır yazılmadan önce her sütun 13h ve otopilotla bir kez okunacak (bu turda (p) kuralı 13h'yi de eliyordu, sonra fark edildi).
+  - Aşağıdaki listeden kalanlar: uzun beklemede sağa dönmek, göbekte üst üste binen araçlar, güvenlik şoförünün payını yolla ölçmek, ışınlanmayı kaldırmak, tek tip araba gövdesi (indirme için kullanıcının onayı).
 - **15. tur listesi** (14. turun kaydı 29 Aralık'ta d61c793 ile başladı; otopilot o noktada donduruldu):
   - Gaz–fren kıpırtısı (3 m/s üstünde, 4 sn içinde iki kez yön değiştiren ivme; `JOLTS` satırı): aynı 15 sürüşte otopilot km'de 4,1, 13h 5,2.
     Çoğu öğretmenin kendisinden geliyor: önce otopilotun pedalı yumuşatılacak. Bir kısmı trafikte olağandır, sıfır beklenmez.

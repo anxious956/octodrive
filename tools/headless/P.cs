@@ -197,6 +197,7 @@ class P {
   static void MergeTest() {
     Traffic.WithBuses = false; Walkers.WithAnimals = false; Traffic.WithEmergency = false;
     var q = Environment.GetEnvironmentVariable("MERGETEST").Split(','); int n = int.Parse(q[0]), first = q.Length > 1 ? int.Parse(q[1]) : 8000; bool dbg = Environment.GetEnvironmentVariable("TDBG") != null; string drv = Environment.GetEnvironmentVariable("TDRV") ?? "auto"; var net = drv == "model" ? LoadPlanner() : new PlannerNet();
+    string rec = Environment.GetEnvironmentVariable("TREC"); using var bw = rec != null ? new System.IO.BinaryWriter(System.IO.File.Create(rec)) : null; var feats = new float[Scene.N]; int rows = 0; // (for teaching)
     var ran = new int[4]; var thr = new int[4]; var tch = new int[4]; var crs = new int[4]; var kicked = new int[4]; float most = 0f; int locks = 0;
     for (int c = first; c < first + n; c++) {
       uint seed = (uint)c; var s = new Simulation(seed * 747796405u + 2891336453u | 1u, seed * 2654435761u | 1u); City(s);
@@ -220,6 +221,9 @@ class P {
       s.modelStops = s.modelSigns = s.modelRound = true; s.modelDrives = drv != "auto"; s.modelAlone = drv != "auto";
       for (int f = 0; f < 60 * 90; f++) {
         if (drv != "auto" && net.Due(s)) { s.modelCommand = drv == "model" ? net.Drive(s) : s.expertCommand; s.modelStamp = s.time; }
+        // For teaching, pushed off its line now and then: a driver alone gets there by its own small errors, the autopilot never does.
+        if (bw != null && f > 0 && f % 240 == 0 && s.ego.v > 1.5f && rnd.Next(2) == 0) s.ego.heading += R(3f, 7f) * Mathf.Deg2Rad * (rnd.Next(2) * 2 - 1);
+        if (bw != null && f % 12 == 0 && f > 0 && !s.expertCommand.reverse) { Scene.Features(s, feats); foreach (float y in feats) bw.Write(y); bw.Write(s.expertCommand.steer); bw.Write(s.expertCommand.accel); bw.Write(s.ExpertOnly() != null ? 3f : drv == "auto" ? 0f : 1f); rows++; }
         Go(s);
         still = s.ego.v < 0.1f ? still + 1f / 60f : 0f; if (still > worst) { worst = still; if (still > 20f && why == "") why = WhyStands(s); }
         if (!kick && s.route.Changing) { kick = true; bool any = false; foreach (var o in mine) if (o.Moto && o.v < 0.3f && o.lane == 1) { float g = (s.route.Along(s.ego.x, s.ego.z) - o.s) * dir; if (g > 0f && g < 8f) { o.v = 2.5f; any = true; } } if (any) kicked[kind]++; }
@@ -230,6 +234,7 @@ class P {
       if (!through && dbg) { foreach (var o in mine) Console.WriteLine(FormattableString.Invariant($"   its: kind {o.kind} {Round.Along(o.axis, o.road, o.dir, o.s):0.0} m before the middle, lane {o.lane} laneT {o.laneT:0.0} v {o.v:0.0} split {o.split:0.0} turn {o.turn} for {o.plannedFor} goAt {o.goAt} mergeWait {o.mergeWait} halfL {o.halfL:0.0}")); Near(s); }
       if (!through || s.touches > t0 || s.crashes > c0 || worst > 45f) Console.WriteLine($"MERGE case {c} kind {kind}: {(through ? "through" : "NOT through")} touches {s.touches - t0} {(s.touches > t0 ? s.lastTouchWhat : "")} crashes {s.crashes - c0} longest stand {worst:0} s; {why}");
     }
+    if (bw != null) Console.WriteLine($"TREC {rows} rows of {Scene.N}+3 to {rec}");
     string[] name = { "ego comes over, cars", "ego comes over, motorcycles", "ego goes on, cars", "ego goes on, motorcycles" };
     for (int i = 0; i < 4; i++) Console.WriteLine($"MERGETEST {i} {ran[i]} {thr[i]} {tch[i]} {crs[i]} {kicked[i]} | {name[i]}: cases, through, touches, crashes, a motorcycle set off behind it as it moved over; longest stand {most:0} s");
   }

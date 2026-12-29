@@ -11,6 +11,8 @@ Shader "OctoDrive/Blue Sky"
         [NoScaleOffset] _Tex ("Cubemap (HDR)", Cube) = "grey" {}
         _Zenith ("Overhead colour shift", Color) = (0.54, 0.60, 1.0, 1)
         _ClearSky ("Clear blue gradient", Range(0, 1)) = 0.5
+        _Hills ("Far hills paled by the air", Range(0, 1)) = 1
+        _Far ("Their colour", Color) = (0.76, 0.80, 0.86, 1)
     }
     SubShader
     {
@@ -30,6 +32,8 @@ Shader "OctoDrive/Blue Sky"
             float _Rotation;
             half4 _Zenith;
             half _ClearSky;
+            half _Hills;
+            half4 _Far;
 
             float3 RotateAroundY(float3 v, float degrees)
             {
@@ -71,6 +75,14 @@ Shader "OctoDrive/Blue Sky"
                 half lum = dot(c, half3(0.2126, 0.7152, 0.0722));
                 half3 clear = grad * (lum / dot(horizon, half3(0.2126, 0.7152, 0.0722)));
                 c = lerp(c, clear, smoothstep(0.07, 0.16, up) * _ClearSky);
+                // The photo's hills are wooded and in the shade: from a street they stood over the city as black walls. Air pales what is
+                // far away: whatever is much darker than the sky there goes most of the way to the horizon's colour, less so higher up.
+                half l2 = dot(c, half3(0.2126, 0.7152, 0.0722));
+                // (Never darker than that, rather than mixed by how dark it is: mixed, the ridge's own half-dark edge stayed as a blue outline.)
+                // Only what is darker than the hills are to be: the blue of the sky above them is brighter, and stays.
+                half3 far = _Far.rgb * (0.40 + 1.6 * min(l2, 0.14));
+                half lf = dot(far, half3(0.2126, 0.7152, 0.0722));
+                c = lerp(c, far, _Hills * saturate((lf - l2) / (0.25 * lf)) * (1 - smoothstep(0.30, 0.55, up)));
                 return half4(c, 1);
             }
             ENDCG

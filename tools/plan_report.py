@@ -259,6 +259,24 @@ def round13():
     return "".join(p)
 
 
+def round15():
+    """Round 15, from train/planner/round15.json: four models and the panel of the four, none held the limits written beforehand, so 13h stays."""
+    f = out / "round15.json"
+    if not f.exists():
+        return ""
+    j = json.loads(f.read_text(encoding="utf-8"))
+    return ("<h2>15. tur: yeni modeller tehlikede çok daha iyi, ama sınırların hepsini tutan yok; oyunda 13h kalıyor</h2>"
+            "<p class='note'>15a ve 15b aynı derslerle, yalnız şansları (tohum) farklı eğitildi; tutmadılar. 15b, şeridi biterken yan şerit doluysa beklemek yerine direksiyonu oraya kırıyordu; o sahnenin dersi eklendi, "
+            "15c ve 15d eğitildi; onlar da tutmadı. 15p üçüncü ve son deneme: dördü birden cevap verir, araba cevapların ortancasını yapar. Bir satırda takıldı. "
+            "Sınırlar sonuçlardan önce yazıldı, tutmayan kalın. <b>13h de bu sınırların dördünü tutmuyor</b>: sınır «ondan iyi» değil, «yeterince iyi» demek.</p>"
+            "<p class='note'><b>Durmaya yarım metreden az yeri kalmışken koşan çocuğa değiyorlar: 13h 15'te 3, 15p 14'te 4; otopilot 13'te 0.</b> Yani kaçınılabilir. 16. turda modelin ilk işi bu ve yandan gelen araç.</p>"
+            + table(["Yazılı sınır; ayraçta çarpma"] + j["cols"], j["limits"])
+            + "<p class='note' style='margin-top:10px'><b>Tek bir eğitimin sonucu ne kadar oynuyor:</b> 15a ile 15b aynı ayar ve aynı ders. Birinde şerit sonunda 0 çarpma, öbüründe 15; yandan gelende 5 ile 8; müdahalede 36 ile 33. "
+              "15a iki sınırı birer fazlayla aştı (müdahale 36, sınır 35; taşma 2, sınır 1). Buna karşılık ikinci ve üçüncü satırdaki iyileşme dördünde de aynı yönde: o, şans değil, derslerin kazancı.</p>"
+            + table(["Yan yana, sınır değil"] + j["cols"], j["side"])
+            + "<h2>15. tur neyi söylemiyor</h2><ul>" + "".join(f"<li>{x}</li>" for x in j["not"]) + "</ul>")
+
+
 def round14():
     """Round 14, from train/planner/round14.json: none of its four models held the limits written beforehand, so 13h stays; and 13h's own rate with touches counted."""
     f = out / "round14.json"
@@ -314,6 +332,7 @@ def page(c):
                      f'<div class="tile"><div class="k">Direksiyon modeldeydi (28 Aralık, eski şehir)</div><div class="v">%{last["share"]}</div><div class="s">kalanında güvenlik şoförü sürdü</div></div>'
                      f'<div class="tile"><div class="k">Öğrendiği sürüş (tur 13h, eski şehirde)</div><div class="v">{rows_taught / 5 / 60:.0f} dk</div><div class="s">{num(rows_taught)} an (saniyede 5), eğitimi {num(kept.get("taught", {}).get("seconds", 0))} sn</div></div>'
                      '</div>')
+        parts.append(round15())
         parts.append(round14())
         parts.append(round13())
         none, echo = c.get("none"), c.get("echo")
@@ -423,7 +442,7 @@ code { background: var(--panel); padding: 1px 5px; border-radius: 4px; }
 <tr><th>Model</th><td>gaz, fren, direksiyon</td></tr>
 <tr><th>Rota kodu</th><td>hangi yoldan ve hangi şeritten gidileceği, ne zaman şerit değiştirileceği, dönüşün çizgisi</td></tr>
 <tr><th>Otopilot</th><td>birinin yolundan çekilmek için geri gitmek; müdahale sayılmaz, ayrıca sayılır</td></tr></table>
-<p class="note">Bütün sayılar oyunun koduyla, Unity'siz denemelerden: aynı trafik, aynı fizik kodu; oyunun içinde yalnız 95 saniyelik bir sürüş izlendi. Baştaki kutu ve 14. tur yeni şehirden (29 Aralık); 13. tur ve öncesi eski şehirden, orada ayrıca yazıyor. Model de otopilot da otobüsün arkasındaki aracı görüyor (yayaları görmüyor): gerçek bir arabada olmayan bir bilgi.</p>
+<p class="note">Bütün sayılar oyunun koduyla, Unity'siz denemelerden: aynı trafik, aynı fizik kodu; oyunun içinde yalnız 95 saniyelik bir sürüş izlendi. Baştaki kutu, 14. ve 15. tur yeni şehirden (29 Aralık); 13. tur ve öncesi eski şehirden, orada ayrıca yazıyor. Model de otopilot da otobüsün arkasındaki aracı görüyor (yayaları görmüyor): gerçek bir arabada olmayan bir bilgi.</p>
 <p class="note">Bu model kamera resmine bakmaz; arabanın algıladığını 81 sayı olarak alır (yolun kıvrımı, öndeki araç, ışık, levha, yayalar, dur komutu; her biri için ne kadar sert fren gerektiği) ve direksiyonla pedalı verir. Unity gerekmeden öğrenir ve denenir. Otopilot güvenlik şoförüdür: model yanlış yapınca direksiyonu alır, bu bir müdahale sayılır. Sayılar otopilotun kendi kurallarıyla hazırlanır; rota, şerit değiştirme kararı ve dönüşe ya da ana yola ne zaman çıkılacağı da simülasyonundur. Model bunları uygulamayı öğrenir: ne kadar gaz, ne kadar fren, ne kadar direksiyon. Siren şimdilik otopilotun işi.</p>
 """ + "\n".join(parts) + "\n</main></body></html>\n"
 

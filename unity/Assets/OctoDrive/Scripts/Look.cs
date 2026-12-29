@@ -59,6 +59,8 @@ namespace OctoDrive
             m = Resources.Load<Material>(Folder + "/" + name);
             if (m == null) m = Make(name);
             else Restore(m);
+            // (The saved one is from before: at 3.5 the green clipped with the blue behind it, and the lamp came out cyan.)
+            if (name == "LampGreen") m.SetColor("_EmissionColor", new Color(0.02f, 1f, 0.17f) * 2.3f);
             cache[name] = m;
             return m;
         }
@@ -139,7 +141,7 @@ namespace OctoDrive
                 case "LampOn": return Glow(name, new Color(1f, 0.93f, 0.78f), 3f);
                 case "LampRed": return Glow(name, new Color(1f, 0.04f, 0.02f), 3.5f);
                 case "LampYellow": return Glow(name, new Color(1f, 0.55f, 0.02f), 3.5f);
-                case "LampGreen": return Glow(name, new Color(0.05f, 1f, 0.35f), 3.5f);
+                case "LampGreen": return Glow(name, new Color(0.02f, 1f, 0.17f), 2.3f);
                 case "LampOff": return Solid(name, new Color(0.05f, 0.05f, 0.05f), 0.9f);
                 case "Glass": return Solid(name, new Color(0.03f, 0.04f, 0.05f), 0.95f, 0.2f);
                 case "Tyre": return Solid(name, new Color(0.035f, 0.035f, 0.037f), 0.35f);

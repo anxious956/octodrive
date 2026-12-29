@@ -466,10 +466,27 @@ namespace OctoDrive
         readonly List<(int n, int m, float[] w, float[] b)> layers = new List<(int, int, float[], float[])>();
         float[] a = new float[0], c = new float[0];
         readonly float[] feat = new float[Scene.N];
-        public int Inputs => layers.Count > 0 ? layers[0].n : 0;
+        public int Inputs => panel != null ? panel[0].Inputs : layers.Count > 0 ? layers[0].n : 0;
+
+        /// <summary>A panel: several models taught alike but for their luck (tools/plan_panel.py), and the car does the middle of what
+        /// they answer. Each goes wrong now and then in places of its own, where the others do not.</summary>
+        PlannerNet[] panel; float[] wheels, pedals;
+        public int Members => panel == null ? 1 : panel.Length;
 
         public static PlannerNet Load(byte[] bytes)
         {
+            if (bytes != null && bytes.Length > 8 && bytes[0] == 'O' && bytes[1] == 'P' && bytes[2] == 'L' && bytes[3] == '2')
+            {
+                int from = 8, members = System.BitConverter.ToInt32(bytes, 4); if (members < 1 || members > 16) return null;
+                var all = new PlannerNet { panel = new PlannerNet[members], wheels = new float[members], pedals = new float[members] };
+                for (int k = 0; k < members; k++)
+                {
+                    int size = System.BitConverter.ToInt32(bytes, from); from += 4; if (size < 8 || from + size > bytes.Length) return null;
+                    var one = new byte[size]; System.Buffer.BlockCopy(bytes, from, one, 0, size); from += size;
+                    if ((all.panel[k] = Load(one)) == null) return null;
+                }
+                return all;
+            }
             if (bytes == null || bytes.Length < 8 || bytes[0] != 'O' || bytes[1] != 'P' || bytes[2] != 'L' || bytes[3] != '1') return null;
             var net = new PlannerNet(); int at = 4;
             int count = System.BitConverter.ToInt32(bytes, at); at += 4;
@@ -485,8 +502,16 @@ namespace OctoDrive
             return net.Inputs >= 74 && net.Inputs <= Scene.N ? net : null;
         }
 
+        /// <summary>The middle one; of an even number, halfway between the two in the middle.</summary>
+        static float Middle(float[] v) { System.Array.Sort(v); int h = v.Length / 2; return v.Length % 2 == 1 ? v[h] : (v[h - 1] + v[h]) / 2f; }
+
         public Command Run(float[] x)
         {
+            if (panel != null)
+            {
+                for (int k = 0; k < panel.Length; k++) { var one = panel[k].Run(x); wheels[k] = one.steer; pedals[k] = one.accel; }
+                return new Command { steer = Middle(wheels), accel = Middle(pedals) };
+            }
             float[] cur = x;
             for (int l = 0; l < layers.Count; l++)
             {

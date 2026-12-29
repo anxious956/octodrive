@@ -50,7 +50,7 @@ namespace OctoDrive
                     // A clear-day sun 40 degrees up, across the streets: sunlit to shade about 3 to 1.
                     sunAngles = new Vector3(40f, -22f, 0f), sun = new Color(1f, 0.91f, 0.78f), sunPower = 3.0f, // about 5200 K
                     skyTint = new Color(0.52f, 0.60f, 0.72f), skyExposure = 1.15f, atmosphere = 1.05f,
-                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.1f, exposure = -0.45f,
+                    fog = new Color(0.70f, 0.76f, 0.84f), fogDensity = 0.0028f, ambient = 1.1f, exposure = -0.6f,
                     windows = 0.002f, lamps = 0.5f, wet = 0f,
                 };
             }
@@ -428,6 +428,9 @@ namespace OctoDrive
                 if (mood == Mood.Night) { hc = new Color(0.62f, 0.44f, 0.32f); hc.a = 1f; }
                 haze.SetColor("_BaseColor", hc);
             }
+            // The pavement in the noon sun burnt out to white, its slabs gone: darker stone by day (the lamps at night need it as it was).
+            float stone = mood == Mood.Day ? 0.77f : mood == Mood.Sunset ? 0.9f : 1f;
+            Look.Get("Curb").SetColor("_BaseColor", new Color(0.62f, 0.62f, 0.60f, 1f) * new Color(stone, stone, stone, 1f));
             RenderSettings.ambientIntensity = p.ambient;
             if (mood == Mood.Day)
             {
@@ -480,7 +483,7 @@ namespace OctoDrive
             // Tail lamps lit with the headlights, bright enough to bloom; brake lamps twice as bright again.
             Look.Get("Taillight").SetColor("_EmissionColor", Look.TAIL * (p.lights ? 4f : 0.6f));
             Look.Get("BrakeOn").SetColor("_EmissionColor", Look.BRAKE * (p.lights ? 9f : 6f));
-            foreach (var l in carLights) { l.enabled = p.lights; l.intensity = 260f; }
+            foreach (var l in carLights) { l.enabled = p.lights; l.intensity = CAR_LAMP; }
 
             // Wet roads are darker and shine like a mirror.
             var asphalt = Look.Get("Asphalt");
@@ -489,7 +492,7 @@ namespace OctoDrive
             asphalt.SetFloat("_BumpScale", Mathf.Lerp(0.04f, 0.18f, p.wet)); // dry: a flat matte surface, the ripples read as water
             foreach (var m in RoadCopies) if (m != null) m.SetFloat("_Smoothness", Mathf.Lerp(0.06f, 0.82f, p.wet));
             var pavement = Look.Get("Concrete");
-            pavement.SetColor("_BaseColor", Color.Lerp(new Color(0.8f, 0.8f, 0.8f), new Color(0.55f, 0.55f, 0.57f), p.wet)); // pale slabs burn out in full sun
+            pavement.SetColor("_BaseColor", Color.Lerp(new Color(0.8f * stone, 0.8f * stone, 0.8f * stone), new Color(0.55f, 0.55f, 0.57f), p.wet)); // pale slabs burn out in full sun
             pavement.SetFloat("_Smoothness", Mathf.Lerp(0.18f, 0.7f, p.wet));
 
             foreach (var l in streetLights) { l.enabled = p.lights; l.range = LampRange; l.intensity = mood == Mood.Sunset ? 45f : mood == Mood.Night ? LampPower : 110f; }
@@ -539,6 +542,7 @@ namespace OctoDrive
             if (changed) rain.SetParticles(drops, n);
         }
 
+        const float CAR_LAMP = 260f;
         public void Follow(Vector3 camera, Vector3 car, float dt, bool now)
         {
             if (streetLights[0].enabled)
@@ -564,6 +568,15 @@ namespace OctoDrive
                     if (on) carLights[i].transform.SetPositionAndRotation(
                         World.ToUnity(tc.x + Mathf.Sin(tc.heading) * (tc.halfL - 0.1f), 0.66f, tc.z + Mathf.Cos(tc.heading) * (tc.halfL - 0.1f)),
                         World.Yaw(tc.heading) * Quaternion.Euler(5f, 0f, 0f));
+                    // Close behind something, a dipped beam meets it low down and spreads; one spot of light at bumper height burnt the ego's
+                    // whole tail white from 3 m. Dimmer the nearer the ego stands in front of it.
+                    if (on)
+                    {
+                        var lamp = carLights[i].transform; Vector3 to = car - lamp.position; to.y = 0f;
+                        float ahead = Vector3.Dot(to, lamp.forward), side = Mathf.Abs(Vector3.Dot(to, lamp.right)), gap = ahead - World.CAR_HALF_L;
+                        float near = ahead > 0f && side < 3.5f ? Mathf.Clamp01(gap / 14f) : 1f;
+                        carLights[i].intensity = CAR_LAMP * Mathf.Lerp(0.06f, 1f, near * near);
+                    }
                 }
             }
 

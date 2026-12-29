@@ -134,3 +134,7 @@ Unity başka yerde kuruluysa: `dotnet build -p:UnityManaged="...\\Editor\\Data\\
   vehicle turning right beside the car). `SWEEPTURN=0`, `TAILLOOK=0`: as it was before either was looked at.
 - `jolts.sh <build> [weights]`: gas and brake by turns, a kilometre; `JWHY=1` with `KEEP=<file>`: what was asked of the pedal before each.
 - `SIDETEST` with `SWIDER=lesson` (any speed and timing but a slice kept out of the lessons) or `SWIDER=slice` (only that slice, to measure).
+- `MERGETEST` with `TREC=<file>` records lessons at the lane's end (pushed 3 to 7 degrees off its line now and then).
+- `python tools/plan_panel.py out.bytes a.bytes b.bytes ...`: several models in one file; the car does the middle of their answers.
+- `jolts.sh` also prints how often the car left its lane at speed (OVERRUN) and how many planned turns were given up.
+- Unity `Video.ModelDrive` with `DRIVEFRAMES=123,464`: the same drive, only these pictures (Captures/drive_try), for trying a light.

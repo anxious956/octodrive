@@ -75,6 +75,9 @@ namespace OctoDrive.EditorTools
             sim.NextAiMode(); sim.NextAiMode();
             string dir = Path.Combine("Captures", "drive");
             Directory.CreateDirectory(dir);
+            // DRIVEFRAMES=123,464: the same drive, but only these pictures (into drive_try), for trying a light.
+            string some = System.Environment.GetEnvironmentVariable("DRIVEFRAMES"); var only = string.IsNullOrEmpty(some) ? null : new System.Collections.Generic.HashSet<string>(some.Split(','));
+            if (only != null) { dir = Path.Combine("Captures", "drive_try"); Directory.CreateDirectory(dir); }
             foreach (var old in Directory.GetFiles(dir, "frame_*.jpg")) File.Delete(old);
             var main = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -94,11 +97,12 @@ namespace OctoDrive.EditorTools
                     }
                     sim.Sync(false, 1f / 15f); sim.weather.StepEffects(1f / 15f);
                     if (f % 8 == 0) log.AppendLine(string.Format(ci, "{0:00000} {1:0.0} s {2} {3:0.0} m/s {4} takeovers {5} crashes {6} touches {7} at ({8:0},{9:0}) | {10} | {11}", frame, s.time, part.Item2, s.ego.v, s.ModelHasIt ? "model" : "autopilot", s.takeovers, s.crashes, s.touches, s.ego.x, s.ego.z, sim.display.Status, sim.display.SeenLine));
-                    Render(sim, main, tex, Path.Combine(dir, $"frame_{frame++:00000}.jpg"));
+                    if (only == null || only.Contains(frame.ToString())) Render(sim, main, tex, Path.Combine(dir, $"frame_{frame:00000}.jpg"));
+                    frame++;
                 }
             }
             main.Release();
-            File.WriteAllText(Path.Combine("Captures", "drive.txt"), log.ToString());
+            File.WriteAllText(Path.Combine("Captures", only == null ? "drive.txt" : "drive_try.txt"), log.ToString());
             Debug.Log($"OctoDrive model drive: {frame} frames");
         }
 
