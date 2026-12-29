@@ -51,11 +51,11 @@
    "0"
   ],
   [
-   "Duran aracın yanından geçiş (208): en çok 1 değme",
+   "Duran aracın yanından geçiş (208): en çok 1 değme; geçemeyen en çok 1, ayrıca yazılı",
    "–",
-   "<b>3</b>",
+   "<b>3</b>, 2'si geçemedi",
    "0",
-   "0",
+   "0, 1'i geçemedi",
    "0",
    "0",
    "0"
@@ -82,7 +82,7 @@
   ],
   [
    "Karşıdan kırmızıda gelen + geçitte yaya (104): yayaya 0, araca en çok 29",
-   "–",
+   "5 (3)",
    "27 (3)",
    "5 (1)",
    "3 (0)",
@@ -103,12 +103,22 @@
   [
    "Koşan çocuk, durmaya 0,5 m'den az yer var: en çok 5, en hızlı 2,0 m/s (yalnız 15p için; 15a–15d görüldükten sonra, 15p'den önce yazıldı)",
    "13'te 0",
-   "15'te 3",
-   "15'te 3",
-   "19'da 4",
+   "15'te 3 (2,0 m/s)",
+   "15'te 3 (2,3 m/s)",
+   "19'da 4 (1,4 m/s)",
    "17'de 4 (2,1 m/s)",
-   "18'de 6",
-   "14'te 4"
+   "18'de 6 (2,0 m/s)",
+   "14'te 4 (1,6 m/s)"
+  ],
+  [
+   "Koşan çocuk, durulamayacak kadar yakında görünüyor: 13h'den en çok 2 fazla",
+   "144'te 15",
+   "143'te 9",
+   "142'de 6",
+   "135'te 8",
+   "141'de 8",
+   "139'da 7",
+   "141'de 11"
   ],
   [
    "Sınav, form 0–9, tek başına: en az 8 geçen, ortalama en az 98",
@@ -122,7 +132,7 @@
   ],
   [
    "Güvenlik şoförüyle 32 sürüş (yaklaşık 35 km): müdahale en çok 35",
-   "15",
+   "15*",
    "27",
    "<b>36</b>",
    "33",
@@ -161,9 +171,21 @@
    "%9",
    "%10",
    "%10"
+  ],
+  [
+   "Aynı 32 sürüşte gövdenin köşesi kaldırımın üstünde: kaç kez, en çok kaç cm",
+   "4 (15 cm)",
+   "3 (14 cm)",
+   "5 (8 cm)",
+   "5 (9 cm)",
+   "4 (16 cm)",
+   "4 (6 cm)",
+   "4 (7 cm)"
   ]
  ],
  "not": [
+  "* Müdahale satırında otopilotun 15'i: kendi cevabı, modelin sürdüğü yoldan ve aynı sıklıkta verilince. Yani 15'i modelin öğrenememesinden değil.",
+  "Kaldırıma çıkma için bu turda sınır yoktu. Görülen yerler hep aynı kavşağın sola dönüşü ve otopilot da çıkıyor: sebep modelden çok o dönüşün çizgisi. 16. turda çizgi düzeltilecek, sonra sınır konacak (10 cm üstü 0).",
   "Hiçbir yeni model, hiç bakılmamış sürüşlerde denenmedi. Sınırları tutan olmadığı için 48 sürüşlük küme (11500–11547) ve yeni tohumlu sahneler hiç açılmadı; 16. tura kaldı.",
   "15p bu sahnelere üçüncü bakış: iyi sayıları biraz iyimserdir.",
   "Dört eğitim aynı ayarla yapıldı ama 15c ve 15d'nin dersleri fazladır. Satır satır farkın ne kadarının ders, ne kadarının şans olduğu yalnız çiftlerin içinde okunur (15a ile 15b, 15c ile 15d).",

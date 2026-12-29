@@ -263,9 +263,13 @@ hepsi aynı son derlemeyle ölçüldü):
 - **16. tur listesi**:
   - Model, ilk iş: yandan kırmızıda geçen araç dönerken (`cross.sh`; dört eğitimin üçü ve 15p burada takıldı) ve durmaya yarım metreden az yer varken koşan çocuk (13h 15'te 3, otopilot 13'te 0).
     Önce sebep: 15p'nin çarptığı vakalarda otopilotun cevabı ile modelinki yan yana.
+    Sonra girdi mi, öğrenme mi: yalnız CROSS satırlarında küçük bir ağ, ayrılmış satırlarda ölçülür. Orada da öğrenemiyorsa bilgi 81 sayıda yok, ders değil girdi eklenir.
+  - Baştan yazılacak: kaç tohum, tek model mi panel mi, seçim kuralı. Sonuç görüldükten sonra birleştirme yok.
+  - Kaldırım: (227, 217) ve (227, 228) köşelerinde sola dönerken gövdenin köşesi kaldırımın üstüne çıkıyor; otopilot da (32 sürüşte 4 kez, en çok 15 cm). Önce dönüşün çizgisi, sonra sınır (10 cm üstü 0).
   - Şerit sonunda motosikletlerin arasında bekleyip kalma (15p 208'de 3).
   - Sınırlar: her satırda paylı, seçim yeni tohumlarda; sınır yazılmadan önce her sütun 13h ve otopilotla bir kez okunacak (bu turda (p) kuralı 13h'yi de eliyordu, sonra fark edildi).
   - Aşağıdaki listeden kalanlar: uzun beklemede sağa dönmek, göbekte üst üste binen araçlar, güvenlik şoförünün payını yolla ölçmek, ışınlanmayı kaldırmak, tek tip araba gövdesi (indirme için kullanıcının onayı).
+  - Görüntü: direk arabayla kameranın arasına girip görüntüyü bölüyor (kamera direğe değmiyor): araya giren saydamlaşsın ya da kamera dönüşün içine kaysın. Dağ düz tek renk: aşağısı sise karışsın, kenarı yumuşasın.
 - **15. tur listesi** (14. turun kaydı 29 Aralık'ta d61c793 ile başladı; otopilot o noktada donduruldu):
   - Gaz–fren kıpırtısı (3 m/s üstünde, 4 sn içinde iki kez yön değiştiren ivme; `JOLTS` satırı): aynı 15 sürüşte otopilot km'de 4,1, 13h 5,2.
     Çoğu öğretmenin kendisinden geliyor: önce otopilotun pedalı yumuşatılacak. Bir kısmı trafikte olağandır, sıfır beklenmez.
