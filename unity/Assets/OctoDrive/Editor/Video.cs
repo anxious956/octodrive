@@ -64,6 +64,44 @@ namespace OctoDrive.EditorTools
             Debug.Log($"OctoDrive video: {frame} frames in {Path.GetFullPath(dir)}");
         }
 
+        /// <summary>The trained model at the wheel in the game itself, from the start of the default drive (nothing picked): the I key pressed twice, then
+        /// 45 s by day, 25 s by night, 25 s of rain, the autopilot as safety driver as in play. Fifteen frames a second into Captures/drive, and a line every
+        /// half second in Captures/drive.txt: time, speed, who has the wheel, takeovers, crashes, touches, what the screen says.</summary>
+        public static void ModelDrive()
+        {
+            EditorSceneManager.OpenScene(Setup.ScenePath);
+            var sim = Object.FindAnyObjectByType<OctoDriveSim>();
+            sim.Init(11);
+            sim.NextAiMode(); sim.NextAiMode();
+            string dir = Path.Combine("Captures", "drive");
+            Directory.CreateDirectory(dir);
+            foreach (var old in Directory.GetFiles(dir, "frame_*.jpg")) File.Delete(old);
+            var main = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            var log = new System.Text.StringBuilder(); var ci = System.Globalization.CultureInfo.InvariantCulture;
+            var s = sim.sim; int frame = 0;
+            log.AppendLine($"mode {sim.aiMode}, planner {sim.planner != null}, camera model {sim.model != null}");
+            Render(sim, main, tex, null);
+            foreach (var part in new[] { (45f, Mood.Day), (25f, Mood.Night), (25f, Mood.Rain) })
+            {
+                sim.mood = part.Item2; sim.cameraMode = OctoDriveSim.CameraMode.Chase; sim.Sync(true);
+                for (int f = 0; f < Mathf.RoundToInt(part.Item1 * 15f); f++)
+                {
+                    for (int k = 0; k < 4; k++)
+                    {
+                        s.Step(1f / 60f);
+                        if (sim.planner != null && sim.planner.Due(s)) { s.modelCommand = sim.planner.Drive(s); s.modelStamp = s.time; }
+                    }
+                    sim.Sync(false, 1f / 15f); sim.weather.StepEffects(1f / 15f);
+                    if (f % 8 == 0) log.AppendLine(string.Format(ci, "{0:00000} {1:0.0} s {2} {3:0.0} m/s {4} takeovers {5} crashes {6} touches {7} at ({8:0},{9:0}) | {10} | {11}", frame, s.time, part.Item2, s.ego.v, s.ModelHasIt ? "model" : "autopilot", s.takeovers, s.crashes, s.touches, s.ego.x, s.ego.z, sim.display.Status, sim.display.SeenLine));
+                    Render(sim, main, tex, Path.Combine(dir, $"frame_{frame++:00000}.jpg"));
+                }
+            }
+            main.Release();
+            File.WriteAllText(Path.Combine("Captures", "drive.txt"), log.ToString());
+            Debug.Log($"OctoDrive model drive: {frame} frames");
+        }
+
         static void Render(OctoDriveSim sim, RenderTexture main, Texture2D tex, string path)
         {
             var cam = sim.mainCamera;

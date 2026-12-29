@@ -287,7 +287,7 @@
   ]
  ],
  "not": [
-  "Oyunun içinde, ekranda, henüz izlenmedi. Ama oyunla eşlik yeniden denendi: Unity 0 hatayla derledi; 40 saniyelik üç sürüşün ikisi baştan sona birebir aynı, üçüncüsü 17 saniye aynı, sonra en çok 9 cm fark.",
+  "Oyunun içinde yalnız bir kısa sürüş izlendi: varsayılan başlangıçtan 95 saniye (45 gündüz, 25 gece, 25 yağmur), güvenlik şoförüyle; müdahale 0, kaza 0, değme 0; ilk 2 saniyeyi otopilot sürdü. Bu bir ölçüm değil, çalıştığının gösterilmesi. Oyunla eşlik ayrıca denendi: Unity 0 hatayla derledi; 40 saniyelik üç sürüşün ikisi baştan sona birebir aynı, üçüncüsü 17 saniye aynı, sonra en çok 9 cm fark.",
   "Araba planladığı dönüşlerin %21'inden vazgeçiyor (otopilot, 16 sürüşte 120'de 25): yan şerit dolu ya da çizgiye 28 m kala karar veriyor. Hazır yama %11'e indiriyor (113'te 12), tam denenmedi; 15. turda.",
   "Araba sürüş sırasında başka yere konuyor: şehirden çıkınca, 80 sürüşte 86 kez. Düzeltmeyle aynı 16 sürüşte 17'den 4'e indi. Oyunda da oluyor.",
   "14h şerit değiştirmenin sonunda direksiyonu geri çevirmeyi seyrek kaçırıyor: güvenlik şoförüyle 35 km'de 4 kez. Ayrılmış satırların ortalamasında görünmüyor.",
