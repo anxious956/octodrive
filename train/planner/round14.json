@@ -73,6 +73,42 @@
    "13 (1)"
   ],
   [
+   "Eski sahneler 13h'den kötü değil: yandan kırmızıda geçen, öğretilmeyen tür (104)",
+   "0",
+   "2",
+   "1",
+   "4, tekrarda (1664) tuttu",
+   "2",
+   "4, tekrarda tuttu"
+  ],
+  [
+   "Duran aracın yanından geçerken değme (420): 13h'den çok değil",
+   "208'de 0",
+   "3",
+   "208'de 0",
+   "2",
+   "0",
+   "0"
+  ],
+  [
+   "Koşan çocuk, durmaya yer var (yaklaşık 243): 13h'den kötü değil",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Yan yoldan çıkış, durulabilirken değme (yaklaşık 120): 13h'den kötü değil",
+   "0",
+   "1",
+   "1",
+   "1",
+   "1",
+   "1"
+  ],
+  [
    "Tek başına, görülmemiş 48 sürüş: çarpma 0, arabanın kendi kusuruyla değme 0",
    "<b>çarpma 1</b>",
    "<b>çarpma 1, değme 3</b>",
@@ -80,20 +116,38 @@
    "girmedi",
    "girmedi",
    "girmedi"
+  ],
+  [
+   "Tek başına 48 sürüş: önü boşken 20 sn durma en çok 1",
+   "0",
+   "0",
+   "girmedi",
+   "girmedi",
+   "girmedi",
+   "girmedi"
+  ],
+  [
+   "Görülmemiş 32 sürüş, güvenlik şoförüyle: kaza 0",
+   "girmedi",
+   "koşuldu, eski yapıda; yenilenmedi",
+   "girmedi",
+   "girmedi",
+   "girmedi",
+   "girmedi"
+  ],
+  [
+   "Sınav 30–39, her hızda 20 karar; 1 m/s altında gaz–fren dönüşü 13h'nin yarısından az (tutmazsa yalnız karar sıklığı değişmez)",
+   "–",
+   "ölçülmedi",
+   "ölçülmedi",
+   "ölçülmedi",
+   "ölçülmedi",
+   "ölçülmedi"
   ]
  ],
  "side": [
   [
-   "Yandan kırmızıda geçen, öğretilmeyen hız ve zaman (104, seçim kümesi)",
-   "0",
-   "2",
-   "1",
-   "4",
-   "2",
-   "4"
-  ],
-  [
-   "Aynı sahne, hiç kullanılmamış 1664 vaka",
+   "Yandan kırmızıda geçen, öğretilmeyen tür, hiç kullanılmamış 1664 vaka: değme",
    "3",
    "87",
    "ölçülmedi",
@@ -102,21 +156,39 @@
    "75"
   ],
   [
-   "Duran aracın yanından geçerken değme (420)",
+   "aynı vakalarda arabanın öne çarptığı hız, ortalama m/s",
+   "–",
+   "2,0",
    "ölçülmedi",
-   "3",
-   "208'de 0",
-   "2",
-   "0",
-   "0"
+   "2,9",
+   "3,2",
+   "1,9"
   ],
   [
-   "Ehliyet sınavı, tek başına, form 0–9 (daha önce görülmüş)",
+   "Şeritten taşma, 5 m/s üstü, tek başına (yaklaşık 18 km)",
+   "0",
+   "0",
+   "ölçülmedi",
+   "2",
+   "0",
+   "1"
+  ],
+  [
+   "Sınav, tek başına, form 0–9 (daha önce görülmüş), oyundaki sıklık",
    "ölçülmedi",
    "9/10, 98,9",
    "10/10, 98,8",
    "10/10, 99,6",
    "9/10, 99,2",
+   "10/10, 100"
+  ],
+  [
+   "aynı sınav, her hızda 20 karar",
+   "ölçülmedi",
+   "8/10, 98,2",
+   "10/10, 98,8",
+   "10/10, 99,6",
+   "6/10, 97,2",
    "10/10, 100"
   ]
  ],
@@ -213,5 +285,15 @@
    "göbekte yol vermedi",
    "–"
   ]
+ ],
+ "not": [
+  "Oyunun içinde, ekranda, henüz izlenmedi. Ama oyunla eşlik yeniden denendi: Unity 0 hatayla derledi; 40 saniyelik üç sürüşün ikisi baştan sona birebir aynı, üçüncüsü 17 saniye aynı, sonra en çok 9 cm fark.",
+  "Araba planladığı dönüşlerin %21'inden vazgeçiyor (otopilot, 16 sürüşte 120'de 25): yan şerit dolu ya da çizgiye 28 m kala karar veriyor. Hazır yama %11'e indiriyor (113'te 12), tam denenmedi; 15. turda.",
+  "Araba sürüş sırasında başka yere konuyor: şehirden çıkınca, 80 sürüşte 86 kez. Düzeltmeyle aynı 16 sürüşte 17'den 4'e indi. Oyunda da oluyor.",
+  "14h şerit değiştirmenin sonunda direksiyonu geri çevirmeyi seyrek kaçırıyor: güvenlik şoförüyle 35 km'de 4 kez. Ayrılmış satırların ortalamasında görünmüyor.",
+  "Otopilotun bilinen kusurları, model onlardan öğreniyor: dönülen yolda duran kuyruğa geç fren (yukarıdaki iki çarpma); yan yoldan çıkarken geç görünen araca 236'da 13 değme, 6'sı çarpma (durmak için geçken; yer varken 535'te 0); dönerken yandan kırmızıda geçene 208'de 3; ışıksız kavşakta trafikten bir aracın 3 dakika beklemesi (80 sürüşte 1); ambulansa yol vermediği bir sınav formu (30'da 29 geçti).",
+  "Arabalar ve motosikletler gece ve yağmurda da 120 m'den görülüyor; gerçekte öyle olmaz.",
+  "Güvenlik şoförünün dönüşten sonraki 3 saniyelik payı eski turlarda da vardı: bu sayfadaki bütün eski «şeridinden çıktı» sayılarında da o yapay müdahaleler var.",
+  "Aynı ayarla iki kez eğitim yapılmadı: bir modelin ötekinden farkının ne kadarı şans, bilinmiyor."
  ]
 }

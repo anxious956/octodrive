@@ -201,7 +201,7 @@ def round13():
              f"{say(d)}: yan yolda ortalama {num(v['side'][1] / max(1, v['side'][0]), 2)}, en az {num(v['side'][2], 2)}, ışıkta ortalama {num(v['red'][1] / max(1, v['red'][0]), 2)}, çizgiyi geçme {v['side'][3] + v['red'][3]}" for d, v in (("12", v12), ("13h", v13))) + ".</p>")
     cols = [d for d in ("auto", "echo", "12", "13", "13h", "13n")]
     row = lambda name, g: [name] + [g(st[d]) for d in cols]
-    p.append("<h2>Sahnelenmiş denemeler</h2><p class='note'>Normal sürüşte nadir görülen anlar bilerek kuruluyor. Güvenlik şoförü yok, sayılar değme sayısıdır; az olan iyi. Bu vakaların kendisi hiç öğretilmedi. <b>Model, durmaya yeri olan çocuğa 272 vakanın 4'ünde değiyor (en çok 3,8 m/s); otopilot hiç değmiyor.</b> Normal sürüşlerdeki «değme 0» bununla birlikte okunmalı. Bu tablo saniyede 5 kararla; oyundaki ayar aşağıda. "
+    p.append("<h2>Sahnelenmiş denemeler</h2><p class='note' style='margin:10px 0'><b>Eski şehir, eski sayaç:</b> bunlar seçimde bakılan küme; gerçek oran daha kötü olabilir. Yandan geçenin öğretilmeyen türünde 13h burada 104'te 5, yeni 1664 vakada 87.</p><p class='note'>Normal sürüşte nadir görülen anlar bilerek kuruluyor. Güvenlik şoförü yok, sayılar değme sayısıdır; az olan iyi. Bu vakaların kendisi hiç öğretilmedi. <b>Model, durmaya yeri olan çocuğa 272 vakanın 4'ünde değiyor (en çok 3,8 m/s); otopilot hiç değmiyor.</b> Normal sürüşlerdeki «değme 0» bununla birlikte okunmalı. Bu tablo saniyede 5 kararla; oyundaki ayar aşağıda. "
              "«Öğretilen tür»: benzerleri derste vardı. «Öğretilmeyen tür»: yoktu.</p>"
              + table(["Öğretilen tür"] + [say(d) for d in cols], [
                  row("Yandan kırmızıda geçen araba (104)", lambda b: b["side"][0]),
@@ -232,7 +232,7 @@ def round13():
                  "Seçimde 13h, test sürüşlerinde tur 12 önde çıktı; ikisi de şans payının içinde. Bu turun kazancı normal sürüşte değil, yukarıdaki nadir ve tehlikeli anlarda.</p>")
     if j.get("rate"):
         r = j["rate"]
-        p.append("<h2>Saniyede kaç karar?</h2><p class='note'>Model saniyede 5 karar verecek şekilde eğitildi. Aynı 13h, yeniden eğitilmeden, daha sık sorulunca durmaya yer varken çocuğa değmiyor. "
+        p.append("<h2>Saniyede kaç karar?</h2><p class='note' style='margin:10px 0'><b>Eski şehir, eski sayaç:</b> «tek başına 9601–9648» satırında araba ve otobüse değme sayılmadı. Oyun o zaman modele kare başına bir kez soruyordu (saniyede 30 karede 15 cevap); düzeltildi, şimdi simülasyonun saatine göre. 13h'nin sıklığı yeni sayaçla yeniden ölçülüyor.</p><p class='note'>Model saniyede 5 karar verecek şekilde eğitildi. Aynı 13h, yeniden eğitilmeden, daha sık sorulunca durmaya yer varken çocuğa değmiyor. "
                  "Ama her hızda 20 karar, geçide son santimlerde yanaşırken gazla fren arasında gidip gelmeye yol açtı ve güvenlik şoförüyle sınav puanını düşürdü. "
                  "<b>Oyundaki ayar: saniyede 20, 1,5 m/s'nin altında 5.</b> Bir karar bu bilgisayarda (Unity dışında) ortalama 0,26 ms sürüyor.</p>"
                  + table(["Tur 13h"] + r["cols"], r["rows"])
@@ -269,21 +269,22 @@ def round14():
              "Hiç bakılmamış sürüşler (11400–11447, 30'ar dakika), yeni şehir, oyunun havaları. Aralık geniş: 6 olaydan gerçek oran kabaca 20 ile 130 km'de bir arasında olabilir.</p>"
              + table(["Sürüş", "Ne oldu", "Arabanın hızı, km/sa"], j["alone"])
              + "<p class='note' style='margin-top:10px'><b>Düzeltme:</b> bu tarihe kadarki tek başına sürüşlerde arabaya ve otobüse değme sayılmıyordu. Aşağıdaki ve eski «değme yok» sözleri yalnız insan, hayvan, bisiklet ve motosiklet için doğru; "
-             "araba ve otobüs için ölçülmedi. Otopilotun tek hatası da (8 km/sa) 11427 ile aynı: 5 m kalana kadar frene basmıyor, model bunu ondan öğrenmiş. Altısı da sayıldı.</p>")
+             "araba ve otobüs için ölçülmedi. Otopilotun tek hatası da (8 km/sa) 11427 ile aynı: 5 m kalana kadar frene basmıyor; 11427'de de otopilotun o andaki cevabı modelinkiyle aynıydı. Altısı da sayıldı.</p>")
     p.append("<h2>14. tur: hiçbir model oyuna girmedi</h2><p class='note'>Yeni şehirde yeni dersler (saniyede 20 karar, yandan ve karşıdan gelenler) ve dört model: 14, 14h (sert frenler daha ağır), 14b ve 14bh (bir ek ders kümesiyle). "
-             "Sınırlar sonuçlardan önce yazıldı; kalın yazılan tutmayan demektir. <b>Hiçbiri hepsini tutmadı, oyunda 13h kalıyor. 13h de bu sınırları tutmuyor:</b> yeni modeller her sahnede 13h'den kötü değil, çoğunda daha iyi; önceden yazılan sınırlar yüzünden elendiler. "
+             "Sınırlar sonuçlardan önce yazıldı; kalın yazılan tutmayan demektir. <b>Hiçbiri hepsini tutmadı, oyunda 13h kalıyor. 13h de bu sınırları tutmuyor:</b> yeni modeller nadir tehlikeli sahnelerin çoğunda ondan iyi (öğretilen türde, seçim kümesinde), ama normal sürüşte üçü daha çok müdahale istiyor (34, 35, 38'e karşı 24). "
              "Değme sayısı; ayraçta arabanın kendi hızıyla, 1,5 m/s üstünde çarptığı. İki model aynı derslerle bile çok farklı çıkıyor: tek bir eğitimin sonucundan «bu daha iyi» denemez.</p>"
              + table(["Yazılı sınır"] + j["cols"], j["limits"])
              + "<p class='note' style='margin-top:10px'>Bu sahnelere seçim yaparken bakıldı; sayılar modelin gerçek oranından iyi olabilir. Yalnız öğretilen türdeler.</p>"
              + table(["Yan yana, sınır değil"] + j["cols"], j["side"])
-             + "<p class='note' style='margin-top:10px'>1664'lük satır önemli: bilmediği hız ve zamanlarda model öğretmeninin yaklaşık 30 katı değiyor. Öğretildiği türde otopilot kadar sert frenliyor; eksik olan dersin çeşidi. "
+             + "<p class='note' style='margin-top:10px'>1664'lük satır önemli: bilmediği hız ve zamanlarda model öğretmeninin yaklaşık 30 katı değiyor (13h ile 14h: ortak 44, yalnız 13h 43, yalnız 14h 48; aralarında fark yok demektir). Öğretildiği türde otopilot kadar sert frenliyor; eksik olan dersin çeşidi. "
              "14h bu sahnede ilk ölçümde (104) sınırı aşmıştı; 1664 vakalık tek tekrar sonuç görüldükten sonra, ölçütü koşudan önce yazılarak yapıldı (13h'den en çok 8 fazla) ve tuttu. 14h'yi birleşmedeki 4 eledi.</p>"
              + "<h2>Güvenlik şoförüyle, aynı 32 sürüş (9701–9732)</h2><p class='note'>Kaza ve boşuna fren hepsinde 0. Güvenlik şoförü otopilotun kendi cevabından da 16 kez direksiyonu alıyor: şeritten çıkma diye saydıklarının 11'i de dönüşün bittiği anda ya da tam 3 saniye sonra, "
              "yavaş çıkan araba daha düzelmemişken. O yüzden müdahale sayısı bu tabanla birlikte okunmalı. Kullanılmış bir küme.</p>"
              + table(["Direksiyondaki", "Yol", "Müdahale", "şerit", "dönüş", "fren yapmadı", "çarpmak üzere", "kalkmadı"], j["guard"]))
+    p.append("<h2>14. tur neyi söylemiyor</h2><ul>" + "".join(f"<li>{x}</li>" for x in j["not"]) + "</ul>")
     if j.get("rate"):
         p.append("<h2>Saniyede kaç karar, değmeler de sayılınca</h2><p class='note'>" + j["rate"]["note"] + "</p>" + table(["Tur 13h"] + j["rate"]["cols"], j["rate"]["rows"]))
-    p.append("<p class='note' style='margin-top:10px'>Dersler yapı 110 ile kaydedildi, ölçümler 116–122 ile. Arada değişenler: motosikletler dönen ya da ilerleyen arabanın yanına sokulmuyor; araba yeniden konurken yayanın önüne bırakılmıyor ve şehrin dışına çıkmıyor; "
+    p.append("<p class='note' style='margin-top:10px'>Dersler yapı 110 ile kaydedildi, ölçümler 116–122 ile. Arada değişenler: motosikletler dönen ya da ilerleyen arabanın yanına sokulmuyor; araba yeniden konurken yayanın önüne bırakılmıyor ve şehrin dışına çıkmıyor; vazgeçilen dönüş şehrin dışına değil öteki dönüşe çevriliyor; aradaki motosiklet siren için kenara çekilmiyor; "
              "gerisi yalnız sayaç. 14. turdan önceki bütün sayılar eski şehirden ve eski sayaçtan, bunlarla karşılaştırılmaz.</p>")
     return "".join(p)
 
@@ -302,7 +303,9 @@ def page(c):
         best = max(rounds, key=lambda r: r["test"]["metres"])
         rows_taught = kept.get("taught", {}).get("rows", 0)
         un, uo = c.get("untouched"), c.get("untouched_old")   # the headline: the drives nothing was chosen on
-        if un:
+        if (out / "round14.json").exists():
+            tile = '<div class="tile"><div class="k">Tek başına, ciddi hata başına yol (tur 13h, oyundaki model)</div><div class="v">47 km</div><div class="s">280,6 km\'de 6 hata; otopilot 302,4 km\'de 1. Hiç bakılmamış 48 sürüş, yeni şehir, 29 Aralık</div></div>'
+        elif un:
             tile = f'<div class="tile"><div class="k">Müdahale başına yol ({rname(kept["round"])}, hiç bakılmamış 32 sürüş)</div><div class="v">{num(un["metres"])} m</div><div class="s">' + (f'aynı sürüşlerde tur 12: {num(uo["metres"])} m (fark şans payında); ' if uo else "") + f'16 test sürüşünde {num(last["metres"])} m, tur 0: {num(first["metres"])} m</div></div>'
         else:
             tile = f'<div class="tile"><div class="k">Müdahale başına yol (tur {kept["round"]}, seçilen model)</div><div class="v">{num(last["metres"])} m</div><div class="s">tur 0: {num(first["metres"])} m; en iyi: tur {best["round"]}, {num(best["test"]["metres"])} m</div></div>'
@@ -343,7 +346,7 @@ def page(c):
             v = c.get(key)
             if v:
                 rows += f"<tr><td>{label}</td><td class='n'>{num(v['km'], 1)} km</td><td class='n'>{v['takes']}</td><td class='n'>{num(v['metres'])} m</td><td class='n'>{v['crashes']}</td></tr>"
-        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 15 müdahale ile 18 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü, ve hangi turun modelinin kalacağına test sürüşlerine değil bunlara bakılarak karar verildi (13. tur için yukarıdaki «Seçim» bölümündeki ayrı 32 sürüşe). Aralarındaki farklar şans payının içinde: son turlar aynı sınıfta. Girdiler ve kurallar test sürüşlerindeki hatalara bakılarak seçildiği için seçilen model, hiç bakılmamış bir kümede (32 sürüş) bir kez ölçüldü: en dürüst sayı odur. «Otopilotun kendi cevabı» iyi bir çıta değildir: saniyede 5 karar dönüşü tutamıyor, son kümedeki 45 müdahalesinin 39'u «dönüşten çıktı»; modelin onu geçmesi az şey söyler. Önceki kümeler (iki model için sürülen 32 sürüş dahil) kullanılmış sayılır.</p>"
+        parts.append("<h2>Sağlama</h2><p class='note'>16 sürüş az: 15 müdahale ile 18 müdahale arasındaki fark şans payının içinde. O yüzden son turlar eğitimde kullanılmamış 32 sürüşte bir daha ölçüldü, ve hangi turun modelinin kalacağına test sürüşlerine değil bunlara bakılarak karar verildi (13. tur için yukarıdaki «Seçim» bölümündeki ayrı 32 sürüşe). Aralarındaki farklar şans payının içinde: son turlar aynı sınıfta. Girdiler ve kurallar test sürüşlerindeki hatalara bakılarak seçildiği için seçilen model, hiç bakılmamış bir kümede (32 sürüş) bir kez ölçüldü: o günün en dürüst sayısı oydu (eski şehir, eski sayaç; bugünkü sayfanın başında). «Otopilotun kendi cevabı» iyi bir çıta değildir: saniyede 5 karar dönüşü tutamıyor, son kümedeki 45 müdahalesinin 39'u «dönüşten çıktı»; modelin onu geçmesi az şey söyler. Önceki kümeler (iki model için sürülen 32 sürüş dahil) kullanılmış sayılır.</p>"
                      f"<table class='wrap'><tr><th>Ölçüm</th><th class='n'>Yol</th><th class='n'>Müdahale</th><th class='n'>Müdahale başına</th><th class='n'>Kaza</th></tr>{rows}</table>")
     fi = c.get("first")
     if fi:
@@ -360,7 +363,7 @@ def page(c):
         for key, n in sorted(fi["faults"].items(), key=lambda kv: -kv[1]):
             what, _, part = key.partition("|")
             kinds += f"<tr><td>{esc('kaza' if what == 'crashed' else FAULT.get(what, what))}</td><td>{'öğretilmediği bölümde (siren)' if part else 'kendi bölümünde'}</td><td class='n'>{n}</td></tr>"
-        parts.append("<h2>Tek başına: ilk ciddi hataya kadar</h2><p class='note'>Güvenlik şoförü yok; her sürüş ilk ciddi hatada biter (kaza, kırmızıda geçmek, insana ya da hayvana değmek, "
+        parts.append("<h2>Tek başına: ilk ciddi hataya kadar (28 Aralık)</h2><p class='note' style='margin:10px 0'><b>Eski şehir, eski sayaç:</b> bu tabloda araba ve otobüse değme ölçülmedi. Yeni ölçüm sayfanın başında: 13h 280,6 km'de 6.</p><p class='note'>Güvenlik şoförü yok; her sürüş ilk ciddi hatada biter (kaza, kırmızıda geçmek, insana ya da hayvana değmek, "
                      "bir arabanın önüne çıkmak, DUR'da durmamak, önü boşken 20 sn kalkmamak) ya da 30 dakikada. Bu 48 sürüşe yalnızca bir kez, en sonda bakıldı. "
                      "Birkaç hatayla ölçülen bir sayı kabadır: 1 hata ile 2 hata arasındaki fark hiçbir şey kanıtlamaz. 360 km'de kaza görülmemesi, ancak «yaklaşık 120 km'de birden az» demektir.</p>"
                      f"<table class='wrap'><tr><th>Sürücü</th><th class='n'>Sürüş</th><th class='n'>Toplam yol</th><th class='n'>Hatayla biten</th><th class='n'>Ciddi hata başına</th><th class='n'>Ortanca sürüş</th></tr>{rows}</table>"
