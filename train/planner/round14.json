@@ -1,0 +1,217 @@
+{
+ "note": "Round 14, written by hand from data/planner/session_2026-12-28 (pick_*.txt, gd_*.txt, sidewide_*.txt, unseen_*.txt, r13_notes.txt). Lessons recorded with build 110, measured on 116 to 122.",
+ "cols": [
+  "otopilot",
+  "tur 13h (oyunda)",
+  "tur 14",
+  "tur 14h",
+  "tur 14b",
+  "tur 14bh"
+ ],
+ "limits": [
+  [
+   "Dönerken yandan kırmızıda geçen araç (208): en çok 6 değme, 1 çarpma",
+   "3 (0)",
+   "<b>25 (11)</b>",
+   "5 (1)",
+   "4 (1)",
+   "<b>13 (2)</b>",
+   "<b>14 (3)</b>"
+  ],
+  [
+   "Aynı sahnede duran araç için boşuna sert fren (208): en çok 10",
+   "0",
+   "<b>39</b>",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Karşıdan kırmızıda gelen + geçitte yaya (104): yayaya değme 0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Aynı deneme, gelen araca: en çok 5 değme, 3 çarpma",
+   "5 (3)",
+   "<b>27 (3)</b>",
+   "<b>22 (10)</b>",
+   "4 (2)",
+   "4 (3)",
+   "4 (2)"
+  ],
+  [
+   "Sarı ışık (208): kırmızıda geçme 0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0",
+   "0"
+  ],
+  [
+   "Eski sahneler 13h'den kötü değil: birleşmede geçemeyen (312)",
+   "0",
+   "1",
+   "0",
+   "<b>4</b>",
+   "<b>3</b>",
+   "1"
+  ],
+  [
+   "Eski sahneler 13h'den kötü değil: karşıdan kırmızıda gelene değme (104)",
+   "2 (0)",
+   "15 (8)",
+   "<b>18 (2)</b>",
+   "11 (1)",
+   "13 (1)",
+   "13 (1)"
+  ],
+  [
+   "Tek başına, görülmemiş 48 sürüş: çarpma 0, arabanın kendi kusuruyla değme 0",
+   "<b>çarpma 1</b>",
+   "<b>çarpma 1, değme 3</b>",
+   "girmedi",
+   "girmedi",
+   "girmedi",
+   "girmedi"
+  ]
+ ],
+ "side": [
+  [
+   "Yandan kırmızıda geçen, öğretilmeyen hız ve zaman (104, seçim kümesi)",
+   "0",
+   "2",
+   "1",
+   "4",
+   "2",
+   "4"
+  ],
+  [
+   "Aynı sahne, hiç kullanılmamış 1664 vaka",
+   "3",
+   "87",
+   "ölçülmedi",
+   "92",
+   "58",
+   "75"
+  ],
+  [
+   "Duran aracın yanından geçerken değme (420)",
+   "ölçülmedi",
+   "3",
+   "208'de 0",
+   "2",
+   "0",
+   "0"
+  ],
+  [
+   "Ehliyet sınavı, tek başına, form 0–9 (daha önce görülmüş)",
+   "ölçülmedi",
+   "9/10, 98,9",
+   "10/10, 98,8",
+   "10/10, 99,6",
+   "9/10, 99,2",
+   "10/10, 100"
+  ]
+ ],
+ "guard": [
+  [
+   "otopilotun kendi cevabı",
+   "36,3 km",
+   16,
+   11,
+   4,
+   1,
+   0,
+   0
+  ],
+  [
+   "tur 13h (oyunda)",
+   "35,9 km",
+   24,
+   12,
+   3,
+   7,
+   1,
+   1
+  ],
+  [
+   "tur 14",
+   "35,8 km",
+   34,
+   17,
+   4,
+   12,
+   1,
+   0
+  ],
+  [
+   "tur 14h",
+   "35,0 km",
+   35,
+   22,
+   3,
+   9,
+   1,
+   0
+  ],
+  [
+   "tur 14b",
+   "37,1 km",
+   23,
+   10,
+   4,
+   7,
+   1,
+   1
+  ],
+  [
+   "tur 14bh",
+   "35,3 km",
+   38,
+   19,
+   3,
+   15,
+   1,
+   0
+  ]
+ ],
+ "alone": [
+  [
+   "11405",
+   "duran arabanın köşesine sürttü",
+   "1,8"
+  ],
+  [
+   "11413",
+   "yol çalışmasına sürttü",
+   "2,9"
+  ],
+  [
+   "11444",
+   "duran arabanın köşesine sürttü",
+   "3,6"
+  ],
+  [
+   "11427",
+   "sağa dönerken, dönülen yolda duran kuyruğun son arabasına çarptı",
+   "10,8"
+  ],
+  [
+   "11408",
+   "DUR levhasında durmadı",
+   "–"
+  ],
+  [
+   "11439",
+   "göbekte yol vermedi",
+   "–"
+  ]
+ ]
+}

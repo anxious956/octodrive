@@ -62,6 +62,12 @@ değişmezse testler kırmızı yanıyor. Bundan önceki bütün sayılar, otopi
 karşılaştırılmaz. Unity ile aynı üç sürüş yapıldı (40'ar saniye, model sürerken): biri baştan sona aynı, ikisi 17–24 saniye aynı,
 sonra küçük farklar (en çok 9 cm).
 
+**14. tur (29 Aralık 2026): dört yeni modelin hiçbiri oyuna girmedi, 13h kalıyor.** Yazılı sınırların hepsini tutan olmadı (`train/planner/round14.json`, `report.html`): 14 karşıdan gelen
+ve yaya birlikteyken araca değmede (22, sınır 5), 14b ve 14bh dönerken yandan gelene değmede (13 ve 14, sınır 6), 14h birleşmede takılmada (4, 13h 1). 13h de bu sınırları tutmuyor.
+**13h'nin değmeler de sayılınca gerçek oranı**: tek başına, görülmemiş 48 sürüşte (11400–11447, yeni şehir) 280,6 km'de 6 ciddi hata; otopilot 302,4 km'de 1. Aşağıdaki
+«kaza ve değme 0» sözlerinde araba ve otobüse değme ölçülmemişti.
+Unity eşliği yeni kodla yeniden yapıldı: üç sürüşün ikisi baştan sona aynı, üçüncüsü 17 saniye aynı, sonra en çok 9 cm fark.
+
 **Oyundaki model: tur 13h** (28 Aralık 2026; sayıların hepsi `train/planner/round13.json` ve `report.html`'de):
 
 - **Tek başına, ilk ciddi hataya kadar** (48 sürüş, 9601–9648, bir kez bakıldı): 359,8 km'de 1 hata (önü boşken 20 sn durma), kaza ve değme 0.
@@ -245,6 +251,31 @@ hepsi aynı son derlemeyle ölçüldü):
   henüz görülmedi, yalnız Unity'siz derlendi.
 - **Bilinen sınır, görüş**: araba ve motosiklet her havada 120 m'den görülüyor. Test ortamında gece ve yağmurda oyundakinden çok yaya var.
 - **Bilinen sınır, araya giren motosiklet** (açık): göbek kuyruğunda, arkada siren varken şeritlerin arasından geçen motosiklet bizim şeride kaydı, 10 km/h ile çarpıldı (11202). Trafiğin hatası; 15. turda.
+- **15. tur listesi** (14. turun kaydı 29 Aralık'ta d61c793 ile başladı; otopilot o noktada donduruldu):
+  - Şehrin dışına çıkıp ışınlanma: 80 sürüşte 86 kez oluyordu (oyunda da). Dönüşten vazgeçen araba son kavşakta düz gidip şehirden çıkıyordu; artık
+    öteki dönüşü alıyor (aynı 16 sürüşte 17'den 4'e). Kalanı: köşede yanlış şeritte kalmak, yeşilde kaçırılan dönüş (107). Kalıcı çözüm: yolların sonunda
+    geri dönüş yeri. Işınlanma hâlâ ışığın rengine ve arkadan gelenin hızına bakmıyor.
+  - Vazgeçilen dönüş (rota kodunun kusuru, modelin değil): 16 sürüşte planlanan 120 dönüşün 25'i (%21) yapılamıyordu; 11'inde yan şerit doluydu, 11'inde
+    araba çizgiye 28 m kala vazgeçiyordu. Yama hazır, denendi (`data/planner/session_2026-12-28/r15_turns.patch`): 113'te 12 (%11), kaza yok. Kalanı: dolu
+    şeritte yavaşlayıp arkadaki boşluğa girmek. Sayaç: her sürüşün GAVEUP satırı.
+  - Trafik: ışıksız kavşakta uzun bekleyen sağa dönsün (122). (Düzeltildi: siren varken ve kuyrukta motosiklet yanındaki arabaya kaymıyor; 11202, 11220, 11230.)
+    göbekte üst üste binen araçlar; dönüş sonunda gerçek dışı sert fren.
+  - Otopilot: gece ve yağmurda araba menzili kısalmıyor (kısalınca bir DUR vakası çarpıyor); yanımızla aynı hizadaki araca şerit değiştirme; göbek (11223).
+  - Model, ilk iş: yandan kırmızıda geçen araca derste olmayan hız ve zamanlarda değme. Aynı 1664 vakada otopilot 3, 13h 87, 14h 92 değme; otopilotun cevapları
+    modelin sıklığında 832'de 0. Öğretilen hız ve zamanlarda model otopilot kadar sert frenliyor (ayrılmış 133 satırda
+    ikisi de 9 m/s²), öğretilmeyenlerde satırların onda birinde 2 m/s²'den fazla yumuşak, otopilotun geçtiği yerde beşte birinde fazla sert. Yani eksik olan
+    ders çeşidi. Değmeyi hangisinin yaptığı ayrılmadı. Bu türden ders kaydedilecek, ölçmek için yeni bir tür gerekecek.
+  - Güvenlik şoförü otopilotun kendi cevaplarından da direksiyonu alıyor: 36 km'de 16 kez, 11'i "şeridinden çıkıyor". Hepsi dönüşün bittiği
+    adımda ya da tam 3 s sonra: kuralın payı süreyle ölçülüyor, dönüşten yürüme hızında çıkan araba 3 s'de düzelmiş olmuyor. Pay, gidilen yolla ölçülecek. O zamana kadar
+    müdahale sayısı bu tabanla yan yana yazılır.
+  - Otopilot, ilk iş: sağa dönerken dönülen yolda duran kuyruğun son arabasına geç fren. Görülmemiş 48 sürüşteki iki çarpma da bu: otopilotun kendisi (11432, 2,3 m/s) ve
+    onun aynı cevabını veren 13h (11427, 3,0 m/s). 5 m kalana kadar frene basmıyor.
+  - Model: duran aracın ya da yol çalışmasının yanından geçerken köşesine 0,5-1 m/s ile sürtme (11405, 11413, 11444). CRASH satırına çarpmadan önceki hız yazılacak.
+  - Ölçme, ilk iş: aynı ayarla iki ayrı tohumdan eğitilmiş iki model arasındaki fark. 14. turda aynı ek ders müdahaleyi bir çiftte 34'ten 23'e indirdi, öbüründe 35'ten 38'e
+    çıkardı: tek eğitimden gelen on müdahalelik fark model farkı diye okunamaz. Ayrılmış satırlarda ortalamanın yanına en kötü %1 de yazılacak.
+  - Model: şerit değiştirmenin sonunda direksiyonu geri çevirmeyi seyrek kaçırıyor (14h); OVERRUN sayacı yakalıyor.
+  - Model: sürdüğü sıklıkta öğrenmesi; PASSTEST'teki köşe değmeleri; 9627; tek başınayken geri çıkamaması; sınav formları 7 ve 11.
+  - Ölçüm: tezgâh ile oyunun alan alan dökümü; uzun sürüş eşliği; oyunun kendi Update döngüsüyle eşlik (değişken kare süresi).
 - **Oyunda henüz denenmedi**: 27 Aralık'taki otopilot ve trafik değişiklikleri yalnız Unity'siz denemelerde görüldü. Unity
   açılınca bakılacaklar: yandan gelen araca fren (9 m/s²'ye kadar) doğal mı; dönüşte yayaya sert fren; park etmiş araçların
   yanından 25 km/h; YOL VER'de durup bakma; göbekten önce sola dönüşün şeridi; trafiğin kavşakta şerit değiştirmemesi;

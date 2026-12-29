@@ -103,6 +103,9 @@ python ../../train/train_planner.py --data "d/r*.bin" "d/d*.bin" --old "d/r[0-2]
                                     # cevabı sonradan değişen anlar (dönüşte, 28 m içinde araç varken) eski kayıtlardan çıkarılır
 ```
 
+Şehir: `city_*.txt`, Unity'den `Capture.ExportCity` ile. `CityBuilder.cs` değişip dosyalar değişmezse testler kırmızı yanar. SimCore'daki `World` sabitleri
+(yol yeri, genişlik) değişirse yanmaz: onu yalnız `PARITY` yakalar.
+
 Kayıtta ve test sürüşlerinde dakikada yaklaşık bir kez "dur" komutu verilir (hız 18 km/s üstündeyken, yalnızca açık
 yolda; durduktan 2 sn sonra bırakılır): model dur komutunu böyle öğrenir ve böyle sınanır.
 

@@ -259,6 +259,35 @@ def round13():
     return "".join(p)
 
 
+def round14():
+    """Round 14, from train/planner/round14.json: none of its four models held the limits written beforehand, so 13h stays; and 13h's own rate with touches counted."""
+    f = out / "round14.json"
+    if not f.exists():
+        return ""
+    j = json.loads(f.read_text(encoding="utf-8")); p = []
+    p.append("<h2>Oyundaki model tek başına ne kadar hata yapıyor</h2><p class='note'><b>13h tek başına 280,6 km'de 6 ciddi hata yaptı (46,8 km'de bir); otopilot aynı 48 sürüşte 302,4 km'de 1.</b> "
+             "Hiç bakılmamış sürüşler (11400–11447, 30'ar dakika), yeni şehir, oyunun havaları. Aralık geniş: 6 olaydan gerçek oran kabaca 20 ile 130 km'de bir arasında olabilir.</p>"
+             + table(["Sürüş", "Ne oldu", "Arabanın hızı, km/sa"], j["alone"])
+             + "<p class='note' style='margin-top:10px'><b>Düzeltme:</b> bu tarihe kadarki tek başına sürüşlerde arabaya ve otobüse değme sayılmıyordu. Aşağıdaki ve eski «değme yok» sözleri yalnız insan, hayvan, bisiklet ve motosiklet için doğru; "
+             "araba ve otobüs için ölçülmedi. Otopilotun tek hatası da (8 km/sa) 11427 ile aynı: 5 m kalana kadar frene basmıyor, model bunu ondan öğrenmiş. Altısı da sayıldı.</p>")
+    p.append("<h2>14. tur: hiçbir model oyuna girmedi</h2><p class='note'>Yeni şehirde yeni dersler (saniyede 20 karar, yandan ve karşıdan gelenler) ve dört model: 14, 14h (sert frenler daha ağır), 14b ve 14bh (bir ek ders kümesiyle). "
+             "Sınırlar sonuçlardan önce yazıldı; kalın yazılan tutmayan demektir. <b>Hiçbiri hepsini tutmadı, oyunda 13h kalıyor. 13h de bu sınırları tutmuyor:</b> yeni modeller her sahnede 13h'den kötü değil, çoğunda daha iyi; önceden yazılan sınırlar yüzünden elendiler. "
+             "Değme sayısı; ayraçta arabanın kendi hızıyla, 1,5 m/s üstünde çarptığı. İki model aynı derslerle bile çok farklı çıkıyor: tek bir eğitimin sonucundan «bu daha iyi» denemez.</p>"
+             + table(["Yazılı sınır"] + j["cols"], j["limits"])
+             + "<p class='note' style='margin-top:10px'>Bu sahnelere seçim yaparken bakıldı; sayılar modelin gerçek oranından iyi olabilir. Yalnız öğretilen türdeler.</p>"
+             + table(["Yan yana, sınır değil"] + j["cols"], j["side"])
+             + "<p class='note' style='margin-top:10px'>1664'lük satır önemli: bilmediği hız ve zamanlarda model öğretmeninin yaklaşık 30 katı değiyor. Öğretildiği türde otopilot kadar sert frenliyor; eksik olan dersin çeşidi. "
+             "14h bu sahnede ilk ölçümde (104) sınırı aşmıştı; 1664 vakalık tek tekrar sonuç görüldükten sonra, ölçütü koşudan önce yazılarak yapıldı (13h'den en çok 8 fazla) ve tuttu. 14h'yi birleşmedeki 4 eledi.</p>"
+             + "<h2>Güvenlik şoförüyle, aynı 32 sürüş (9701–9732)</h2><p class='note'>Kaza ve boşuna fren hepsinde 0. Güvenlik şoförü otopilotun kendi cevabından da 16 kez direksiyonu alıyor: şeritten çıkma diye saydıklarının 11'i de dönüşün bittiği anda ya da tam 3 saniye sonra, "
+             "yavaş çıkan araba daha düzelmemişken. O yüzden müdahale sayısı bu tabanla birlikte okunmalı. Kullanılmış bir küme.</p>"
+             + table(["Direksiyondaki", "Yol", "Müdahale", "şerit", "dönüş", "fren yapmadı", "çarpmak üzere", "kalkmadı"], j["guard"]))
+    if j.get("rate"):
+        p.append("<h2>Saniyede kaç karar, değmeler de sayılınca</h2><p class='note'>" + j["rate"]["note"] + "</p>" + table(["Tur 13h"] + j["rate"]["cols"], j["rate"]["rows"]))
+    p.append("<p class='note' style='margin-top:10px'>Dersler yapı 110 ile kaydedildi, ölçümler 116–122 ile. Arada değişenler: motosikletler dönen ya da ilerleyen arabanın yanına sokulmuyor; araba yeniden konurken yayanın önüne bırakılmıyor ve şehrin dışına çıkmıyor; "
+             "gerisi yalnız sayaç. 14. turdan önceki bütün sayılar eski şehirden ve eski sayaçtan, bunlarla karşılaştırılmaz.</p>")
+    return "".join(p)
+
+
 def rname(k):
     return "tur 13h" if k == 13 else f"tur {k}"
 
@@ -282,6 +311,7 @@ def page(c):
                      f'<div class="tile"><div class="k">Direksiyon modeldeydi</div><div class="v">%{last["share"]}</div><div class="s">kalanında güvenlik şoförü sürdü</div></div>'
                      f'<div class="tile"><div class="k">Öğrendiği sürüş</div><div class="v">{rows_taught / 5 / 60:.0f} dk</div><div class="s">{num(rows_taught)} an (saniyede 5), eğitimi {num(kept.get("taught", {}).get("seconds", 0))} sn</div></div>'
                      '</div>')
+        parts.append(round14())
         parts.append(round13())
         none, echo = c.get("none"), c.get("echo")
         # (Round 13 comes from a later build: its bar stands beside the others', but the world changed in between.)
