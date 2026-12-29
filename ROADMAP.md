@@ -252,6 +252,12 @@ hepsi aynı son derlemeyle ölçüldü):
 - **Bilinen sınır, görüş**: araba ve motosiklet her havada 120 m'den görülüyor. Test ortamında gece ve yağmurda oyundakinden çok yaya var.
 - **Bilinen sınır, araya giren motosiklet** (açık): göbek kuyruğunda, arkada siren varken şeritlerin arasından geçen motosiklet bizim şeride kaydı, 10 km/h ile çarpıldı (11202). Trafiğin hatası; 15. turda.
 - **15. tur listesi** (14. turun kaydı 29 Aralık'ta d61c793 ile başladı; otopilot o noktada donduruldu):
+  - Gaz–fren kıpırtısı (3 m/s üstünde, 4 sn içinde iki kez yön değiştiren ivme; `JOLTS` satırı): aynı 15 sürüşte otopilot km'de 4,1, 13h 5,2.
+    Çoğu öğretmenin kendisinden geliyor: önce otopilotun pedalı yumuşatılacak. Bir kısmı trafikte olağandır, sıfır beklenmez.
+  - Dönen uzun araç: 11235'te iki araç yan yana dönmeye başlarken sağ şeritteki ambulans ya da itfaiye sağa döndü, 13h yanından geçerken 8 km/h ile çarptı. Otopilotun cevabı
+    da son ana kadar aynıydı (-1,3), sonra -9. Olası neden: dönen uzun aracın arkası bizim şeride savruluyor, hesaba katılmıyor; daha kanıtlanmadı.
+  - Görsel (yorumcu, ilk oyun içi sürüş: gündüz 6, gece 7, yağmur 8), sırasıyla: gündüz pozlaması (kaldırım ve beyaz arabalar patlıyor), koyu dağ, tek tip araba gövdesi,
+    ego'nun tavanı ve camı, gece arkasına vuran çok güçlü ışık, dönüşte direğe giren kamera.
   - Şehrin dışına çıkıp ışınlanma: 80 sürüşte 86 kez oluyordu (oyunda da). Dönüşten vazgeçen araba son kavşakta düz gidip şehirden çıkıyordu; artık
     öteki dönüşü alıyor (aynı 16 sürüşte 17'den 4'e). Kalanı: köşede yanlış şeritte kalmak, yeşilde kaçırılan dönüş (107). Kalıcı çözüm: yolların sonunda
     geri dönüş yeri. Işınlanma hâlâ ışığın rengine ve arkadan gelenin hızına bakmıyor.

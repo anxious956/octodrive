@@ -98,6 +98,8 @@ WAYTEST=9101,9102 ./out1/h.exe    # panelde çizilen yol, sonradan gidilen yolla
 ./edge.sh out1 auto     # yan yoldan çıkarken, çizgiyi geçtikten sonra görünen hızlı araç; hiç fren yapmaz (LOOKOFF=1: bir daha bakmayan eski otopilot, EDGEWAIT=1: bekleyen sonra çıkıyor mu)
 ./yellow.sh out1 auto   # önünde ışık sarıya dönüyor, arkasında araba ya da otobüs; weak: ilk 1-2,4 sn az fren (REDOFF=1: geç sarıda gaz veren eski otopilot)
 PARITY=1 ./out1/h.exe    # Unity'deki Capture.Parity ile aynı üç sürüş; karşılaştırma: python parity.py <bu çıktı> ../../unity/Captures/parity_unity.txt
+FILM=1 PEVERY=3 PNET=<ağırlıklar> ./out1/h.exe    # Unity'deki Video.ModelDrive'ın filme aldığı sürüş, resimsiz: hız ve burnun dur çizgisine uzaklığı
+# Tek başına sürüşlerin sonunda (PFIRST=1): OVERRUNS şeritten taşma, JOLTS gaz–fren kıpırtısı (3 m/s üstü; walking: altı). LANEWHY=1 taşmanın yerini yazar.
 EXAM=30 EFORM=16 ESTATION=5 ENEAR=30 ./out1/h.exe   # sınavın bir istasyonunda arabanın 30 m çevresindeki araçlar (burada "left" artı ise SAĞDA)
 python ../../train/train_planner.py --data "d/r*.bin" "d/d*.bin" --old "d/r[0-2]_*.bin" --out w.bytes   # --old: otopilotun
                                     # cevabı sonradan değişen anlar (dönüşte, 28 m içinde araç varken) eski kayıtlardan çıkarılır
